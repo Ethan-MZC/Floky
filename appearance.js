@@ -26,13 +26,13 @@ globalThis.flowKeysAppearance = (() => {
     ['Silver Slate','courier','#f0f2f4','#dce2e7','#405b70']
   ].map(([name,font,body,header,accent]) => ({name,font,body,header,accent}));
   const roles = ['body','header','accent'];
-  const {font,body,header,accent} = presets[0];
-  const defaults = {font,body,header,accent};
+  const studio = {mode:'studio'};
   function settings(value) {
-    const result = {...defaults};
-    if (Object.hasOwn(fonts,value?.font)) result.font = value.font;
+    if (!value || value.mode==='studio' || !Object.hasOwn(fonts,value.font)) return studio;
+    const result = {font:value.font};
     for (const role of roles) {
-      if (typeof value?.[role] === 'string' && /^#[0-9a-f]{6}$/i.test(value[role])) result[role] = value[role].toLowerCase();
+      if (typeof value[role] === 'string' && /^#[0-9a-f]{6}$/i.test(value[role])) result[role] = value[role].toLowerCase();
+      else return studio;
     }
     return result;
   }
@@ -91,6 +91,7 @@ globalThis.flowKeysAppearance = (() => {
     ui.append(dialog);
     const form = dialog.querySelector('form'), preset = form.querySelector('#fk-preset'), font = form.querySelector('#fk-font');
     const sample = form.querySelector('.fk-sample'), alert = form.querySelector('[role=alert]');
+    preset.add(new Option(msg('appearanceStudio'),'studio'));
     const custom = new Option(msg('appearanceCustom'),'');
     custom.disabled=true;preset.add(custom);
     for (const p of presets) preset.add(new Option(p.name,p.name));
@@ -109,7 +110,7 @@ globalThis.flowKeysAppearance = (() => {
       });
       return {role,inputs,swatch};
     });
-    let current = {...defaults}, draft, revision=0, saving=false;
+    let current = studio, draft, revision=0, saving=false;
     function render() {
       const t=tokens(draft);
       for (const [key,val] of Object.entries({surface:t.body,header:t.header,accent:t.accent,type:t.font,text:t.text,title:t.title,link:t.link}))
@@ -118,11 +119,18 @@ globalThis.flowKeysAppearance = (() => {
       preset.value=presets.find(p=>p.font===draft.font && roles.every(role=>p[role]===draft[role]))?.name || '';
     }
     function fill(value) {
-      draft=settings(value);font.value=draft.font;
+      draft=settings(value);
+      const native=draft.mode==='studio';
+      font.closest('label').hidden=native;
+      form.querySelector('.fk-colors').hidden=native;
+      sample.hidden=native;
+      for (const {inputs} of rows) for (const input of inputs) input.disabled=native;
+      if (native) {preset.value='studio';return;}
+      font.value=draft.font;
       for (const {role,inputs} of rows) channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
       render();
     }
-    function update(value) {current=settings(value);apply(tokens(current));}
+    function update(value) {current=settings(value);apply(current.mode==='studio' ? null : tokens(current));}
     function changed(changes,area) {
       if (area==='local' && Object.hasOwn(changes,storageKey)) {revision++;update(changes[storageKey].newValue);}
     }
@@ -133,7 +141,7 @@ globalThis.flowKeysAppearance = (() => {
       if (!revision && !signal.aborted) update(data[storageKey]);
     }).catch(()=>{}).finally(()=>{opener.disabled=false;});
     opener.onclick=()=>{fill(current);alert.textContent='';dialog.showModal();preset.focus();};
-    preset.onchange=()=>{const p=presets.find(p=>p.name===preset.value);if(p) fill(p);};
+    preset.onchange=()=>{fill(presets.find(p=>p.name===preset.value) || studio);};
     font.onchange=()=>{draft.font=font.value;render();};
     for (const {role,inputs} of rows) for (const input of inputs) input.oninput=()=>{
       if (inputs.every(i=>i.validity.valid)) {
@@ -141,7 +149,7 @@ globalThis.flowKeysAppearance = (() => {
         render();
       } else preset.value='';
     };
-    form.querySelector('#fk-default').onclick=()=>fill(defaults);
+    form.querySelector('#fk-default').onclick=()=>fill(studio);
     form.querySelector('#fk-cancel').onclick=()=>dialog.close();
     dialog.addEventListener('cancel',e=>{if(saving) e.preventDefault();});
     dialog.addEventListener('keydown',e=>e.stopPropagation());
@@ -156,5 +164,5 @@ globalThis.flowKeysAppearance = (() => {
     };
     return dialog;
   }
-  return {defaults:tokens(defaults),mount};
+  return {mount};
 })();

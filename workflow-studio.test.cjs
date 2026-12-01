@@ -698,7 +698,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await other.getByRole('button',{name:'Choose Action'}).click();
     await page.waitForFunction(()=>document.querySelector('[data-step-id="7"]').dataset.autofocus==='finished' && document.activeElement.id==='action-picker-search-input');
     const propSearch=other.locator('#action-picker-search-input');
-    assert.equal(await propSearch.evaluate(n=>getComputedStyle(n).caretColor),'rgb(45, 114, 210)');
+    assert.equal(await propSearch.evaluate(n=>getComputedStyle(n).caretColor===getComputedStyle(n).color || getComputedStyle(n).caretColor==='auto'),true);
     await page.keyboard.type('Update Record');assert.equal(await propSearch.inputValue(),'Update Record');
     await page.keyboard.press('ArrowDown');assert(await other.locator('.module').evaluate(n=>n===document.activeElement));
     console.log('PASS native delete confirmation, Escape and arrow keys, scoped confirmation, delayed Action property caret, immediate typing and deliberate navigation');
@@ -972,10 +972,24 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     // Model Studio's active header, opaque form and insertion row in a light canvas.
     await page.evaluate(()=>{
       const sample=document.createElement('div');sample.id='rail-fixture';
-      sample.style.cssText='position:fixed;inset:10px auto auto 10px;width:260px;z-index:2147483647;color-scheme:light;background:white';
+      sample.style.cssText='font-family:fantasy;position:fixed;inset:10px auto auto 10px;width:260px;z-index:2147483647;color-scheme:light;background:white';
       sample.innerHTML='<article data-step-id="rail" data-flowkeys-card><header class="section-item" style="background:pink"><div class="sect-main" style="background:pink;height:32px"><a id="flow_action_rail_expand_form">Ask For Approval</a></div></header><form style="background:white;height:48px;margin:0"></form></article><div data-flowkeys-insertion-row><div style="background:white;height:32px">Add an Action</div></div>';
       document.body.append(sample);
     });
+    const appearanceButton=panel.getByRole('button',{name:ui('Appearance','모양 설정'),exact:true});
+    const appearanceModal=panel.getByRole('dialog',{name:ui('Appearance','모양 설정')});
+    const preset=appearanceModal.locator('#fk-preset'), font=appearanceModal.locator('#fk-font');
+    const bodyRed=appearanceModal.getByRole('spinbutton',{name:ui('Body R','본문 R'),exact:true});
+    const save=appearanceModal.getByRole('button',{name:ui('Save','저장'),exact:true});
+    async function assertNativeSelection() {
+      assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 192, 203)');
+      assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');
+      assert.equal(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),'fantasy');
+    }
+    await assertNativeSelection();
+    await appearanceButton.click();assert.equal(await preset.inputValue(),'studio');
+    assert.equal(await preset.locator('option:enabled').count(),11);
+    await preset.selectOption('Midnight Blue');await save.click();await appearanceModal.waitFor({state:'hidden'});
     const railImage=await page.locator('#rail-fixture').screenshot();
     const samples=await page.evaluate(async base64=>{
       const image=new Image();image.src='data:image/png;base64,'+base64;await image.decode();
@@ -985,13 +999,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     },railImage.toString('base64'));
     assert.deepEqual(samples,[[37,51,69],[138,187,255],[28,33,39],[28,33,39]]);
 
-    const appearanceButton=panel.getByRole('button',{name:ui('Appearance','모양 설정'),exact:true});
-    const appearanceModal=panel.getByRole('dialog',{name:ui('Appearance','모양 설정')});
-    const preset=appearanceModal.locator('#fk-preset'), font=appearanceModal.locator('#fk-font');
-    const bodyRed=appearanceModal.getByRole('spinbutton',{name:ui('Body R','본문 R'),exact:true});
-    const save=appearanceModal.getByRole('button',{name:ui('Save','저장'),exact:true});
     await appearanceButton.click();
-    assert.equal(await preset.locator('option:enabled').count(),10);
     assert.equal(await font.locator('option').count(),10);
     await preset.selectOption('Paper Blue');await font.selectOption('georgia');await bodyRed.fill('300');
     await save.click();assert(await appearanceModal.isVisible());assert.equal(await bodyRed.evaluate(e=>e.validity.rangeOverflow),true);
@@ -1006,6 +1014,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(226, 235, 247)');
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(36, 90, 155)');
     assert.match(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),/Georgia/);
+    await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
+    await save.click();await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
+    await appearanceButton.click();await preset.selectOption('Paper Blue');await font.selectOption('georgia');await bodyRed.fill('175');
+    await save.click();await appearanceModal.waitFor({state:'hidden'});
     await page.locator('#rail-fixture article').evaluate(n=>n.removeAttribute('data-flowkeys-card'));
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 192, 203)');
     console.log('PASS selected header, divider, form and insertion colors on a light canvas, and native header after deselection');
@@ -1013,9 +1025,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await appearanceButton.click();
     assert.equal(await preset.inputValue(),'');assert.equal(await bodyRed.inputValue(),'175');assert.equal(await font.inputValue(),'georgia');
-    await appearanceModal.locator('#fk-default').click();assert.equal(await preset.inputValue(),'Midnight Blue');
+    await appearanceModal.locator('#fk-default').click();assert.equal(await preset.inputValue(),'studio');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
-    await appearanceButton.click();assert.equal(await bodyRed.inputValue(),'28');
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();assert.equal(await preset.inputValue(),'studio');assert(await font.isHidden());
     if(process.env.FK_APPEARANCE_PREVIEW) await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
     await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS appearance presets, font, RGB validation, draft cancellation, saved canvas styles, persistence and reset');

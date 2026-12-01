@@ -52,8 +52,20 @@
     return null;
   }
   const appearance = globalThis.flowKeysAppearance;
-  const selectionSheet = t => `
+  const navigationSheet = `
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
+    [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
+    .stage-container:has([data-flowkeys-focus]){opacity:1!important}
+    [data-flowkeys-focus]{outline:3px solid currentColor!important;outline-offset:1px!important}
+    [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
+    [data-flowkeys-row-relative]{position:relative!important}
+    [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
+      text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none}
+    [data-flowkeys-row-caption]:not([data-inline]){width:100%;grid-column:1/-1;flex:0 0 100%}
+    [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
+    [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
+  `;
+  const selectionSheet = t => navigationSheet + (t ? `
     @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards},${pickers},${searchableMenu})) {
       :scope{background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
@@ -75,8 +87,6 @@
       :is(.select2-container-disabled .select2-choice,input:disabled,button:disabled,select:disabled){color:${t.muted}!important}
       [data-flowkeys-focus]{outline-color:${t.accent}!important}
     }
-    [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
-    .stage-container:has([data-flowkeys-focus]){opacity:1!important}
     [data-flowkeys-focus]{outline:3px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:1px!important}
     .picker-filter input[id="action-picker-search-input"]:focus,
     .action-picker-component input[id="action-picker-search-input"]:focus{
@@ -88,14 +98,8 @@
     [data-flowkeys-insertion-row]{box-sizing:border-box!important;border-top:2px dashed ${t.accent}!important;background:${t.body}!important;color:${t.link}!important;font-family:${t.font}!important}
     [data-flowkeys-insertion-row] > div,[data-flowkeys-insertion-row] .addInstanceBtn{background-color:transparent!important;color:inherit!important}
     [data-flowkeys-insertion-row] :is(a,button,[role=button]){color:${t.link}!important;background-color:${t.body}!important}
-    [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
-    [data-flowkeys-row-relative]{position:relative!important}
-    [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
-      text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none;color:${t.caption};background-color:${t.body};
-      font:600 13px/1.5 ${t.font}}
-    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:${t.body};grid-column:1/-1;flex:0 0 100%}
-    [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
-    [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
+    [data-flowkeys-row-caption]{color:${t.caption};background:${t.body};font:600 13px/1.5 ${t.font}}
+  ` : '') + `
     @media(forced-colors:active){[data-flowkeys-focus]{outline-color:Highlight!important}}
   `;
   let session;
@@ -167,7 +171,7 @@
       <style>
         :host{all:initial;--blue:#2d72d2;--ink:#1c2127;--line:#c5cbd3;--muted:#f6f7f9;
           position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
-          font:14px/1.45 var(--fk-ui-font,${appearance.defaults.font});color:var(--ink)}
+          font:14px/1.45 var(--fk-ui-font,system-ui,sans-serif);color:var(--ink)}
         *,*::before,*::after{box-sizing:border-box}
         [hidden]{display:none!important}
         section{width:min(348px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
@@ -186,7 +190,7 @@
         #commands,#help,#finder{padding:10px 12px}
         #commands{display:flex;gap:8px;flex-wrap:wrap}
         #commands button{display:flex;align-items:center;gap:7px;color:#215db0}
-        kbd{font:700 12px/18px var(--fk-ui-font,${appearance.defaults.font});text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
+        kbd{font:700 12px/18px var(--fk-ui-font,system-ui,sans-serif);text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
         #help small{display:block;margin-bottom:6px}
         #help button{margin:2px;font-size:13px}
         input{width:100%;padding:8px 10px;border:1px solid #777;border-radius:4px;background:#fff;color:var(--ink);font:inherit}
@@ -248,9 +252,11 @@
     const observed=new Map(), styleNodes=new Map();
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
-    let sheet=selectionSheet(appearance.defaults);
+    let sheet=selectionSheet(null);
     const appearanceDialog=appearance.mount(ui,theme=>{
-      sheet=selectionSheet(theme);host.style.setProperty('--fk-ui-font',theme.font);
+      sheet=selectionSheet(theme);
+      if(theme) host.style.setProperty('--fk-ui-font',theme.font);
+      else host.style.removeProperty('--fk-ui-font');
       for(const style of styleNodes.values()) style.textContent=sheet;
     },abort.signal);
     const on=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:abort.signal});

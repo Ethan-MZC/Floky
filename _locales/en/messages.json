@@ -2,6 +2,9 @@
   "appearance": {
     "message": "Appearance"
   },
+  "appearanceStudio": {
+    "message": "Studio default"
+  },
   "appearancePreset": {
     "message": "Preset"
   },
