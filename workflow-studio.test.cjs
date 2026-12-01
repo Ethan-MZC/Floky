@@ -969,6 +969,22 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(()=>document.activeElement.textContent==='QA Review');
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'stage-action');
     console.log('PASS Stage navigation, nested Escape, Done, replacement slot and next action');
+    // Studio can paint opaque, full-width children over a selected row's background.
+    await page.evaluate(()=>{
+      const sample=document.createElement('div');sample.id='rail-fixture';
+      sample.style.cssText='position:fixed;inset:10px auto auto 10px;width:260px;z-index:2147483647;color-scheme:light;background:white';
+      sample.innerHTML='<article data-step-id="rail" data-flowkeys-card><header><div style="background:inherit;height:32px"><a id="flow_action_rail_expand_form">Ask For Approval</a></div></header><form style="background:white;height:48px;margin:0"></form></article><div data-flowkeys-insertion-row><div style="background:white;height:32px">Add an Action</div></div>';
+      document.body.append(sample);
+    });
+    const railImage=await page.locator('#rail-fixture').screenshot();
+    const samples=await page.evaluate(async base64=>{
+      const image=new Image();image.src='data:image/png;base64,'+base64;await image.decode();
+      const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+      return [[2,24],[2,55],[2,103],[190,24],[190,55]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3));
+    },railImage.toString('base64'));
+    assert.deepEqual(samples,[[45,114,210],[45,114,210],[45,114,210],[220,234,251],[255,255,255]]);
+    console.log('PASS visible selection rail across opaque header, form and insertion row');
     assert.deepEqual(errors,[]);
     console.log('PASS field/value search, direct value focus, forwarding new field query, duplicate insertion deduplication, category keyboard selection and exact action insertion');
     console.log('PASS navigation, portal search, option selection, field focus return, branch cancel, nested insertion, new card focus, native Escape, teardown');

@@ -55,12 +55,12 @@
   const sheet = `
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
     @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards})) {
-      :scope{background-color:light-dark(#fff,#1c2127)!important;box-shadow:inset 4px 0 #2d72d2!important;font-family:${uiFont}!important}
+      :scope{box-sizing:border-box!important;border-inline-start:4px solid light-dark(#2d72d2,#8abbff)!important;background-color:light-dark(#fff,#1c2127)!important;font-family:${uiFont}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))) {
-        background-color:light-dark(#edf4fc,#253345)!important;box-shadow:inset 4px 0 #2d72d2!important}
-      :scope:has(> a:is(${studioHeader})){background-image:linear-gradient(to bottom,light-dark(#edf4fc,#253345) 1.6em,transparent 1.6em)!important}
+        background-color:light-dark(#dceafb,#2a3d55)!important}
+      :scope:has(> a:is(${studioHeader})){background-image:linear-gradient(to bottom,light-dark(#dceafb,#2a3d55) 1.6em,transparent 1.6em)!important}
       :is(${studioHeader},label,legend,input,textarea,select){font-family:${uiFont}!important}
-      :is(${studioHeader}){background-color:light-dark(#edf4fc,#253345)!important}
+      :is(${studioHeader}){background-color:light-dark(#dceafb,#2a3d55)!important}
     }
     [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
     .stage-container:has([data-flowkeys-focus]){opacity:1!important}
@@ -72,7 +72,7 @@
       outline:2px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus]{background:#2d72d2!important;color:white!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus] button{background:transparent!important;color:inherit!important}
-    [data-flowkeys-insertion-row]{background-color:light-dark(#fff,#1c2127)!important;box-shadow:inset 4px 0 #2d72d2!important;font-family:${uiFont}!important}
+    [data-flowkeys-insertion-row]{box-sizing:border-box!important;border-inline-start:4px solid light-dark(#2d72d2,#8abbff)!important;background-color:light-dark(#fff,#1c2127)!important;font-family:${uiFont}!important}
     [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
     [data-flowkeys-row-relative]{position:relative!important}
     [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
