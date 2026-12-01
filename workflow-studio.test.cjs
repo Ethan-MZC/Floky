@@ -969,11 +969,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(()=>document.activeElement.textContent==='QA Review');
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'stage-action');
     console.log('PASS Stage navigation, nested Escape, Done, replacement slot and next action');
-    // Studio can paint opaque, full-width children over a selected row's background.
+    // Model Studio's active header, opaque form and insertion row in a light canvas.
     await page.evaluate(()=>{
       const sample=document.createElement('div');sample.id='rail-fixture';
       sample.style.cssText='position:fixed;inset:10px auto auto 10px;width:260px;z-index:2147483647;color-scheme:light;background:white';
-      sample.innerHTML='<article data-step-id="rail" data-flowkeys-card><header><div style="background:inherit;height:32px"><a id="flow_action_rail_expand_form">Ask For Approval</a></div></header><form style="background:white;height:48px;margin:0"></form></article><div data-flowkeys-insertion-row><div style="background:white;height:32px">Add an Action</div></div>';
+      sample.innerHTML='<article data-step-id="rail" data-flowkeys-card><header class="section-item" style="background:pink"><div class="sect-main" style="background:pink;height:32px"><a id="flow_action_rail_expand_form">Ask For Approval</a></div></header><form style="background:white;height:48px;margin:0"></form></article><div data-flowkeys-insertion-row><div style="background:white;height:32px">Add an Action</div></div>';
       document.body.append(sample);
     });
     const railImage=await page.locator('#rail-fixture').screenshot();
@@ -981,10 +981,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const image=new Image();image.src='data:image/png;base64,'+base64;await image.decode();
       const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
       const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
-      return [[2,24],[2,55],[2,103],[190,24],[190,55]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3));
+      return [[190,24],[190,32],[190,55],[190,103]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3));
     },railImage.toString('base64'));
-    assert.deepEqual(samples,[[45,114,210],[45,114,210],[45,114,210],[220,234,251],[255,255,255]]);
-    console.log('PASS visible selection rail across opaque header, form and insertion row');
+    assert.deepEqual(samples,[[37,51,69],[138,187,255],[28,33,39],[28,33,39]]);
+    await page.locator('#rail-fixture article').evaluate(n=>n.removeAttribute('data-flowkeys-card'));
+    assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 192, 203)');
+    console.log('PASS selected header, divider, form and insertion colors on a light canvas, and native header after deselection');
     assert.deepEqual(errors,[]);
     console.log('PASS field/value search, direct value focus, forwarding new field query, duplicate insertion deduplication, category keyboard selection and exact action insertion');
     console.log('PASS navigation, portal search, option selection, field focus return, branch cancel, nested insertion, new card focus, native Escape, teardown');

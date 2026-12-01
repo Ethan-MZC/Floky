@@ -54,13 +54,26 @@
   const uiFont = '-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro","Apple SD Gothic Neo","Segoe UI","Malgun Gothic",sans-serif';
   const sheet = `
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
-    @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards})) {
-      :scope{box-sizing:border-box!important;border-inline-start:4px solid light-dark(#2d72d2,#8abbff)!important;background-color:light-dark(#fff,#1c2127)!important;font-family:${uiFont}!important}
-      :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))) {
-        background-color:light-dark(#dceafb,#2a3d55)!important}
-      :scope:has(> a:is(${studioHeader})){background-image:linear-gradient(to bottom,light-dark(#dceafb,#2a3d55) 1.6em,transparent 1.6em)!important}
+    @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards},${pickers},${searchableMenu})) {
+      :scope{background:#1c2127!important;color:#eef1f4!important;font-family:${uiFont}!important}
+      :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
+      :scope > .section-item:has(.instanceOpener){
+        background:#253345!important;color:#eef1f4!important;border-bottom:2px solid #8abbff!important}
+      :scope:has(> a:is(${studioHeader})){background:linear-gradient(to bottom,#253345 1.6em,#8abbff 1.6em calc(1.6em + 2px),#1c2127 calc(1.6em + 2px))!important}
+      :is(.sect-main,.sect-count,.sect-shortcuts,.instanceOpener,.order,.icon-shortcuts),
+      :is(${studioHeader}), :is(${studioHeader}) span{
+        background:transparent!important;color:#eef1f4!important}
+      :is(.sect-shortcuts,.sect-main) :is(a,button){color:#eef1f4!important}
+      :is(form,.section-item:has(> form),.sect-header){background:#1c2127!important;color:#eef1f4!important}
+      :is(label,legend,.form-label,.header-text,.sect-count .order){color:#d3deea!important}
       :is(${studioHeader},label,legend,input,textarea,select){font-family:${uiFont}!important}
-      :is(${studioHeader}){background-color:light-dark(#dceafb,#2a3d55)!important}
+      :is(input:not([type]),input:is([type=text],[type=number],[type=search],[type=date]),textarea,select,
+        [contenteditable=true],.form-control,.data_pill,.picker-opener,.select2-choice,.btn-default,.btn-inline-form){
+        background-color:#1c2127!important;background-image:none!important;color:#eef1f4!important;border-color:#52606e!important}
+      :is(.select2-chosen,.select2-arrow,.picker-choice,.picker-arrow,.pill-text,.pill-start,.pill-end,.pill-arrow,.data-pill-label-caret){
+        color:inherit!important}
+      :is(.select2-container-disabled .select2-choice,input:disabled,button:disabled,select:disabled){color:#a7b4c2!important}
+      [data-flowkeys-focus]{outline-color:#8abbff!important}
     }
     [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
     .stage-container:has([data-flowkeys-focus]){opacity:1!important}
@@ -72,13 +85,15 @@
       outline:2px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus]{background:#2d72d2!important;color:white!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus] button{background:transparent!important;color:inherit!important}
-    [data-flowkeys-insertion-row]{box-sizing:border-box!important;border-inline-start:4px solid light-dark(#2d72d2,#8abbff)!important;background-color:light-dark(#fff,#1c2127)!important;font-family:${uiFont}!important}
+    [data-flowkeys-insertion-row]{box-sizing:border-box!important;border-top:2px dashed #8abbff!important;background:#1c2127!important;color:#8abbff!important;font-family:${uiFont}!important}
+    [data-flowkeys-insertion-row] > div,[data-flowkeys-insertion-row] .addInstanceBtn{background-color:transparent!important;color:inherit!important}
+    [data-flowkeys-insertion-row] :is(a,button,[role=button]){color:#8abbff!important;background-color:#1c2127!important}
     [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
     [data-flowkeys-row-relative]{position:relative!important}
     [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
-      text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none;color:light-dark(#215db0,#b6d7ff);
+      text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none;color:#c7d5e4;background-color:#1c2127;
       font:600 13px/1.5 ${uiFont}}
-    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:transparent;grid-column:1/-1;flex:0 0 100%}
+    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:#1c2127;grid-column:1/-1;flex:0 0 100%}
     [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
     @media(forced-colors:active){[data-flowkeys-focus]{outline-color:Highlight!important}}
