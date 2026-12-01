@@ -53,11 +53,73 @@ globalThis.flowKeysAppearance = (() => {
     return bg>.179 ? '#000000' : '#ffffff';
   }
   function tokens(value) {
-    return {...value,font:fonts[value.font][1],text:readable(value.body,'#eef1f4'),
+    return {...value,scheme:brightness(value.body),font:fonts[value.font][1],text:readable(value.body,'#eef1f4'),
       title:readable(value.header,value.primary),label:readable(value.body,value.secondary),
       muted:readable(value.body,'#a7b4c2'),caption:readable(value.body,value.secondary),
       link:readable(value.body,value.accent)};
   }
+
+// Companion colors for the opposite canvas brightness, in the same role order.
+  const companions = {
+    'Orbital Luminous':['#f2f6fc','#235397','#e0eaf8','#384b63','#116b91'],
+    'Mars Telemetry':['#fcf6f0','#983e10','#f4e3d7','#654536','#a94317'],
+    'Chrome Monolith':['#f5f6f8','#293440','#e2e5eb','#3a4759','#294db5'],
+    'Bio-Tech Horizon':['#f2f9f5','#13664d','#dceee3','#334e40','#197348'],
+    'Stratosphere Light':['#101829','#aac6ff','#233552','#d2dbed','#ff976d'],
+    'Quantum Lilac':['#f8f5fd','#60428c','#eae2f5','#574b67','#a1336e'],
+    'Lunar Regolith':['#faf6f0','#775134','#ece3d8','#574c41','#865513'],
+    'Neon Velocity':['#f6f7fc','#294ab5','#e4e8f7','#3f4559','#9d4412'],
+    'Solar Array':['#fbf8ed','#765815','#f0e8ca','#524c37','#806018'],
+    'Stealth Carbon':['#f6f5f8','#363340','#e6e4eb','#504b5c','#a33067']
+  };
+  function variant(p,mode) {
+    if (!p.name || brightness(p.body)===mode) return p;
+    return {...p,...Object.fromEntries(roles.map((role,i)=>[role,companions[p.name][i]]))};
+  }
+  function brightness(hex) {return luminance(hex)>.179 ? 'light' : 'dark';}
+
+  function watchMode(change,signal) {
+    const media=matchMedia('(prefers-color-scheme: dark)');
+    const docs=[document];
+    try {
+      let frame=window;
+      while(frame!==frame.parent) {frame=frame.parent;docs.push(frame.document);}
+    } catch { /* Cross-origin frames use their own canvas and browser preference. */ }
+    const attrs=['class','style','data-theme','data-color-scheme','data-bs-theme','data-mode'];
+    const observer=new MutationObserver(refresh);
+    function refresh() {
+      observer.disconnect();
+      const nodes=new Set();
+      for(const doc of docs) {
+        for(let el=doc.querySelector('#app-floweditor') || doc.body;el;el=el.parentElement) nodes.add(el);
+        nodes.add(doc.documentElement);
+        if(doc.head) observer.observe(doc.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['media','href','disabled']});
+      }
+      for(const el of nodes) observer.observe(el,{attributes:true,attributeFilter:attrs,childList:true});
+      // Prefer Studio's explicitly selected theme, including a same-origin shell.
+      for(const el of nodes) {
+        const value=[el.dataset.theme,el.dataset.colorScheme,el.dataset.bsTheme,el.dataset.mode,el.className].join(' ');
+        const named=value.match(/(?:^|[\s_-])(dark|light)(?=$|[\s_-])/i);
+        if(named) {change(named[1].toLowerCase());return;}
+      }
+      for(const el of nodes) {
+        const style=getComputedStyle(el);
+        const scheme=style.colorScheme.replace(/\bonly\b/g,'').trim();
+        if(scheme==='dark' || scheme==='light') {change(scheme);return;}
+        const rgb=style.backgroundColor.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+        if(rgb && Number(rgb[4] ?? 1)>=.95) {
+          change(brightness('#'+rgb.slice(1,4).map(v=>Number(v).toString(16).padStart(2,'0')).join('')));return;
+        }
+      }
+      change(media.matches?'dark':'light');
+    }
+    for(const doc of docs) doc.addEventListener('load',e=>{if(e.target?.matches?.('link[rel~=stylesheet]')) refresh();},{capture:true,signal});
+    media.addEventListener('change',refresh,{signal});
+    signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    refresh();
+    return refresh;
+  }
+
 
   function mount(ui,apply,signal) {
     const msg = key => chrome.i18n.getMessage(key);
@@ -67,9 +129,11 @@ globalThis.flowKeysAppearance = (() => {
     dialog.setAttribute('aria-labelledby','fk-appearance-title');
     dialog.innerHTML = `
       <style>
-#fk-appearance{--shell:#1b2027;--pane:#242a33;--edge:#414a57;--fg:#f2f4f7;--soft:#bec8d4;--brand:#91c9ff;color-scheme:dark;
+#fk-appearance{--shell:#1b2027;--pane:#242a33;--edge:#414a57;--fg:#f2f4f7;--soft:#bec8d4;--brand:#91c9ff;--control:#303844;--hover:#3a4553;--selected:#344353;--on-brand:#132132;--error:#ffb4a9;color-scheme:dark;
   width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;margin:auto;overflow:auto;
   border:1px solid var(--edge);border-radius:12px;background:var(--pane);color:var(--fg);box-shadow:0 18px 64px #0006;font:14px/1.45 system-ui,sans-serif}
+#fk-appearance[data-scheme=light]{color-scheme:light;--shell:#f1f4f8;--pane:#fff;--edge:#aab5c3;--fg:#202b39;--soft:#47566a;--brand:#24599b;--control:#f7f9fc;--hover:#eaf0f7;--selected:#e1edfa;--on-brand:#fff;--error:#932b29}
+#fk-edit-mode{margin:0 0 4px;color:var(--soft);font-size:13px}
 #fk-appearance::backdrop{background:#10151b66}
 #fk-appearance[data-position^=top]{margin-top:12px}
 #fk-appearance[data-position^=bottom]{margin-bottom:12px}
@@ -79,16 +143,16 @@ globalThis.flowKeysAppearance = (() => {
 .fk-side{background:var(--shell);border-right:1px solid var(--edge);padding:20px 10px}
 .fk-side h2{font-size:18px;line-height:1.4;margin:0 8px 18px}
 .fk-side nav{display:grid;gap:5px}
-#fk-appearance button,#fk-appearance select,#fk-appearance input{color:var(--fg);background:#303844;border:1px solid var(--edge);font:inherit;border-radius:5px}
-#fk-appearance button:hover{background:#3a4553}
+#fk-appearance button,#fk-appearance select,#fk-appearance input{color:var(--fg);background:var(--control);border:1px solid var(--edge);font:inherit;border-radius:5px}
+#fk-appearance button:hover{background:var(--hover)}
 #fk-appearance :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 #fk-appearance .fk-side button{background:transparent;border:0;text-align:start;display:flex;gap:9px;align-items:center;padding:8px 10px}
-#fk-appearance .fk-side button[aria-current=page]{background:#313c48;box-shadow:inset 3px 0 var(--brand)}
+#fk-appearance .fk-side button[aria-current=page]{background:var(--selected);box-shadow:inset 3px 0 var(--brand)}
 .fk-pane{min-width:0;padding:20px 22px}
 .fk-pane h3{font-size:21px;font-weight:600;margin:0 0 12px}
 .fk-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 #fk-appearance .fk-tile{border-radius:6px;text-align:left;padding:7px 9px;position:relative;font-size:13px}
-#fk-appearance .fk-tile[aria-pressed=true]{border-color:var(--brand);background:#344353}
+#fk-appearance .fk-tile[aria-pressed=true]{border-color:var(--brand);background:var(--selected)}
 #fk-appearance .fk-tile[aria-pressed=true]::after{content:'✓';position:absolute;right:6px;top:5px;color:var(--brand)}
 #fk-appearance .fk-tile{padding-right:20px}
 #fk-appearance .fk-native{grid-column:1/-1}
@@ -105,15 +169,15 @@ globalThis.flowKeysAppearance = (() => {
 .fk-sample-body{padding:9px 10px}.fk-sample-body span{color:var(--label)}.fk-sample-row{padding:5px 10px;border-top:2px dashed var(--accent);color:var(--link)}
 .fk-actions{grid-column:1/-1;display:flex;gap:7px;justify-content:flex-end;padding:10px 16px;background:var(--shell);border-top:1px solid var(--edge)}
 .fk-actions button:first-child{margin-inline-end:auto}
-#fk-appearance button[type=submit]{background:var(--brand);color:#132132}
-#fk-appearance [role=alert]:not(:empty){grid-column:1/-1;color:#ffb4a9;padding:8px 16px}
+#fk-appearance button[type=submit]{background:var(--brand);color:var(--on-brand)}
+#fk-appearance [role=alert]:not(:empty){grid-column:1/-1;color:var(--error);padding:8px 16px}
 @media(max-width:560px){#fk-appearance form{display:block}.fk-side{border-right:0;border-bottom:1px solid var(--edge);padding:10px}.fk-side h2{margin:0 4px 8px}.fk-side nav{display:flex;flex-wrap:wrap}.fk-pane{padding:14px}.fk-tile{overflow-wrap:anywhere}}
       </style>
       <form><div class="fk-side"><h2 id="fk-appearance-title">${msg('settings')}</h2>
         <nav aria-labelledby="fk-appearance-title"><button type="button" data-view="look"><span aria-hidden="true">◈</span>${msg('appearance')}</button>
         <button type="button" data-view="colors"><span aria-hidden="true">◐</span>${msg('colorSettings')}</button>
         <button type="button" data-view="position"><span aria-hidden="true">⊞</span>${msg('positionSettings')}</button></nav></div>
-        <div class="fk-pane">
+        <div class="fk-pane"><p id="fk-edit-mode"></p>
           <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
           <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
           <div data-page="colors"><h3>${msg('colorSettings')}</h3><button id="fk-choose" type="button">${msg('choosePalette')}</button>
@@ -139,7 +203,7 @@ globalThis.flowKeysAppearance = (() => {
         for (const role of roles) {const chip=document.createElement('i');chip.style.backgroundColor=p[role];strip.append(chip);}
         button.append(strip);
       }
-      button.onclick=()=>fill({...p,panel:draft.panel,modal:draft.modal});
+      button.onclick=()=>fill({...variant(p,editMode),panel:draft.panel,modal:draft.modal});
       gallery.append(button);return {p,button};
     });
     const panel=form.querySelector('#fk-panel-position'),modal=form.querySelector('#fk-modal-position');
@@ -175,13 +239,16 @@ globalThis.flowKeysAppearance = (() => {
       });
       return {role,inputs,swatch};
     });
-    let current = studio, draft, revision=0, saving=false;
+    let editMode, draft, saving=false;
     function render() {
       const t=tokens(draft);
       for (const [key,val] of Object.entries({surface:t.body,primary:t.primary,header:t.header,accent:t.accent,type:t.font,text:t.text,label:t.label,title:t.title,link:t.link}))
         sample.style.setProperty('--'+key,val);
       for (const {role,swatch} of rows) swatch.style.backgroundColor=draft[role];
-      for (const {p,button} of buttons) button.setAttribute('aria-pressed',String(roles.every(role=>p[role]===draft[role])));
+      for (const {p,button} of buttons) {
+        const palette=variant(p,editMode);
+        button.setAttribute('aria-pressed',String(roles.every(role=>palette[role]===draft[role])));
+      }
     }
     function fill(value) {
       draft=settings(value);
@@ -196,17 +263,66 @@ globalThis.flowKeysAppearance = (() => {
       for (const {role,inputs} of rows) channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
       render();
     }
-    function update(value) {current=settings(value);apply(current.mode==='studio' ? null : tokens(current),current.panel);dialog.dataset.position=current.modal;}
+    const keys={light:'appearanceLight',dark:'appearanceDark',position:'appearancePosition'};
+    const stored={}, received=new Set();
+    let activeMode;
+    function saved(mode) {
+      const legacy=settings(stored[storageKey]);
+      const positions=stored[keys.position] || legacy;
+      let value=stored[keys[mode]];
+      if (!value && legacy.mode!=='studio') {
+        const preset=presets.find(p=>roles.every(role=>p[role]===legacy[role]));
+        if(preset) value={...variant(preset,mode),font:legacy.font};
+        else if(brightness(legacy.body)===mode) value=legacy;
+      }
+      if (!value) {
+        const otherMode=mode==='dark' ? 'light' : 'dark';
+        const other=stored[keys[otherMode]];
+        const paired=other && presets.find(p=>{
+          const colors=variant(p,otherMode);
+          return roles.every(role=>colors[role]===other[role]);
+        });
+        if(paired) value={...variant(paired,mode),font:other.font};
+      }
+      return settings({...value,panel:positions.panel,modal:positions.modal});
+    }
+    function applyCurrent() {
+      const pref=saved(activeMode);
+      apply(pref.mode==='studio' ? null : tokens(pref),pref.panel,activeMode);
+      dialog.dataset.position=pref.modal;
+      dialog.dataset.scheme=activeMode;
+    }
+    const refreshMode=watchMode(mode=>{
+      if(mode!==activeMode) {activeMode=mode;applyCurrent();}
+    },signal);
+    const names=[storageKey,...Object.values(keys)];
     function changed(changes,area) {
-      if (area==='local' && Object.hasOwn(changes,storageKey)) {revision++;update(changes[storageKey].newValue);}
+      if(area!=='local') return;
+      const changedKeys=names.filter(k=>Object.hasOwn(changes,k));
+      for(const key of changedKeys) {received.add(key);stored[key]=changes[key].newValue;}
+      if(changedKeys.length) applyCurrent();
     }
     chrome.storage.onChanged.addListener(changed);
     signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(changed),{once:true});
     opener.disabled=true;
-    chrome.storage.local.get(storageKey).then(data=>{
-      if (!revision && !signal.aborted) update(data[storageKey]);
+    chrome.storage.local.get(names).then(data=>{
+      if(signal.aborted) return;
+      for(const key of names) if(!received.has(key)) stored[key]=data[key];
+      applyCurrent();
     }).catch(()=>{}).finally(()=>{opener.disabled=false;});
-    opener.onclick=()=>{fill(current);showView('look');alert.textContent='';dialog.showModal();form.querySelector('[data-view=look]').focus();};
+    let initial;
+    opener.onclick=()=>{
+      refreshMode();
+      editMode=activeMode;initial=saved(editMode);
+      form.querySelector('#fk-edit-mode').textContent=msg(editMode==='light'?'lightAppearance':'darkAppearance');
+      for(const {p,button} of buttons) {
+        const palette=variant(p,editMode);
+        button.querySelectorAll('.fk-strip i').forEach((chip,i)=>{chip.style.backgroundColor=palette[roles[i]];});
+      }
+      fill(initial);showView('look');alert.textContent='';dialog.showModal();form.querySelector('[data-view=look]').focus();
+    };
+
+
     font.onchange=()=>{draft.font=font.value;render();};
     for (const {role,inputs} of rows) for (const input of inputs) input.oninput=()=>{
       if (inputs.every(i=>i.validity.valid)) {
@@ -222,9 +338,11 @@ globalThis.flowKeysAppearance = (() => {
     form.addEventListener('invalid',e=>{if(e.target.closest('.fk-colors')) showView('colors');},true);
     form.onsubmit=async e=>{
       e.preventDefault();if(saving) return;
-      const value=settings(draft);
+      const {panel,modal,...theme}=settings(draft);
+      const value={[keys[editMode]]:theme};
+      if(panel!==initial.panel || modal!==initial.modal) value[keys.position]={panel,modal};
       saving=true;form.inert=true;
-      try {await chrome.storage.local.set({[storageKey]:value});if(!signal.aborted){update(value);dialog.close();}}
+      try {await chrome.storage.local.set(value);if(!signal.aborted){Object.assign(stored,value);applyCurrent();dialog.close();}}
       catch {alert.textContent=msg('appearanceSaveFailed');}
       finally {form.inert=false;saving=false;}
     };

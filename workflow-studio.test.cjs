@@ -1004,7 +1004,47 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
       return [[190,24],[190,32],[190,55],[190,103]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3));
     },railImage.toString('base64'));
-    assert.deepEqual(samples,[[35,42,54],[100,210,255],[11,14,20],[11,14,20]]);
+    assert.deepEqual(samples,[[224,234,248],[17,107,145],[242,246,252],[242,246,252]]);
+    await page.locator('#rail-fixture form').evaluate(n=>{n.innerHTML='<label>Reason<input placeholder="Approval" value="Review"></label><select><option>Approve</option></select>';});
+    const setMode=async mode=>{
+      await page.evaluate(m=>{document.documentElement.dataset.theme=m;},mode);
+      await page.waitForFunction(m=>document.querySelector('[data-flowkeys-panel]').dataset.scheme===m,mode);
+    };
+    async function checkTextContrast() {
+      const ratios=await page.locator('#rail-fixture article').evaluate(n=>{
+        const lum=color=>{
+          const c=color.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+          return .2126*c[0]+.7152*c[1]+.0722*c[2];
+        };
+        return [['header a','header'],['label','form'],['input','input'],['input','input','::placeholder'],['select','select']].map(([selector,bg,pseudo])=>{
+          const a=lum(getComputedStyle(n.querySelector(selector),pseudo).color),b=lum(getComputedStyle(n.querySelector(bg)).backgroundColor);
+          return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+        });
+      });
+      assert(ratios.every(n=>n>=4.5),JSON.stringify(ratios));
+    }
+    await checkTextContrast();
+    await page.emulateMedia({colorScheme:'light'});await setMode('dark');
+    assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(11, 14, 20)');
+    await checkTextContrast();
+    await appearanceButton.click();assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'dark');
+    await tile('Quantum Lilac').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await checkTextContrast();
+    await setMode('light');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(242, 246, 252)');
+    await setMode('dark');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(13, 12, 29)');
+    for(const mode of ['dark','light']) {
+      await setMode(mode);
+      for(let i=1;i<=10;i++) {
+        await appearanceButton.click();
+        await appearanceModal.locator('.fk-tile').nth(i).click();
+        await save.click();await appearanceModal.waitFor({state:'hidden'});
+        await checkTextContrast();
+      }
+      await appearanceButton.click();await tile('Orbital Luminous').click();
+      if(process.env.FK_MODE_PREVIEW) await appearanceModal.screenshot({path:process.env.FK_MODE_PREVIEW+'-'+mode+'.png'});
+      await save.click();await appearanceModal.waitFor({state:'hidden'});
+    }
+
 
     await appearanceButton.click();
     assert.equal(await font.locator('option').count(),10);
@@ -1012,7 +1052,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await save.click();assert(await appearanceModal.isVisible());assert.equal(await bodyRed.evaluate(e=>e.validity.rangeOverflow),true);
     await bodyRed.fill('175');
     assert.equal(await appearanceModal.locator('.fk-sample').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(175, 249, 251)');
-    assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(11, 14, 20)');
+    assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(242, 246, 252)');
     await page.keyboard.press('Escape');await appearanceModal.waitFor({state:'hidden'});
     await appearanceButton.click();assert.equal(await selected.textContent(),'Orbital Luminous');
     await chooseLight();await bodyRed.fill('175');
@@ -1050,10 +1090,15 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     await appearanceModal.locator('#fk-cancel').click();
     const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark','appearancePosition']));
+    await setMode('dark');
     await extWorker.evaluate(()=>chrome.storage.local.set({appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
     await appearanceButton.click();assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');
     await colors.click();assert.equal(await bodyRed.inputValue(),'16');assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
     await appearanceModal.locator('#fk-cancel').click();
+    await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
+    assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
+    console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);
     console.log('PASS field/value search, direct value focus, forwarding new field query, duplicate insertion deduplication, category keyboard selection and exact action insertion');

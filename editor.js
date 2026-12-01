@@ -67,7 +67,7 @@
   `;
   const selectionSheet = t => navigationSheet + (t ? `
     @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards},${pickers},${searchableMenu})) {
-      :scope{background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
+      :scope{color-scheme:${t.scheme}!important;background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
       :scope > .section-item:has(.instanceOpener){
         background:${t.header}!important;color:${t.title}!important;border-bottom:2px solid ${t.accent}!important;box-shadow:inset 3px 0 ${t.primary}!important}
@@ -85,7 +85,10 @@
       :is(.select2-chosen,.select2-arrow,.picker-choice,.picker-arrow,.pill-text,.pill-start,.pill-end,.pill-arrow,.data-pill-label-caret){
         color:inherit!important}
       :is(.select2-container-disabled .select2-choice,input:disabled,button:disabled,select:disabled){color:${t.muted}!important}
-      [data-flowkeys-focus]{outline-color:${t.accent}!important}
+      :is(input,textarea)::placeholder{color:${t.muted}!important;opacity:1!important}
+      :is(input,textarea,[contenteditable=true]){caret-color:${t.text}!important}
+      :is(input,textarea)::selection{background:${t.link};color:${t.body}}
+      [data-flowkeys-focus]{outline-color:${t.link}!important}
     }
     [data-flowkeys-focus]{outline:3px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:1px!important}
     .picker-filter input[id="action-picker-search-input"]:focus,
@@ -172,6 +175,10 @@
         :host{all:initial;--blue:#2d72d2;--ink:#1c2127;--line:#c5cbd3;--muted:#f6f7f9;
           position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
           font:14px/1.45 var(--fk-ui-font,system-ui,sans-serif);color:var(--ink)}
+        :host([data-scheme=dark]){color-scheme:dark;--ink:#edf1f6;--line:#647182;--muted:#29323d;--blue:#315f9d}
+        :host([data-scheme=dark]) :is(section,button,input){background:#202833}
+        :host([data-scheme=dark]) #commands button,:host([data-scheme=dark]) #key-hint{color:#b8d8ff}
+        :host([data-scheme=dark]) #fk-results [aria-selected=true]{background:var(--blue);color:white}
         :host([data-position^=top]){top:12px;bottom:auto}
         :host([data-position$=left]){left:12px;right:auto}
         #appearance{display:grid;place-items:center;width:32px;padding:0}
@@ -257,7 +264,8 @@
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
     let sheet=selectionSheet(null);
-    const appearanceDialog=appearance.mount(ui,(theme,position)=>{
+    const appearanceDialog=appearance.mount(ui,(theme,position,mode)=>{
+      host.dataset.scheme=mode;
       host.dataset.position=position;
       sheet=selectionSheet(theme);
       if(theme) host.style.setProperty('--fk-ui-font',theme.font);

@@ -1,4 +1,6 @@
 {
+  "lightAppearance": {"message": "라이트 테마"},
+  "darkAppearance": {"message": "다크 테마"},
   "settings": {
     "message": "설정"
   },
