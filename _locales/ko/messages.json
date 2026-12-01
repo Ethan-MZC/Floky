@@ -1,4 +1,40 @@
 {
+  "appearance": {
+    "message": "모양 설정"
+  },
+  "appearancePreset": {
+    "message": "프리셋"
+  },
+  "appearanceFont": {
+    "message": "글꼴"
+  },
+  "appearanceColors": {
+    "message": "색상 (RGB)"
+  },
+  "appearanceBody": {
+    "message": "본문"
+  },
+  "appearanceHeader": {
+    "message": "헤더"
+  },
+  "appearanceAccent": {
+    "message": "강조선"
+  },
+  "appearancePreview": {
+    "message": "선택 영역 미리보기"
+  },
+  "appearanceReset": {
+    "message": "기본값 복원"
+  },
+  "appearanceSave": {
+    "message": "저장"
+  },
+  "appearanceCustom": {
+    "message": "사용자 지정"
+  },
+  "appearanceSaveFailed": {
+    "message": "저장하지 못했습니다. 다시 시도하세요."
+  },
   "languageTag": {
     "message": "ko"
   },

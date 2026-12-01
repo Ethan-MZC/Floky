@@ -5,7 +5,7 @@
   "default_locale": "en",
   "minimum_chrome_version": "125",
   "description": "__MSG_description__",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage"],
   "background": { "service_worker": "worker.js" },
   "action": { "default_title": "__MSG_openCommands__" },
   "commands": {

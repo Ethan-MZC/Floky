@@ -18,7 +18,7 @@ chrome.action.onClicked.addListener(async tab => {
       return;
     }
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id, allFrames: true }, files: ["editor.js"]
+      target: { tabId: tab.id, allFrames: true }, files: ["appearance.js", "editor.js"]
     });
     const active = results.find(frame => frame.result?.active);
     const frame = active || results.filter(f => f.result?.score > 0)

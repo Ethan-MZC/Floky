@@ -51,29 +51,29 @@
     if (el.matches('.trigger-section .componentInstance')) return 'studio-trigger';
     return null;
   }
-  const uiFont = '-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro","Apple SD Gothic Neo","Segoe UI","Malgun Gothic",sans-serif';
-  const sheet = `
+  const appearance = globalThis.flowKeysAppearance;
+  const selectionSheet = t => `
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
     @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards},${pickers},${searchableMenu})) {
-      :scope{background:#1c2127!important;color:#eef1f4!important;font-family:${uiFont}!important}
+      :scope{background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
       :scope > .section-item:has(.instanceOpener){
-        background:#253345!important;color:#eef1f4!important;border-bottom:2px solid #8abbff!important}
-      :scope:has(> a:is(${studioHeader})){background:linear-gradient(to bottom,#253345 1.6em,#8abbff 1.6em calc(1.6em + 2px),#1c2127 calc(1.6em + 2px))!important}
+        background:${t.header}!important;color:${t.title}!important;border-bottom:2px solid ${t.accent}!important}
+      :scope:has(> a:is(${studioHeader})){background:linear-gradient(to bottom,${t.header} 1.6em,${t.accent} 1.6em calc(1.6em + 2px),${t.body} calc(1.6em + 2px))!important}
       :is(.sect-main,.sect-count,.sect-shortcuts,.instanceOpener,.order,.icon-shortcuts),
       :is(${studioHeader}), :is(${studioHeader}) span{
-        background:transparent!important;color:#eef1f4!important}
-      :is(.sect-shortcuts,.sect-main) :is(a,button){color:#eef1f4!important}
-      :is(form,.section-item:has(> form),.sect-header){background:#1c2127!important;color:#eef1f4!important}
-      :is(label,legend,.form-label,.header-text,.sect-count .order){color:#d3deea!important}
-      :is(${studioHeader},label,legend,input,textarea,select){font-family:${uiFont}!important}
+        background:transparent!important;color:${t.title}!important}
+      :is(.sect-shortcuts,.sect-main) :is(a,button){color:${t.title}!important}
+      :is(form,.section-item:has(> form),.sect-header){background:${t.body}!important;color:${t.text}!important}
+      :is(label,legend,.form-label,.header-text){color:${t.label}!important}
+      :is(${studioHeader},label,legend,input,textarea,select){font-family:${t.font}!important}
       :is(input:not([type]),input:is([type=text],[type=number],[type=search],[type=date]),textarea,select,
         [contenteditable=true],.form-control,.data_pill,.picker-opener,.select2-choice,.btn-default,.btn-inline-form){
-        background-color:#1c2127!important;background-image:none!important;color:#eef1f4!important;border-color:#52606e!important}
+        background-color:${t.body}!important;background-image:none!important;color:${t.text}!important;border-color:#52606e!important}
       :is(.select2-chosen,.select2-arrow,.picker-choice,.picker-arrow,.pill-text,.pill-start,.pill-end,.pill-arrow,.data-pill-label-caret){
         color:inherit!important}
-      :is(.select2-container-disabled .select2-choice,input:disabled,button:disabled,select:disabled){color:#a7b4c2!important}
-      [data-flowkeys-focus]{outline-color:#8abbff!important}
+      :is(.select2-container-disabled .select2-choice,input:disabled,button:disabled,select:disabled){color:${t.muted}!important}
+      [data-flowkeys-focus]{outline-color:${t.accent}!important}
     }
     [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
     .stage-container:has([data-flowkeys-focus]){opacity:1!important}
@@ -85,15 +85,15 @@
       outline:2px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus]{background:#2d72d2!important;color:white!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus] button{background:transparent!important;color:inherit!important}
-    [data-flowkeys-insertion-row]{box-sizing:border-box!important;border-top:2px dashed #8abbff!important;background:#1c2127!important;color:#8abbff!important;font-family:${uiFont}!important}
+    [data-flowkeys-insertion-row]{box-sizing:border-box!important;border-top:2px dashed ${t.accent}!important;background:${t.body}!important;color:${t.link}!important;font-family:${t.font}!important}
     [data-flowkeys-insertion-row] > div,[data-flowkeys-insertion-row] .addInstanceBtn{background-color:transparent!important;color:inherit!important}
-    [data-flowkeys-insertion-row] :is(a,button,[role=button]){color:#8abbff!important;background-color:#1c2127!important}
+    [data-flowkeys-insertion-row] :is(a,button,[role=button]){color:${t.link}!important;background-color:${t.body}!important}
     [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
     [data-flowkeys-row-relative]{position:relative!important}
     [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
-      text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none;color:#c7d5e4;background-color:#1c2127;
-      font:600 13px/1.5 ${uiFont}}
-    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:#1c2127;grid-column:1/-1;flex:0 0 100%}
+      text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none;color:${t.caption};background-color:${t.body};
+      font:600 13px/1.5 ${t.font}}
+    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:${t.body};grid-column:1/-1;flex:0 0 100%}
     [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
     @media(forced-colors:active){[data-flowkeys-focus]{outline-color:Highlight!important}}
@@ -167,7 +167,7 @@
       <style>
         :host{all:initial;--blue:#2d72d2;--ink:#1c2127;--line:#c5cbd3;--muted:#f6f7f9;
           position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
-          font:14px/1.45 ${uiFont};color:var(--ink)}
+          font:14px/1.45 var(--fk-ui-font,${appearance.defaults.font});color:var(--ink)}
         *,*::before,*::after{box-sizing:border-box}
         [hidden]{display:none!important}
         section{width:min(348px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
@@ -186,7 +186,7 @@
         #commands,#help,#finder{padding:10px 12px}
         #commands{display:flex;gap:8px;flex-wrap:wrap}
         #commands button{display:flex;align-items:center;gap:7px;color:#215db0}
-        kbd{font:700 12px/18px ${uiFont};text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
+        kbd{font:700 12px/18px var(--fk-ui-font,${appearance.defaults.font});text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
         #help small{display:block;margin-bottom:6px}
         #help button{margin:2px;font-size:13px}
         input{width:100%;padding:8px 10px;border:1px solid #777;border-radius:4px;background:#fff;color:var(--ink);font:inherit}
@@ -200,7 +200,7 @@
         @media(prefers-reduced-motion:reduce){button{transition:none}}
         @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
       </style>
-      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong>Flow Keys</strong><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
+      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong>Flow Keys</strong><button id="appearance" aria-haspopup="dialog">${msg('appearance')}</button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
         <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><small></small><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
     const get=id=>ui.getElementById(id);
@@ -248,6 +248,11 @@
     const observed=new Map(), styleNodes=new Map();
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
+    let sheet=selectionSheet(appearance.defaults);
+    const appearanceDialog=appearance.mount(ui,theme=>{
+      sheet=selectionSheet(theme);host.style.setProperty('--fk-ui-font',theme.font);
+      for(const style of styleNodes.values()) style.textContent=sheet;
+    },abort.signal);
     const on=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:abort.signal});
     const finder=document.createElement('div');
     finder.id='finder';finder.hidden=true;
@@ -1556,6 +1561,7 @@
       }
     }
     function key(e) {
+      if(appearanceDialog.open) return;
       if(e.repeat && logicKeyups.has(e.code)) {e.preventDefault();e.stopImmediatePropagation();return;}
       if(!e.repeat) {insertionReturn=null;closingForm=null;}
       pendingFieldRow=null;
@@ -1785,6 +1791,7 @@
       if(logicKeyups.delete(e.code)) {e.preventDefault();e.stopImmediatePropagation();}
     },true);
     on(document,'pointerdown',e=>{
+      if(appearanceDialog.open) return;
       insertionReturn=null;closingForm=null;
       const el=e.composedPath()[0];
       if(stage && !el.closest?.('.stage-container,.select2-drop')) stage=null;
@@ -1817,6 +1824,7 @@
       },true);
     }
     on(window,'click',e=>{
+      if(e.composedPath().includes(host)) return;
       const chosen=e.composedPath().find(n=>n instanceof Element && n.matches(categoryButtons));
       const p=state.picker;
       const raw=e.composedPath()[0];
@@ -1920,6 +1928,7 @@
     on(window,'scroll',redraw,true);on(window,'resize',redraw);
     on(window,'pagehide',()=>stop(true));on(window,'popstate',invalidate);on(window,'hashchange',invalidate);
     function arm() {
+      if(appearanceDialog.open) return;
       if(deletion?.dialog && shown(deletion.dialog)) return;
       commandOrigin=deepActive();
       pendingFieldRow=null;finderHistory.length=0;

@@ -1,4 +1,40 @@
 {
+  "appearance": {
+    "message": "Appearance"
+  },
+  "appearancePreset": {
+    "message": "Preset"
+  },
+  "appearanceFont": {
+    "message": "Font"
+  },
+  "appearanceColors": {
+    "message": "Color (RGB)"
+  },
+  "appearanceBody": {
+    "message": "Body"
+  },
+  "appearanceHeader": {
+    "message": "Header"
+  },
+  "appearanceAccent": {
+    "message": "Accent"
+  },
+  "appearancePreview": {
+    "message": "Selection preview"
+  },
+  "appearanceReset": {
+    "message": "Reset to default"
+  },
+  "appearanceSave": {
+    "message": "Save"
+  },
+  "appearanceCustom": {
+    "message": "Custom"
+  },
+  "appearanceSaveFailed": {
+    "message": "Could not save. Try again."
+  },
   "languageTag": {
     "message": "en"
   },

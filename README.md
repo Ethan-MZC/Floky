@@ -4,6 +4,8 @@ Edit ServiceNow flows from your keyboard. Flow Keys highlights the active step, 
 
 [Release notes on GitHub](https://github.com/Ethan-MZC/flow-keys/releases)
 
+Open **Appearance** in the Flow Keys panel to choose a preset, change the font, or enter RGB values (0–255) for the selected step body, header, and accent. Preview the combination and select **Save**. Chrome stores the selection locally for this extension across Workflow Studio tabs and browser restarts. Fonts use locally installed faces and system fallbacks.
+
 ## Tested environments
 
 Flow Keys targets the editable Workflow Studio flow canvas on HTTPS `*.service-now.com` instances in Chrome 125 or later. The checks below cover the list of steps in an editable draft. Diagram view, read-only flows, and individual third-party spokes need separate verification.
