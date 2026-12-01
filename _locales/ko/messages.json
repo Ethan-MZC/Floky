@@ -1,4 +1,43 @@
 {
+  "settings": {
+    "message": "설정"
+  },
+  "colorSettings": {
+    "message": "색상 설정"
+  },
+  "positionSettings": {
+    "message": "창 위치 설정"
+  },
+  "panelPosition": {
+    "message": "Flow Keys 패널 위치"
+  },
+  "dialogPosition": {
+    "message": "설정 모달 위치"
+  },
+  "choosePalette": {
+    "message": "팔레트를 선택해 색상 편집"
+  },
+  "appearancePrimary": {
+    "message": "핵심"
+  },
+  "appearanceSecondary": {
+    "message": "보조 / 텍스트"
+  },
+  "center": {
+    "message": "가운데"
+  },
+  "topleft": {
+    "message": "왼쪽 위"
+  },
+  "topright": {
+    "message": "오른쪽 위"
+  },
+  "bottomleft": {
+    "message": "왼쪽 아래"
+  },
+  "bottomright": {
+    "message": "오른쪽 아래"
+  },
   "appearance": {
     "message": "모양 설정"
   },

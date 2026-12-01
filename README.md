@@ -4,7 +4,7 @@ Edit ServiceNow flows from your keyboard. Flow Keys highlights the active step, 
 
 [Release notes on GitHub](https://github.com/Ethan-MZC/flow-keys/releases)
 
-Workflow Studio keeps its own colors and fonts by default. To return to this appearance at any time, select **Reset to default** and **Save**. Open **Appearance** in the Flow Keys panel to choose a preset, change the font, or enter RGB values (0–255) for the selected step body, header, and accent. Preview the combination and select **Save**. Chrome stores the selection locally for this extension across Workflow Studio tabs and browser restarts. Fonts use locally installed faces and system fallbacks.
+Workflow Studio keeps its own colors and fonts by default. To return to this appearance at any time, select **Reset to default** and **Save**. Open the gear in the Flow Keys panel. In **Appearance**, choose one of ten five-color palettes and a local font. **Colors** lets you edit the background, primary, surface, secondary/text, and accent channels in RGB. **Window positions** controls the panel corner and settings dialog placement independently. Select **Save** to apply the draft. Chrome stores the selection locally for this extension across Workflow Studio tabs and browser restarts. Fonts use locally installed faces and system fallbacks.
 
 ## Versioning
 

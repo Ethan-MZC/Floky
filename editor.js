@@ -70,7 +70,7 @@
       :scope{background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
       :scope > .section-item:has(.instanceOpener){
-        background:${t.header}!important;color:${t.title}!important;border-bottom:2px solid ${t.accent}!important}
+        background:${t.header}!important;color:${t.title}!important;border-bottom:2px solid ${t.accent}!important;box-shadow:inset 3px 0 ${t.primary}!important}
       :scope:has(> a:is(${studioHeader})){background:linear-gradient(to bottom,${t.header} 1.6em,${t.accent} 1.6em calc(1.6em + 2px),${t.body} calc(1.6em + 2px))!important}
       :is(.sect-main,.sect-count,.sect-shortcuts,.instanceOpener,.order,.icon-shortcuts),
       :is(${studioHeader}), :is(${studioHeader}) span{
@@ -172,6 +172,10 @@
         :host{all:initial;--blue:#2d72d2;--ink:#1c2127;--line:#c5cbd3;--muted:#f6f7f9;
           position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
           font:14px/1.45 var(--fk-ui-font,system-ui,sans-serif);color:var(--ink)}
+        :host([data-position^=top]){top:12px;bottom:auto}
+        :host([data-position$=left]){left:12px;right:auto}
+        #appearance{display:grid;place-items:center;width:32px;padding:0}
+        #appearance svg{width:18px;height:18px}
         *,*::before,*::after{box-sizing:border-box}
         [hidden]{display:none!important}
         section{width:min(348px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
@@ -204,7 +208,7 @@
         @media(prefers-reduced-motion:reduce){button{transition:none}}
         @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
       </style>
-      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong>Flow Keys</strong><button id="appearance" aria-haspopup="dialog">${msg('appearance')}</button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
+      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong>Flow Keys</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
         <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><small></small><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
     const get=id=>ui.getElementById(id);
@@ -253,7 +257,8 @@
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
     let sheet=selectionSheet(null);
-    const appearanceDialog=appearance.mount(ui,theme=>{
+    const appearanceDialog=appearance.mount(ui,(theme,position)=>{
+      host.dataset.position=position;
       sheet=selectionSheet(theme);
       if(theme) host.style.setProperty('--fk-ui-font',theme.font);
       else host.style.removeProperty('--fk-ui-font');

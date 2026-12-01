@@ -13,26 +13,32 @@ globalThis.flowKeysAppearance = (() => {
     mono: ['System Mono', 'ui-monospace,Consolas,Menlo,monospace'],
     courier: ['Courier New', '"Courier New",Courier,monospace']
   };
+  const roles = ['body','primary','header','secondary','accent'];
   const presets = [
-    ['Midnight Blue','apple','#1c2127','#253345','#8abbff'],
-    ['Graphite Mint','system','#202625','#253b34','#85dfbc'],
-    ['Deep Teal','verdana','#122a30','#19424a','#87dce4'],
-    ['Indigo Mist','tahoma','#232335','#34334e','#c3b6ff'],
-    ['Amber Terminal','mono','#26231d','#393124','#ffd386'],
-    ['Paper Blue','arial','#f7f9fc','#e2ebf7','#245a9b'],
-    ['Sage Linen','trebuchet','#f3f6f0','#dfeadb','#346442'],
-    ['Warm Ivory','georgia','#fcf7ec','#f0e3cc','#80532a'],
-    ['Rose Paper','times','#fbf5f5','#efdee2','#883f58'],
-    ['Silver Slate','courier','#f0f2f4','#dce2e7','#405b70']
-  ].map(([name,font,body,header,accent]) => ({name,font,body,header,accent}));
-  const roles = ['body','header','accent'];
+    ['Orbital Luminous','apple','#0b0e14','#3b6fd9','#232a36','#f4f7fa','#64d2ff'],
+    ['Mars Telemetry','mono','#0f1115','#f26a21','#272b33','#b66a50','#d8dee9'],
+    ['Chrome Monolith','system','#08080a','#e2e5e9','#3a3f47','#16181d','#2e5bff'],
+    ['Bio-Tech Horizon','verdana','#0d1917','#3ef2b6','#6aa84f','#1b2826','#edf2f0'],
+    ['Stratosphere Light','arial','#f8f9fb','#121b2e','#3b6fd9','#dde3ec','#ff5e1a'],
+    ['Quantum Lilac','georgia','#0d0c1d','#c7b8ea','#1f1d3a','#e8e9f3','#f25ca2'],
+    ['Lunar Regolith','trebuchet','#1c1b1a','#ebe6df','#33302e','#b66a50','#e5a93c'],
+    ['Neon Velocity','tahoma','#111318','#2962ff','#f26a21','#222630','#f0f4f8'],
+    ['Solar Array','courier','#09111e','#e8c547','#182945','#8c9bb0','#ffffff'],
+    ['Stealth Carbon','system','#121214','#f2f2f5','#242429','#787885','#f25ca2']
+  ].map(([name,font,body,primary,header,secondary,accent]) => ({name,font,body,primary,header,secondary,accent}));
   const studio = {mode:'studio'};
+  const corners = ['top-left','top-right','bottom-left','bottom-right'];
   function settings(value) {
-    if (!value || value.mode==='studio' || !Object.hasOwn(fonts,value.font)) return studio;
-    const result = {font:value.font};
+    const panel = corners.includes(value?.panel) ? value.panel : 'bottom-right';
+    const modal = corners.includes(value?.modal) ? value.modal : 'center';
+    const native = {...studio,panel,modal};
+    if (!value || value.mode==='studio' || !Object.hasOwn(fonts,value.font)) return native;
+    // Previously saved three-color themes used the accent and a light label.
+    const colors = {primary:value.accent,secondary:'#d3deea',...value};
+    const result = {panel,modal,font:value.font};
     for (const role of roles) {
-      if (typeof value[role] === 'string' && /^#[0-9a-f]{6}$/i.test(value[role])) result[role] = value[role].toLowerCase();
-      else return studio;
+      if (typeof colors[role]!=='string' || !/^#[0-9a-f]{6}$/i.test(colors[role])) return native;
+      result[role]=colors[role].toLowerCase();
     }
     return result;
   }
@@ -48,8 +54,8 @@ globalThis.flowKeysAppearance = (() => {
   }
   function tokens(value) {
     return {...value,font:fonts[value.font][1],text:readable(value.body,'#eef1f4'),
-      title:readable(value.header,'#eef1f4'),label:readable(value.body,'#d3deea'),
-      muted:readable(value.body,'#a7b4c2'),caption:readable(value.body,'#c7d5e4'),
+      title:readable(value.header,value.primary),label:readable(value.body,value.secondary),
+      muted:readable(value.body,'#a7b4c2'),caption:readable(value.body,value.secondary),
       link:readable(value.body,value.accent)};
   }
 
@@ -61,40 +67,99 @@ globalThis.flowKeysAppearance = (() => {
     dialog.setAttribute('aria-labelledby','fk-appearance-title');
     dialog.innerHTML = `
       <style>
-        #fk-appearance{margin:auto;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;
-          border:1px solid #abb3bf;border-radius:8px;padding:20px;background:#fff;color:#1c2127;font:14px/1.45 system-ui,sans-serif}
-        #fk-appearance::backdrop{background:rgb(17 20 24 / 48%)}
-        #fk-appearance h2{font-size:19px;margin:0 0 14px}
-        #fk-appearance select{display:block;width:100%;font:inherit;color:inherit;background:white;border:1px solid #84909b;border-radius:4px;padding:5px}
-        .fk-choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-        .fk-colors{width:100%;border-spacing:4px;margin:12px 0;font-size:13px}
-        .fk-colors th{text-align:start;font-weight:600}.fk-colors td{width:18%}
-        .fk-colors input{padding:4px;width:100%;min-width:0}
-        .fk-swatch{display:inline-block;width:14px;height:14px;margin-inline-end:6px;vertical-align:-2px;border:1px solid #888;border-radius:3px}
-        .fk-sample{border-radius:4px;overflow:hidden;background:var(--surface);color:var(--text);font-family:var(--type)}
-        .fk-sample-title{padding:8px 12px;background:var(--header);color:var(--title);border-bottom:2px solid var(--accent);font-weight:600}
-        .fk-sample-body{padding:12px}.fk-sample-row{padding:6px 12px;border-top:2px dashed var(--accent);color:var(--link)}
-        .fk-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:16px}
-        .fk-actions button:first-child{margin-inline-end:auto}.fk-actions button[type=submit]{background:#215db0;color:#fff}
+#fk-appearance{--shell:#1b2027;--pane:#242a33;--edge:#414a57;--fg:#f2f4f7;--soft:#bec8d4;--brand:#91c9ff;color-scheme:dark;
+  width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;margin:auto;overflow:auto;
+  border:1px solid var(--edge);border-radius:12px;background:var(--pane);color:var(--fg);box-shadow:0 18px 64px #0006;font:14px/1.45 system-ui,sans-serif}
+#fk-appearance::backdrop{background:#10151b66}
+#fk-appearance[data-position^=top]{margin-top:12px}
+#fk-appearance[data-position^=bottom]{margin-bottom:12px}
+#fk-appearance[data-position$=left]{margin-left:12px}
+#fk-appearance[data-position$=right]{margin-right:12px}
+#fk-appearance form{display:grid;grid-template-columns:168px minmax(0,1fr);margin:0}
+.fk-side{background:var(--shell);border-right:1px solid var(--edge);padding:20px 10px}
+.fk-side h2{font-size:18px;line-height:1.4;margin:0 8px 18px}
+.fk-side nav{display:grid;gap:5px}
+#fk-appearance button,#fk-appearance select,#fk-appearance input{color:var(--fg);background:#303844;border:1px solid var(--edge);font:inherit;border-radius:5px}
+#fk-appearance button:hover{background:#3a4553}
+#fk-appearance :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#fk-appearance .fk-side button{background:transparent;border:0;text-align:start;display:flex;gap:9px;align-items:center;padding:8px 10px}
+#fk-appearance .fk-side button[aria-current=page]{background:#313c48;box-shadow:inset 3px 0 var(--brand)}
+.fk-pane{min-width:0;padding:20px 22px}
+.fk-pane h3{font-size:21px;font-weight:600;margin:0 0 12px}
+.fk-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#fk-appearance .fk-tile{border-radius:6px;text-align:left;padding:7px 9px;position:relative;font-size:13px}
+#fk-appearance .fk-tile[aria-pressed=true]{border-color:var(--brand);background:#344353}
+#fk-appearance .fk-tile[aria-pressed=true]::after{content:'✓';position:absolute;right:6px;top:5px;color:var(--brand)}
+#fk-appearance .fk-tile{padding-right:20px}
+#fk-appearance .fk-native{grid-column:1/-1}
+.fk-strip{display:flex;height:5px;margin-top:5px;border-radius:3px;overflow:hidden}
+.fk-strip i{flex:1}
+.fk-field{display:grid;gap:5px;margin:12px 0 0}
+#fk-appearance select{padding:6px;width:100%}
+.fk-colors{width:100%;border-spacing:4px;font-size:13px}
+.fk-colors th{text-align:start;font-weight:500}.fk-colors td{width:18%}
+#fk-appearance .fk-colors input{padding:5px;width:100%;min-width:0}
+.fk-swatch{display:inline-block;width:13px;height:13px;margin-inline-end:6px;vertical-align:-1px;border:1px solid #87929c;border-radius:3px}
+.fk-sample{margin-top:14px;border:1px solid #637182;border-radius:5px;overflow:hidden;background:var(--surface);color:var(--text);font-family:var(--type)}
+.fk-sample-title{padding:7px 10px;background:var(--header);color:var(--title);border-bottom:2px solid var(--accent);box-shadow:inset 3px 0 var(--primary);font-weight:600}
+.fk-sample-body{padding:9px 10px}.fk-sample-body span{color:var(--label)}.fk-sample-row{padding:5px 10px;border-top:2px dashed var(--accent);color:var(--link)}
+.fk-actions{grid-column:1/-1;display:flex;gap:7px;justify-content:flex-end;padding:10px 16px;background:var(--shell);border-top:1px solid var(--edge)}
+.fk-actions button:first-child{margin-inline-end:auto}
+#fk-appearance button[type=submit]{background:var(--brand);color:#132132}
+#fk-appearance [role=alert]:not(:empty){grid-column:1/-1;color:#ffb4a9;padding:8px 16px}
+@media(max-width:560px){#fk-appearance form{display:block}.fk-side{border-right:0;border-bottom:1px solid var(--edge);padding:10px}.fk-side h2{margin:0 4px 8px}.fk-side nav{display:flex;flex-wrap:wrap}.fk-pane{padding:14px}.fk-tile{overflow-wrap:anywhere}}
       </style>
-      <form><h2 id="fk-appearance-title">${msg('appearance')}</h2>
-        <div class="fk-choices"><label>${msg('appearancePreset')}<select id="fk-preset"></select></label>
-          <label>${msg('appearanceFont')}<select id="fk-font"></select></label></div>
-        <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th></tr></thead><tbody></tbody></table>
-        <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
-          <div class="fk-sample-body">Approval Reason &nbsp; · &nbsp; Manager approval</div>
-          <div class="fk-sample-row">+ &nbsp; Add an Action</div></div>
+      <form><div class="fk-side"><h2 id="fk-appearance-title">${msg('settings')}</h2>
+        <nav aria-labelledby="fk-appearance-title"><button type="button" data-view="look"><span aria-hidden="true">◈</span>${msg('appearance')}</button>
+        <button type="button" data-view="colors"><span aria-hidden="true">◐</span>${msg('colorSettings')}</button>
+        <button type="button" data-view="position"><span aria-hidden="true">⊞</span>${msg('positionSettings')}</button></nav></div>
+        <div class="fk-pane">
+          <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
+          <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
+          <div data-page="colors"><h3>${msg('colorSettings')}</h3><button id="fk-choose" type="button">${msg('choosePalette')}</button>
+          <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th></tr></thead><tbody></tbody></table></div>
+          <div data-page="position"><h3>${msg('positionSettings')}</h3><label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
+          <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
+          <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
+          <div class="fk-sample-body"><span>Approval Reason</span> &nbsp; · &nbsp; Manager approval</div><div class="fk-sample-row">+ &nbsp; Add an Action</div></div></div>
         <div class="fk-actions"><button type="button" id="fk-default">${msg('appearanceReset')}</button>
           <button type="button" id="fk-cancel">${msg('cancel')}</button><button type="submit">${msg('appearanceSave')}</button></div>
         <div role="alert"></div>
       </form>`;
     ui.append(dialog);
-    const form = dialog.querySelector('form'), preset = form.querySelector('#fk-preset'), font = form.querySelector('#fk-font');
+    const form = dialog.querySelector('form'), font = form.querySelector('#fk-font');
     const sample = form.querySelector('.fk-sample'), alert = form.querySelector('[role=alert]');
-    preset.add(new Option(msg('appearanceStudio'),'studio'));
-    const custom = new Option(msg('appearanceCustom'),'');
-    custom.disabled=true;preset.add(custom);
-    for (const p of presets) preset.add(new Option(p.name,p.name));
+    const gallery=form.querySelector('.fk-gallery');
+    const buttons=[studio,...presets].map(p=>{
+      const button=document.createElement('button');
+      button.type='button';button.className='fk-tile';button.textContent=p.name || msg('appearanceStudio');
+      if (p===studio) button.classList.add('fk-native');
+      else {
+        const strip=document.createElement('span');strip.className='fk-strip';strip.setAttribute('aria-hidden','true');
+        for (const role of roles) {const chip=document.createElement('i');chip.style.backgroundColor=p[role];strip.append(chip);}
+        button.append(strip);
+      }
+      button.onclick=()=>fill({...p,panel:draft.panel,modal:draft.modal});
+      gallery.append(button);return {p,button};
+    });
+    const panel=form.querySelector('#fk-panel-position'),modal=form.querySelector('#fk-modal-position');
+    for(const select of [panel,modal]) {
+      for(const id of (select===modal ? ['center',...corners] : corners))
+        select.add(new Option(msg(id.replace('-','')),id));
+      select.onchange=()=>{draft.panel=panel.value;draft.modal=modal.value;};
+    }
+    let view='look';
+    function showView(next) {
+      view=next;
+      for(const page of form.querySelectorAll('[data-page]')) page.hidden=page.dataset.page!==next;
+      for(const button of form.querySelectorAll('[data-view]')) {
+        if(button.dataset.view===next) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
+      }
+      sample.hidden=draft.mode==='studio' || next==='position';
+    }
+    for(const button of form.querySelectorAll('[data-view]')) button.onclick=()=>showView(button.dataset.view);
+    form.querySelector('#fk-choose').onclick=()=>{showView('look');gallery.querySelector('button').focus();};
     for (const [id,[name]] of Object.entries(fonts)) font.add(new Option(name,id));
     const rows = roles.map(role => {
       const label = msg('appearance'+role[0].toUpperCase()+role.slice(1));
@@ -113,24 +178,25 @@ globalThis.flowKeysAppearance = (() => {
     let current = studio, draft, revision=0, saving=false;
     function render() {
       const t=tokens(draft);
-      for (const [key,val] of Object.entries({surface:t.body,header:t.header,accent:t.accent,type:t.font,text:t.text,title:t.title,link:t.link}))
+      for (const [key,val] of Object.entries({surface:t.body,primary:t.primary,header:t.header,accent:t.accent,type:t.font,text:t.text,label:t.label,title:t.title,link:t.link}))
         sample.style.setProperty('--'+key,val);
       for (const {role,swatch} of rows) swatch.style.backgroundColor=draft[role];
-      preset.value=presets.find(p=>p.font===draft.font && roles.every(role=>p[role]===draft[role]))?.name || '';
+      for (const {p,button} of buttons) button.setAttribute('aria-pressed',String(roles.every(role=>p[role]===draft[role])));
     }
     function fill(value) {
       draft=settings(value);
       const native=draft.mode==='studio';
       font.closest('label').hidden=native;
       form.querySelector('.fk-colors').hidden=native;
-      sample.hidden=native;
+      form.querySelector('#fk-choose').hidden=!native;
+      panel.value=draft.panel;modal.value=draft.modal;showView(view);
       for (const {inputs} of rows) for (const input of inputs) input.disabled=native;
-      if (native) {preset.value='studio';return;}
+      if (native) {for(const {p,button} of buttons) button.setAttribute('aria-pressed',String(p===studio));return;}
       font.value=draft.font;
       for (const {role,inputs} of rows) channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
       render();
     }
-    function update(value) {current=settings(value);apply(current.mode==='studio' ? null : tokens(current));}
+    function update(value) {current=settings(value);apply(current.mode==='studio' ? null : tokens(current),current.panel);dialog.dataset.position=current.modal;}
     function changed(changes,area) {
       if (area==='local' && Object.hasOwn(changes,storageKey)) {revision++;update(changes[storageKey].newValue);}
     }
@@ -140,20 +206,20 @@ globalThis.flowKeysAppearance = (() => {
     chrome.storage.local.get(storageKey).then(data=>{
       if (!revision && !signal.aborted) update(data[storageKey]);
     }).catch(()=>{}).finally(()=>{opener.disabled=false;});
-    opener.onclick=()=>{fill(current);alert.textContent='';dialog.showModal();preset.focus();};
-    preset.onchange=()=>{fill(presets.find(p=>p.name===preset.value) || studio);};
+    opener.onclick=()=>{fill(current);showView('look');alert.textContent='';dialog.showModal();form.querySelector('[data-view=look]').focus();};
     font.onchange=()=>{draft.font=font.value;render();};
     for (const {role,inputs} of rows) for (const input of inputs) input.oninput=()=>{
       if (inputs.every(i=>i.validity.valid)) {
         draft[role]='#'+inputs.map(i=>i.valueAsNumber.toString(16).padStart(2,'0')).join('');
         render();
-      } else preset.value='';
+      } else for (const {button} of buttons) button.setAttribute('aria-pressed','false');
     };
     form.querySelector('#fk-default').onclick=()=>fill(studio);
     form.querySelector('#fk-cancel').onclick=()=>dialog.close();
     dialog.addEventListener('cancel',e=>{if(saving) e.preventDefault();});
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('keyup',e=>e.stopPropagation());
+    form.addEventListener('invalid',e=>{if(e.target.closest('.fk-colors')) showView('colors');},true);
     form.onsubmit=async e=>{
       e.preventDefault();if(saving) return;
       const value=settings(draft);

@@ -1,4 +1,43 @@
 {
+  "settings": {
+    "message": "Settings"
+  },
+  "colorSettings": {
+    "message": "Colors"
+  },
+  "positionSettings": {
+    "message": "Window positions"
+  },
+  "panelPosition": {
+    "message": "Flow Keys panel"
+  },
+  "dialogPosition": {
+    "message": "Settings dialog"
+  },
+  "choosePalette": {
+    "message": "Choose a palette to edit its colors"
+  },
+  "appearancePrimary": {
+    "message": "Primary"
+  },
+  "appearanceSecondary": {
+    "message": "Secondary / text"
+  },
+  "center": {
+    "message": "Center"
+  },
+  "topleft": {
+    "message": "Top left"
+  },
+  "topright": {
+    "message": "Top right"
+  },
+  "bottomleft": {
+    "message": "Bottom left"
+  },
+  "bottomright": {
+    "message": "Bottom right"
+  },
   "appearance": {
     "message": "Appearance"
   },
