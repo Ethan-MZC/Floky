@@ -387,8 +387,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
     });
     await command('f');
-    assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(10, 15, 16)');
-    assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(65, 74, 255)');
+    assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 20, 24)');
+    assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(45, 114, 210)');
     await lookup.fill('Select a field');
     assert.deepEqual(await page.locator('#fk-results [role=option]').allTextContents(),
       ['Approval Field · Select a field','Journal Field · Select a field']);
@@ -698,7 +698,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await other.getByRole('button',{name:'Choose Action'}).click();
     await page.waitForFunction(()=>document.querySelector('[data-step-id="7"]').dataset.autofocus==='finished' && document.activeElement.id==='action-picker-search-input');
     const propSearch=other.locator('#action-picker-search-input');
-    assert.equal(await propSearch.evaluate(n=>getComputedStyle(n).caretColor),'rgb(65, 74, 255)');
+    assert.equal(await propSearch.evaluate(n=>getComputedStyle(n).caretColor),'rgb(45, 114, 210)');
     await page.keyboard.type('Update Record');assert.equal(await propSearch.inputValue(),'Update Record');
     await page.keyboard.press('ArrowDown');assert(await other.locator('.module').evaluate(n=>n===document.activeElement));
     console.log('PASS native delete confirmation, Escape and arrow keys, scoped confirmation, delayed Action property caret, immediate typing and deliberate navigation');

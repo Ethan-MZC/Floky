@@ -4,7 +4,7 @@ const busy = new Set();
 async function indicator(tabId, badge, title) {
   await Promise.all([
     chrome.action.setBadgeText({ tabId, text: badge }),
-    chrome.action.setBadgeBackgroundColor({ tabId, color: badge === "ON" ? "#414aff" : "#191919" }),
+    chrome.action.setBadgeBackgroundColor({ tabId, color: badge === "ON" ? "#2d72d2" : "#1c2127" }),
     chrome.action.setTitle({ tabId, title })
   ]);
 }
