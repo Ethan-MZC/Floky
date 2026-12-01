@@ -51,9 +51,17 @@
     if (el.matches('.trigger-section .componentInstance')) return 'studio-trigger';
     return null;
   }
+  const uiFont = '-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro","Apple SD Gothic Neo","Segoe UI","Malgun Gothic",sans-serif';
   const sheet = `
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
-    [data-flowkeys-card]:not([data-flowkeys-preview-origin]){background-color:light-dark(#edf4fc,#253345)!important;box-shadow:inset 4px 0 #2d72d2!important}
+    @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards})) {
+      :scope{background-color:light-dark(#fff,#1c2127)!important;box-shadow:inset 4px 0 #2d72d2!important;font-family:${uiFont}!important}
+      :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))) {
+        background-color:light-dark(#edf4fc,#253345)!important;box-shadow:inset 4px 0 #2d72d2!important}
+      :scope:has(> a:is(${studioHeader})){background-image:linear-gradient(to bottom,light-dark(#edf4fc,#253345) 1.6em,transparent 1.6em)!important}
+      :is(${studioHeader},label,legend,input,textarea,select){font-family:${uiFont}!important}
+      :is(${studioHeader}){background-color:light-dark(#edf4fc,#253345)!important}
+    }
     [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
     .stage-container:has([data-flowkeys-focus]){opacity:1!important}
     [data-flowkeys-focus]{outline:3px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:1px!important}
@@ -64,13 +72,13 @@
       outline:2px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus]{background:#2d72d2!important;color:white!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus] button{background:transparent!important;color:inherit!important}
-    [data-flowkeys-insertion-row]{background-color:light-dark(#edf4fc,#253345)!important;box-shadow:inset 3px 0 #2d72d2!important}
+    [data-flowkeys-insertion-row]{background-color:light-dark(#fff,#1c2127)!important;box-shadow:inset 4px 0 #2d72d2!important;font-family:${uiFont}!important}
     [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
     [data-flowkeys-row-relative]{position:relative!important}
     [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
       text-align:end;overflow-wrap:anywhere;pointer-events:none;user-select:none;color:light-dark(#215db0,#b6d7ff);
-      font:600 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
-    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:light-dark(#edf4fc,#253345);box-shadow:inset 3px 0 #2d72d2;grid-column:1/-1;flex:0 0 100%}
+      font:600 13px/1.5 ${uiFont}}
+    [data-flowkeys-row-caption]:not([data-inline]){width:100%;background:transparent;grid-column:1/-1;flex:0 0 100%}
     [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
     @media(forced-colors:active){[data-flowkeys-focus]{outline-color:Highlight!important}}
@@ -144,7 +152,7 @@
       <style>
         :host{all:initial;--blue:#2d72d2;--ink:#1c2127;--line:#c5cbd3;--muted:#f6f7f9;
           position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
-          font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+          font:14px/1.45 ${uiFont};color:var(--ink)}
         *,*::before,*::after{box-sizing:border-box}
         [hidden]{display:none!important}
         section{width:min(348px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
@@ -163,7 +171,7 @@
         #commands,#help,#finder{padding:10px 12px}
         #commands{display:flex;gap:8px;flex-wrap:wrap}
         #commands button{display:flex;align-items:center;gap:7px;color:#215db0}
-        kbd{font:700 12px/18px system-ui;text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
+        kbd{font:700 12px/18px ${uiFont};text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
         #help small{display:block;margin-bottom:6px}
         #help button{margin:2px;font-size:13px}
         input{width:100%;padding:8px 10px;border:1px solid #777;border-radius:4px;background:#fff;color:var(--ink);font:inherit}
@@ -536,6 +544,9 @@
         const area=context.getBoundingClientRect();
         if(area.height && Math.max(end,area.bottom)-Math.min(start,area.top)<=room) {
           start=Math.min(start,area.top);end=Math.max(end,area.bottom);
+        } else if(context.matches(groupSelector)) {
+          const label=context.querySelector('label')?.getBoundingClientRect();
+          if(label?.height && label.top<=start && end-label.top<=room) start=label.top;
         } else if(context.matches(searchableMenu) && anchor.matches(textSearch)) {
           // A large Action menu needs the search box and a few visible results.
           end=Math.max(end,Math.min(area.bottom,rect.bottom+140,start+room));
