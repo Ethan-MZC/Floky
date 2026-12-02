@@ -14,7 +14,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
   try {
     const dev=await ctx.browser().newBrowserCDPSession();
     const {id}=await dev.send('Extensions.loadUnpacked',{path:extension});
-    assert((await dev.send('Extensions.getExtensions')).extensions.some(e=>e.id===id && e.name==='Flow Keys'));
+    assert((await dev.send('Extensions.getExtensions')).extensions.some(e=>e.id===id && e.name==='Floky'));
     console.log('Installed actual unpacked extension',id);
     await ctx.route('https://dev-test.service-now.com/**', route=>route.fulfill({contentType:'text/html',body:html}));
     await ctx.route('**/images/icon-data-pill-picker.svg',route=>route.fulfill({contentType:'image/svg+xml',
@@ -46,6 +46,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await panel.waitFor({timeout:5000});
     }
     console.log('Real activeTab activation via',native?'registered shortcut':'toolbar action');
+    assert.equal(await panel.locator('header strong').textContent(),'Floky');
+    assert.match(await panel.locator('header strong').evaluate(el=>getComputedStyle(el).fontFamily),/Floky UI/);
+    assert.deepEqual(await page.evaluate(async()=>{
+      const loaded=await Promise.all(['400','700'].map(weight=>document.fonts.load(weight+' 16px "Floky UI"','Floky')));
+      return loaded.map(faces=>faces.map(face=>[face.weight,face.status]));
+    }),[[['400','loaded']],[['700','loaded']]]);
     assert.equal(await panel.getByRole('button',{name:ui('Help','도움말'),exact:true}).count(),1);
     const marked=page.locator('[data-flowkeys-card]');
     assert.equal(await marked.getAttribute('data-step-id'),'1');
@@ -253,16 +259,19 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
             const surface=document.createElement('div');surface.className='action-picker-component';
             if(id==='newFlowLogic') {
               setTimeout(()=>{
+                surface.className='instance-lists flowlogic-picker-choices action-picker-only';
+                const search=document.createElement('input');search.id='action-picker-search-input';search.placeholder='Search Flow Logics';
                 const list=document.createElement('ul');list.className='flowlogic-picker-list';list.setAttribute('role','listbox');
                 list.style.cssText='max-height:46px;overflow:auto';
                 for(const label of ['If','Unavailable','Else If','Else','For Each']) {
                   const li=document.createElement('li');li.setAttribute('role','option');li.tabIndex=-1;
                   const hit=document.createElement('button');hit.textContent=label;hit.disabled=label==='Unavailable';
-                  hit.onclick=()=>{document.body.dataset.logic=label;list.remove();};
+                  hit.onclick=()=>{document.body.dataset.logic=label;surface.remove();};
                   li.append(hit);list.append(li);
                 }
-                list.onkeydown=e=>{if(e.key==='Escape')list.remove();};
-                group.append(list);
+                search.oninput=()=>{for(const li of list.children) li.hidden=!li.textContent.toLowerCase().includes(search.value.toLowerCase());};
+                surface.onkeydown=e=>{if(e.key==='Escape')surface.remove();};
+                surface.append(search,list);group.append(surface);
               },30);
               return;
             }
@@ -323,7 +332,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.match(await page.locator('[data-flowkeys-row-caption]').innerText(),ui(/Insertion point/,/삽입 위치/));
     await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_action_newFlowLogic');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>document.activeElement.matches('.flowlogic-picker-list input'));
+    await page.getByPlaceholder('Search Flow Logics').waitFor();
+    await page.waitForFunction(()=>document.activeElement.placeholder==='Search Flow Logics');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Else If');
     await page.keyboard.press('End');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'For Each');
@@ -408,6 +418,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(visibleRow,'last-input');
     await page.evaluate(()=>{
       const form=document.querySelector('[data-step-id=added] form');
+      form.parentElement.classList.add('instance-type-action');
+      form.parentElement.setAttribute('aria-label','Update Record');
       for(const [field,title] of [['approval_field','Approval Field'],['journal_field','Journal Field'],['approval_reason','Approval Reason']]) {
         const group=document.createElement('div');group.className='form-group dynamic-field_name';
         if(field==='journal_field') group.style.marginTop='320px';
@@ -429,20 +441,23 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           };
         };
         group.querySelector('a').addEventListener('mousedown',()=>document.body.dataset.field=field);
-        if(field==='approval_reason') group.querySelector('.select2-container').remove();
+        if(field==='approval_reason') group.querySelector('.field-element').innerHTML='<div class="data-pill-container tag_input_wrapper form-control" style="border:1px solid;border-radius:6px;padding:4px 8px;overflow:auto"><div role="textbox" aria-label="Approval Reason" contenteditable="true">Border QA</div></div>';
         form.append(group);
       }
     });
+    await panel.locator('#guide').click();
     await command('f');
     assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 20, 24)');
     assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(45, 114, 210)');
     await lookup.fill('Select a field');
+    if(process.env.FK_FIELD_PREVIEW) await panel.locator('section').screenshot({path:process.env.FK_FIELD_PREVIEW});
     assert.deepEqual(await page.locator('#fk-results [role=option]').allTextContents(),
       ['Approval Field · Select a field','Journal Field · Select a field']);
     const previewed=page.locator('.dynamic-field_name [data-flowkeys-focus]');
     for(const [key,field] of [[null,'approval_field'],['ArrowDown','journal_field'],['ArrowUp','approval_field']]) {
       if(key) await lookup.press(key);
-      assert.deepEqual(await previewed.evaluateAll(nodes=>nodes.map(n=>n.parentElement.id)),[field]);
+      assert.deepEqual(await previewed.evaluateAll(nodes=>nodes.map(n=>n.closest('.field-element').id)),[field]);
+      assert(await previewed.evaluate(el=>el.matches('.select2-choice')));
       assert(await previewed.evaluate(el=>{
         const bounds=el.closest('#app-floweditor').getBoundingClientRect();
         const label=el.closest('.form-group').querySelector('label').getBoundingClientRect();
@@ -452,6 +467,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       assert(await lookup.evaluate(el=>el.matches(':focus')));
       assert.equal(await page.locator('.select2-drop:visible').count(),0);
     }
+    await lookup.fill('approval reason border');
+    assert(await previewed.evaluate(el=>el.matches('.tag_input_wrapper') && getComputedStyle(el).outlineOffset==='-2px'));
+    await lookup.press('Enter');
+    assert(await page.getByRole('textbox',{name:'Approval Reason',exact:true}).evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Escape');
     await lookup.fill('missing preview target');
     assert.equal(await previewed.count(),0);
     await lookup.fill('journal select');
@@ -550,7 +570,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     console.log('PASS manual editing cancels deferred focus');
     await page.locator('#flow_action_newFlowLogic').click();
     await page.keyboard.type('else if');
-    await page.waitForFunction(()=>document.activeElement.matches('.flowlogic-picker-list input') && document.activeElement.value==='else if');
+    await page.waitForFunction(()=>document.activeElement.placeholder==='Search Flow Logics' && document.activeElement.value==='else if');
+    assert.equal(await page.locator('.flowlogic-picker-choices input').count(),1);
+    assert.equal(await page.locator('.flowlogic-picker-list input').count(),0);
     assert.deepEqual(await page.locator('.flowlogic-picker-list [role=option]:visible').allTextContents(),['Else If']);
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(()=>document.body.dataset.logic),'Else If');
@@ -633,6 +655,32 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(()=>document.activeElement.matches('#between-test [data-isdroppable]'));
     await between.locator('article a').focus();
     await panel.locator('#key-hint').filter({hasText:ui('N to add · F to find fields','N 추가 · F 필드 검색')}).waitFor();
+    const keyDialog=panel.locator('#fk-appearance');
+    async function openKeys() {
+      await panel.locator('#appearance').click();await keyDialog.locator('[data-view=keys]').click();
+    }
+    const addKey=keyDialog.locator('[data-shortcut=add]');
+    const recordKey=async(button,key)=>{await button.click();assert.equal(await button.textContent(),ui('Press a key','키를 입력하세요'));await button.press(key);};
+    await openKeys();await recordKey(addKey,'f');await keyDialog.locator('[type=submit]').click();
+    assert(await keyDialog.isVisible());assert.equal(await addKey.getAttribute('aria-invalid'),'true');
+    await recordKey(addKey,'Escape');assert.equal(await addKey.textContent(),'F');
+    await recordKey(addKey,'Shift+j');assert.equal(await addKey.textContent(),'J');
+    await recordKey(addKey,'j');assert.equal(await addKey.textContent(),'J');await keyDialog.locator('[type=submit]').click();
+    await keyDialog.waitFor({state:'hidden'});
+    await between.locator('article a').focus();
+    await panel.locator('#key-hint').filter({hasText:ui('J to add','J 추가')}).waitFor();
+    assert.equal(await panel.locator('#help kbd[data-key=add]').textContent(),'J');
+    await page.keyboard.press('n');assert(await between.locator('article a').evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('j');assert(await between.locator('[data-isdroppable]').evaluate(el=>document.activeElement===el));
+    await page.keyboard.press('Escape');await page.keyboard.press(chord);
+    assert.equal(await panel.locator('[data-command=add] kbd').innerText(),'J');
+    await page.keyboard.press('j');assert(await between.locator('[data-isdroppable]').evaluate(el=>document.activeElement===el));
+    await page.keyboard.press('Escape');await openKeys();assert.equal(await addKey.textContent(),'J');
+    await keyDialog.locator('#fk-default').click();await keyDialog.locator('#fk-cancel').click();
+    await openKeys();assert.equal(await addKey.textContent(),'J');
+    await keyDialog.locator('#fk-default').click();await keyDialog.locator('[type=submit]').click();
+    await keyDialog.waitFor({state:'hidden'});
+    console.log('PASS remapped canvas and menu commands, hints, conflicts, cancellation and reset');
     for(const firstKey of ['ArrowDown','n']) {
       await between.locator('article a').focus();
       await page.keyboard.press(firstKey);
@@ -717,6 +765,14 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       document.querySelector('[data-step-id="7"] form').hidden=false;
     });
     const subject=page.locator('[data-step-id="8"]');
+    await subject.locator('a').focus();
+    await page.keyboard.press('d');
+    await subject.locator('a').focus();
+    await page.keyboard.press('a');
+    await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Action annotation text field');
+    await page.keyboard.press('Escape');
+    await subject.locator('[aria-label="Action annotation text field"]').evaluate(el=>el.remove());
+    assert(await subject.locator('form').isHidden());
     await subject.locator('a').click();await lookup.waitFor();
     await lookup.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');
     await page.keyboard.press('f');await lookup.waitFor();
@@ -731,17 +787,18 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await msg.inputValue(),'daxcenf');
     await msg.press('Escape');assert.equal(await lookup.inputValue(),'message');
     await lookup.press('Escape');assert(await subject.evaluate(n=>n===document.activeElement));
-    await command('d');await command('a');
+    await panel.locator('[data-card-action=duplicate]').click();
+    await panel.locator('[data-card-action=annotation]').click();
     await page.waitForFunction(()=>document.activeElement.getAttribute('aria-label')==='Action annotation text field');
     await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');await page.keyboard.press('c');
     await msg.focus();await page.keyboard.press((mac?'Meta':'Control')+'+Enter');
-    assert.deepEqual(await page.evaluate(()=>JSON.parse(document.body.dataset.operations)),['8/duplicate','8/annotation','8/cancel','8/done']);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(document.body.dataset.operations)),['8/duplicate','8/annotation','8/duplicate','8/annotation','8/cancel','8/done']);
     await subject.focus();await page.keyboard.press('x');
     await page.waitForFunction(()=>document.activeElement.id==='instanceDeleteModal_cancelButton');
     await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');
     await subject.locator('#flow_action_btnDone').evaluate(n=>n.disabled=true);
     await page.keyboard.press(chord);assert(!(await panel.locator('[data-command=done]').isVisible()));
-    await page.keyboard.press('e');assert.equal(await page.evaluate(()=>JSON.parse(document.body.dataset.operations).length),5);
+    await page.keyboard.press('e');assert.equal(await page.evaluate(()=>JSON.parse(document.body.dataset.operations).length),7);
     await command('x');await page.waitForFunction(()=>document.activeElement.id==='instanceDeleteModal_cancelButton');
     await page.keyboard.press('ArrowLeft');assert.equal(await page.evaluate(()=>document.activeElement.id),'instanceDeleteModal_cancelButton');
     await page.keyboard.press('Enter');assert.equal(await subject.count(),1);
@@ -1183,6 +1240,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await assertNativeSelection();
     await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     assert.equal(await appearanceModal.locator('.fk-tile').count(),11);
+    assert(await appearanceModal.locator('.fk-palette:has(.fk-tools)').evaluateAll(tiles=>tiles.every(tile=>{
+      const card=tile.querySelector('.fk-tile').getBoundingClientRect();
+      const [gear,remove]=Array.from(tile.querySelectorAll('.fk-tools button'),b=>b.getBoundingClientRect());
+      return gear.left>=card.left && gear.top>=card.top && gear.bottom<=card.bottom &&
+        remove.left>=gear.right && remove.right<=card.right && card.right-remove.right<=8 && remove.top-card.top<=8;
+    })));
     await tile('Orbital Luminous').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
     const railImage=await page.locator('#rail-fixture').screenshot();
     const samples=await page.evaluate(async base64=>{
@@ -1234,7 +1297,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 
 
     await appearanceButton.click();
-    assert.equal(await font.locator('option').count(),10);
+    assert.equal(await font.locator('option').count(),11);
+    assert.equal(await font.locator('option[value=floky]').innerText(),'AnonymicePro Nerd Font Propo');
     await chooseLight();
     await bodyHex.fill('#gh');await save.click();
     assert(await appearanceModal.isVisible());assert(await bodyHex.evaluate(el=>el.validity.patternMismatch));
@@ -1250,7 +1314,26 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('Escape');await appearanceModal.waitFor({state:'hidden'});
     await appearanceButton.click();assert.equal(await selected.textContent(),'Orbital Luminous');
     await chooseLight();await bodyRed.fill('175');
+    const setHex=(label,color)=>appearanceModal.getByRole('textbox',{name:label+' HEX',exact:true}).fill(color);
+    await setHex(ui('Header text','헤더 글자'),'#165432');
+    await setHex(ui('Input background','입력칸 배경'),'#123456');
+    await setHex(ui('Control border','컨트롤 테두리'),'#345678');
+    await setHex(ui('Button text','버튼 글자'),'#456789');
+    await setHex(ui('Data pill background','데이터 필 배경'),'#56789a');
+    await setHex(ui('Focus outline','포커스 테두리'),'#6789ab');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#rail-fixture header a').evaluate(n=>getComputedStyle(n).color),'rgb(22, 84, 50)');
+    const styledForm=page.locator('#rail-fixture form');
+    await styledForm.evaluate(form=>{
+      form.classList.add('inputFields');
+      form.insertAdjacentHTML('beforeend','<button type="button">Done</button><span class="data_pill">Record</span>');
+      form.querySelector('input').setAttribute('data-flowkeys-focus','');
+    });
+    assert.deepEqual(await styledForm.evaluate(form=>{
+      const input=getComputedStyle(form.querySelector('input'));
+      return [input.backgroundColor,input.borderColor,input.outlineColor,getComputedStyle(form.querySelector('button')).color,
+        getComputedStyle(form.querySelector('.data_pill')).backgroundColor];
+    }),['rgb(18, 52, 86)','rgb(52, 86, 120)','rgb(103, 137, 171)','rgb(69, 103, 137)','rgb(86, 120, 154)']);
     assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(175, 249, 251)');
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(59, 111, 217)');
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(255, 94, 26)');

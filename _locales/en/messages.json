@@ -1,4 +1,58 @@
 {
+  "appearanceBodyText": {
+    "message": "Body text"
+  },
+  "appearanceHeaderText": {
+    "message": "Header text"
+  },
+  "appearanceInputBackground": {
+    "message": "Input background"
+  },
+  "appearanceInputText": {
+    "message": "Input text"
+  },
+  "appearanceInputBorder": {
+    "message": "Control border"
+  },
+  "appearanceButtonBackground": {
+    "message": "Button background"
+  },
+  "appearanceButtonText": {
+    "message": "Button text"
+  },
+  "appearancePillBackground": {
+    "message": "Data pill background"
+  },
+  "appearancePillText": {
+    "message": "Data pill text"
+  },
+  "appearanceFocusRing": {
+    "message": "Focus outline"
+  },
+  "pressShortcut": {
+    "message": "Press a key"
+  },
+  "pressLetter": {
+    "message": "Press a letter from A to Z."
+  },
+  "pressFunction": {
+    "message": "Press a function key from F1 to F12."
+  },
+  "pressFinish": {
+    "message": "Press Ctrl or ⌘ with Enter. You can also hold Shift."
+  },
+  "shortcutSettings": {
+    "message": "Keyboard shortcuts"
+  },
+  "resetShortcuts": {
+    "message": "Restore default keys"
+  },
+  "shortcutDuplicate": {
+    "message": "Choose a different key for each command."
+  },
+  "shortcutConflict": {
+    "message": "Shortcuts changed in another tab. Reopen Settings to load them."
+  },
   "lightAppearance": {
     "message": "Light theme"
   },
@@ -7,9 +61,6 @@
   },
   "settings": {
     "message": "Settings"
-  },
-  "findFlowLogic": {
-    "message": "Search Flow Logic"
   },
   "customPalette": {
     "message": "Custom"
@@ -39,7 +90,7 @@
     "message": "Window positions"
   },
   "panelPosition": {
-    "message": "Flow Keys panel"
+    "message": "Floky panel"
   },
   "dialogPosition": {
     "message": "Settings dialog"
@@ -114,10 +165,10 @@
     "message": "Navigate steps, search fields, and edit conditions with the keyboard in ServiceNow Workflow Studio."
   },
   "openCommands": {
-    "message": "Open Flow Keys commands"
+    "message": "Open Floky commands"
   },
   "commandDescription": {
-    "message": "Open commands · N to add a step · F to find a field"
+    "message": "Open Floky commands"
   },
   "needPdi": {
     "message": "Open a flow editor on your service-now.com instance."
@@ -126,7 +177,7 @@
     "message": "Open an existing flow for editing and try again."
   },
   "activeTitle": {
-    "message": "Flow Keys is on · Open commands"
+    "message": "Floky is on · Open commands"
   },
   "cannotRun": {
     "message": "Open the editor in its own tab and check the extension’s site access."
@@ -195,13 +246,13 @@
     "message": "Search for a condition, AND, OR, or a button"
   },
   "editorChanged": {
-    "message": "The editor has changed. Press F to search again."
+    "message": "The editor has changed. Press $1 to search again."
   },
   "listChanged": {
     "message": "The list has changed. Search again."
   },
   "operatorsChanged": {
-    "message": "Available operators have changed. Press F to search again."
+    "message": "Available operators have changed. Press $1 to search again."
   },
   "enterConditionValue": {
     "message": "Enter condition value"
@@ -384,7 +435,7 @@
     "message": "Step selected"
   },
   "cardKeys": {
-    "message": "↑↓ for steps and insertion points · Enter to edit · N to add · F to find fields · E Done · C Cancel · X Delete"
+    "message": "↑↓ for steps and insertion points · Enter to edit · $1 to add · $2 to find fields · $3 Done · $4 Cancel · $5 Delete"
   },
   "inputKeys": {
     "message": "Enter a value · Esc to return to the step"
@@ -414,7 +465,7 @@
     "message": "Choose a command · Esc to close"
   },
   "stepUnrecognized": {
-    "message": "No step detected. Use Help to link a step or press N to find an insertion point."
+    "message": "No step detected. Use Help to link a step or press $1 to find an insertion point."
   },
   "duplicate": {
     "message": "Duplicate"
