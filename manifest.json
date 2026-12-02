@@ -1,11 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Flow Keys",
-  "version": "0.24.1",
+  "name": "Floky",
+  "version": "0.25.0",
   "default_locale": "en",
   "minimum_chrome_version": "125",
   "description": "__MSG_description__",
   "permissions": ["activeTab", "scripting", "storage"],
+  "web_accessible_resources": [{
+    "resources": ["fonts/AnonymiceProNerdFontPropo-Regular.ttf", "fonts/AnonymiceProNerdFontPropo-Bold.ttf"],
+    "matches": ["https://*.service-now.com/*"]
+  }],
   "background": { "service_worker": "worker.js" },
   "action": { "default_title": "__MSG_openCommands__" },
   "commands": {

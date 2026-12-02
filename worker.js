@@ -1,3 +1,5 @@
+importScripts('shortcuts.js');
+const editorFiles=['shortcuts.js','appearance.js','editor.js'];
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
 
@@ -51,7 +53,7 @@ chrome.action.onClicked.addListener(async tab => {
       return;
     }
     const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id, allFrames: true }, files: ["appearance.js", "editor.js"]
+      target: { tabId: tab.id, allFrames: true }, files: editorFiles
     });
     const active = results.find(frame => frame.result?.active);
     const frame = active || results.filter(f => f.result?.score > 0)
@@ -96,14 +98,21 @@ function visibleAssigneeIds() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if(message?.type==='save-palette-library' && sender.tab?.id) {
+  if(message?.type==='save-settings' && sender.tab?.id) {
     // The extension worker shares a lock across Studio tabs and instance origins.
-    navigator.locks.request('flow-keys-palettes',async()=>{
-      const current=await chrome.storage.local.get('paletteLibrary');
-      if((current.paletteLibrary?.revision ?? null)!==message.previousRevision) return 'conflict';
+    navigator.locks.request('flow-keys-settings',async()=>{
       const value=message.value;
-      if(!Array.isArray(value?.paletteLibrary?.custom) || value.paletteLibrary.custom.length>10 ||
-          Object.keys(value).some(k=>!['paletteLibrary','appearanceLight','appearanceDark','panelPosition','modalPosition'].includes(k))) return 'error';
+      const current=await chrome.storage.local.get(['paletteLibrary','shortcuts']);
+      if(value.paletteLibrary) {
+        if((current.paletteLibrary?.revision ?? null)!==message.previousRevision) return 'paletteConflict';
+        if(!Array.isArray(value.paletteLibrary.custom) || value.paletteLibrary.custom.length>10) return 'error';
+      }
+      if(value.shortcuts) {
+        if(!flowKeysShortcuts.valid(value.shortcuts)) return 'error';
+        const saved=flowKeysShortcuts.read(current.shortcuts);
+        if(Object.keys(saved).some(id=>saved[id]!==message.initialShortcuts?.[id])) return 'shortcutConflict';
+      }
+      if(Object.keys(value).some(k=>!['paletteLibrary','appearanceLight','appearanceDark','panelPosition','modalPosition','shortcuts'].includes(k))) return 'error';
       await chrome.storage.local.set(value);
       return 'saved';
     }).then(respond,()=>respond('error'));
@@ -114,7 +123,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   if(message==='flow-keys-prepare-editor' && sender.tab?.id && sender.frameId===0 &&
       /^https:\/\/[^/]+\.service-now\.com\/now\/workflow[-_]studio\//i.test(sender.url || '')) {
-    chrome.scripting.executeScript({target:{tabId:sender.tab.id,allFrames:true},files:['appearance.js','editor.js']})
+    chrome.scripting.executeScript({target:{tabId:sender.tab.id,allFrames:true},files:editorFiles})
       .then(()=>respond(true),()=>respond(false));
     return true;
   }

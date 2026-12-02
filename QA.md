@@ -1,6 +1,6 @@
-# Flow Keys release QA checklist
+# Floky release QA checklist
 
-Use this checklist to test a specific Flow Keys build in ServiceNow Workflow Studio. Each checkbox belongs to a **new test run**. The baseline below records earlier observations.
+Use this checklist to test a specific Floky build in ServiceNow Workflow Studio. Each checkbox belongs to a **new test run**. The baseline below records earlier observations.
 
 ## What has been verified
 
@@ -36,14 +36,14 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 
 ## Run setup
 
-1. Create a new draft flow for each environment and run. Record its name, the instance build from `stats.do`, the loaded extension version from `chrome://extensions`, and the Chrome version. Use the same extension build on both releases.
+1. Start in the signed-in ServiceNow session in the ChatGPT in-app browser. Use the open Workflow Studio tab, or choose **Open Workflow Studio** from the PDI home. Create a new draft flow for each environment and run. Report its name and results. Record the instance build from `stats.do`, the loaded extension version from `chrome://extensions`, and the Chrome version. Use the same extension build on both releases.
 2. Start in the editable step-list view. Use a test Incident table record, two distinguishable action steps, and a test group with a member and a nonmember. Keep the flow inactive during editing checks. Use an isolated instance and test connections for execution checks.
 3. Copy the relevant checkboxes and the result template below into the run record. Start with **03, 11–18, and 29**. Record a mouse intervention, unexpected focus change, or retry at the exact step where it occurred.
 
 ## P0 · Core editing and persistence
 
 - [ ] **01 · Install and update.** Test a clean install and reload an existing unpacked installation after updating its files. Refresh an already-open flow. Verify the expected version and a single working panel.
-- [ ] **02 · Activate and turn off.** Open Flow Keys with Ctrl+Shift+K on Windows, ⌘+Shift+K on macOS, and the toolbar icon. Turn it off and verify that highlights disappear and Studio handles arrows and Enter again.
+- [ ] **02 · Activate and turn off.** Open Floky with Ctrl+Shift+K on Windows, ⌘+Shift+K on macOS, and the toolbar icon. Turn it off and verify that highlights disappear and Studio handles arrows and Enter again.
 - [ ] **03 · Complete a keyboard-only edit.** From an empty flow, activate the extension, add a trigger, select its table, add an action, fill its required inputs, and choose Done. Complete the entire sequence using only the keyboard.
 - [ ] **04 · Find insertion points.** Use both ordinary ↑/↓ navigation and N. Insert before the first step, between steps, after the last step, and inside an empty If branch. Compare the highlighted row with the actual insertion location.
 - [ ] **05 · Configure a trigger.** At Add Trigger, press Enter and immediately type in the focused search box. Choose Record → Created, select Incident, and finish editing. Reopen the trigger and verify the table.
@@ -52,14 +52,15 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 - [ ] **08 · Search immediately after opening an action.** Try a new action and an existing collapsed action. Type as soon as its form opens and verify that the field finder receives the query. Close it and reopen it with F.
 - [ ] **09 · Distinguish fields and data pill controls.** In Ask For Approval, distinguish Approval Field from Journal Field despite the shared “Select a field” label. Search `journal select` for one Journal Field result. Verify that the pill icon beside Approval Reason opens that input’s data pill picker.
 - [ ] **10 · Edit nested branches.** Create If, Else If, Else, and a nested If. Open If and Else If with Enter and check focus in condition search. Insert an action inside the nested branch and inspect its parent after reopening.
-  - Enter a Condition Label and check the bold value in Flow Keys while typing and after reopening the finder. Search for the value. Verify the full focus outline in both themes. Press Enter to advance from a single-line input and verify that Enter still inserts a newline in a multiline input.
+  - Enter a Condition Label and check the bold value in Floky while typing and after reopening the finder. Search for the value. Verify the full focus outline in both themes. Press Enter to advance from a single-line input and verify that Enter still inserts a newline in a multiline input.
 - [ ] **11 · Target an AND/OR row.** Build at least two conditions. Search `group 1 condition 2 OR` and confirm that only that row’s OR is offered. Compare adding a condition to an existing group with creating a separate OR group. Reopen and inspect the grouping.
 - [ ] **12 · Change comparison operators.** Try `is`, `is not`, and `is empty`. For the first two, verify focus moves to the value in the same row. For `is empty`, verify that the editor accepts the condition without a value.
 - [ ] **13 · Save choice values.** Build `Priority is 2 - High AND State is In Progress` by searching both lists with the keyboard. Close and reopen the step, then refresh the page. Verify both fields, operators, values, and their AND relationship.
-  - Type High or In Progress and press Enter before the filtered rows settle. Compare native Studio with Flow Keys. Verify the saved label and the selected value in the correct row after reload.
+  - Type High or In Progress and press Enter before the filtered rows settle. Compare native Studio with Floky. Verify the saved label and the selected value in the correct row after reload.
 - [ ] **14 · Edit dynamic Field Values.** In an action such as Create Incident Task, select the Incident table. Search the fields that appear, reuse an empty row, add a second row, change a field, and remove a row. Check the search list after each change for duplicate or stale entries.
 - [ ] **15 · Persist data pill bindings.** Bind Short description, Assignment group, and Assigned to to the corresponding trigger data pills. Refresh and reopen the action. Inspect the source step and field path of each binding.
 - [ ] **16 · Scope step commands.** Add two instances of the same action with distinguishable values. On the second, try Duplicate, Annotation, Done, and Cancel. Inspect the copy’s position, saved annotation, and cancelled edit. Verify that the first action retains its original values.
+  - Exercise **Duplicate** and **Annotation** from the Floky panel on a collapsed action and an expanded action. Repeat from the card using D and A. While typing an annotation, verify that those letters enter text. Press Enter, reopen the flow, and check the saved note and its copy.
 - [ ] **17 · Confirm or cancel deletion.** Duplicate a Record action in the middle of the flow. Try Esc and Cancel separately and verify that both preserve the copy. Confirm Delete, let Studio redraw, and press Down without clicking. Record which surviving card receives focus and where Down moves. Repeat with the last remaining action.
 - [ ] **18 · Recover from read-only mode.** Open a saved draft read-only and resume through Edit flow. If Studio reports a stale draft, record the message and try reloading before Edit flow. Check disabled edit commands, persisted values, focus, whether the panel needs reactivation, and whether one keypress runs one command.
   - Open execution details and return to the same flow. Verify one active panel and one move per arrow press. Repeat after turning the panel off, then open a different flow and check that activation stays scoped.
@@ -69,11 +70,12 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 - [ ] **19 · Follow focus in a long flow.** Put Update Record at step 6 and add enough steps to extend below the viewport. Insert after step 6 and after the last step. Follow the row, search box, result, and new input. Verify that deliberate wheel or touch scrolling takes precedence.
 - [ ] **20 · Resume search from results.** Browse modules with arrows and type to continue searching. Try slash to replace the query, Backspace, and Korean IME composition. In a normal text input, verify that typing n or f inserts the letter.
 - [ ] **21 · Navigate Flow Logic.** Use arrows, Home, and End to select among If, Else If, Else, and For Each. Check that selection moves visibly, skips disabled items, opens with Enter, and returns with Esc.
+  - Open the picker by mouse and by keyboard. Type `else if` immediately and verify that Studio’s **Search Flow Logics** field receives the text and only one search field is visible.
 - [ ] **22 · Edit trigger Advanced Options.** Expand and collapse the section from field search. Verify that its child options are searchable only while visible. Exercise Done, Cancel, and Delete on a disposable trigger and verify that adjacent actions are unaffected.
 - [ ] **23 · Compare dependent reference results.** Set Assignment group to Network and search Assigned to for a known member and nonmember. Repeat with Assignment group bound to a trigger data pill. For each search, compare results and selected identity with Studio’s native picker on the same instance and under the same role.
 - [ ] **24 · Handle ambiguous or unavailable references.** Exercise duplicate display names, loading, no results, a lookup failure, and denied access. Verify the status, user identifiers when available, exact selection on Enter, and preservation of the previous value on Esc. Use a simulated response when a failure cannot be reproduced live and label that evidence.
 - [ ] **25 · Change or clear dependent values.** Select an assignee, change the group, and compare the resulting assignee with native Studio behavior. Test group empty, assignee empty, and both empty. Record the displayed values immediately after Clear Input, the saved bindings after reopening, and the actual group and assignee on each output record. Include a Clear Input followed immediately by Done.
-  - Repeat the immediate save with Flow Keys off and on from the same saved inputs. Use a unique short description per attempt, select all existing text before replacing it, and verify the complete label. Record each output Incident number alongside its actual values.
+  - Repeat the immediate save with Floky off and on from the same saved inputs. Use a unique short description per attempt, select all existing text before replacing it, and verify the complete label. Record each output Incident number alongside its actual values.
 - [ ] **26 · Connect a subflow.** Search for and insert a subflow, bind an input to a trigger data pill, and use a subflow output in the next action. Reopen the flow and verify both bindings.
 - [ ] **28 · Recover manually linked controls.** Link an unrecognized card, insertion point, and field via Help. Let Studio redraw the form and verify that each link still targets the same control. Remove a linked control and check that commands do not act on a neighboring row.
 - [ ] **29 · Check runtime behavior.** In an isolated test, use one Incident that satisfies the condition and another that does not. Inspect execution details for the branch taken, actual data pill values, and action outputs. Record external spoke execution separately if applicable.
@@ -91,7 +93,7 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 
 Record **Pass**, **Fail**, **Blocked**, or **Not run** for each applicable check. Use **N/A** when a case has no editing, reload, or execution step. List the observed failure and the last successful input when a case passes only in part.
 
-| Run date | ServiceNow family and build tag | Loaded Flow Keys version | OS and Chrome version | QA flow name | Role and UI languages |
+| Run date | ServiceNow family and build tag | Loaded Floky version | OS and Chrome version | QA flow name | Role and UI languages |
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
 
@@ -106,6 +108,9 @@ For local regression coverage and supported test flags, see the [development ins
 - [ ] At a Stage position, open New Stage and type a label. Press Enter and type a distinct value. Press Ctrl+Enter (⌘+Enter on macOS). Verify that the replacement Stage receives focus. Reset both themes, reopen the same Stage with Enter, then press Esc and Down to reach the next action without clicking. Reopen the flow to inspect the saved Stage.
 - [ ] Open Help in the active UI language. Check that the keyboard symbols and letter keycaps can be distinguished from their explanations, including at narrow widths.
 - [ ] In Settings, edit a color with `#abc` and then `#a1b2c3`. Check the RGB channels and preview, edit one channel and check HEX, then save and reopen. Verify that an incomplete HEX code keeps the dialog open on Save.
+- [ ] Verify the Floky toolbar title and panel heading after updating an unpacked installation. Check the bundled Regular and Bold in the panel, settings, and keycaps. Select a different canvas font and verify the panel still uses the bundled family.
+- [ ] In light and dark mode, check both tools fit inside each palette card. Change header text, a button, a data pill, and the focus outline independently. Save and reopen the palette. In field search, highlight Approval Reason and a Select2 field and verify the outline follows the visible control.
+- [ ] Click the key beside Duplicate, press a lowercase letter, and verify its uppercase display. Try a conflicting binding, cancel a recording with Esc, then save a valid binding. Test it in a second Studio tab and check the panel hints. Restore the defaults and save.
 
 ## Customer-specific spoke QA
 

@@ -1,0 +1,34 @@
+// Shared by the settings dialog, editor and extension worker.
+globalThis.flowKeysShortcuts = (() => {
+  const commands={add:'N',field:'F',done:'E',cancel:'C',delete:'X',duplicate:'D',annotation:'A'};
+  const defaults={...commands,fieldTyping:'F2',finish:'Mod+Enter'};
+  const labels={add:'addStep',field:'findFields',fieldTyping:'helpFindWhileTyping',finish:'helpFinish'};
+  function allowed(id,key) {
+    if(typeof key!=='string') return false;
+    if(id==='fieldTyping') return /^F(?:[1-9]|1[0-2])$/.test(key);
+    if(id==='finish') return ['Mod+Enter','Mod+Shift+Enter'].includes(key);
+    return /^[A-Z]$/.test(key);
+  }
+  function eventKey(event) {
+    if(/^[a-z]$/i.test(event.key)) return event.key.toUpperCase();
+    return (event.code || event.key || '').replace(/^Key/,'');
+  }
+  function capture(id,event) {
+    const mac=/mac/i.test(navigator.platform);
+    if(id==='finish' && event.key==='Enter' && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey))
+      return event.shiftKey?'Mod+Shift+Enter':'Mod+Enter';
+    if(event.ctrlKey || event.metaKey || event.altKey) return '';
+    const key=eventKey(event);
+    return allowed(id,key) && (id!=='fieldTyping' || !event.shiftKey) ? key : '';
+  }
+  function valid(map) {
+    return Object.keys(defaults).every(id=>allowed(id,map?.[id])) &&
+      new Set(Object.keys(commands).map(id=>map[id])).size===Object.keys(commands).length;
+  }
+  function read(value) {
+    const map=Object.fromEntries(Object.entries(defaults).map(([id,key])=>[id,value?.[id] ?? key]));
+    return valid(map) ? map : {...defaults};
+  }
+  function display(key) {return key.replace('Mod+',/mac/i.test(navigator.platform)?'⌘+':'Ctrl+');}
+  return {defaults,labels,eventKey,capture,valid,read,display};
+})();

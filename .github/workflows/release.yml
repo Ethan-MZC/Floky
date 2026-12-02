@@ -49,7 +49,7 @@ jobs:
             const ref = await api('/git/ref/tags/' + tag, { optional: true });
             if (ref && (await api('/commits/' + tag)).sha !== GITHUB_SHA) throw new Error(tag + ' points to another commit');
             const created = await api('/releases', { body: {
-              tag_name: tag, target_commitish: GITHUB_SHA, name: 'Flow Keys ' + version,
+              tag_name: tag, target_commitish: GITHUB_SHA, name: manifest.name + ' ' + version,
               generate_release_notes: true, draft: false, prerelease: false
             } });
             console.log('Published: ' + created.html_url);
