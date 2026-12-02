@@ -42,6 +42,8 @@ To revisit the list you came from, press **Esc**. Flow Keys restores the query a
 | After choosing a dropdown value or data pill, or on a checkbox or radio button | F | Search the same step’s fields. Type to replace the previous query. |
 | While editing a text field | F2 | Go directly to field search. Ordinary letters continue editing the value. |
 | At a stage position | Enter | Open the stage chooser. Tab to New Stage for its form. Esc returns to the chooser, then to the stage position. |
+| In New Stage | Enter / Tab | Enter moves from Stage Name to Value and selects its text. Tab and Shift+Tab move through the native controls. |
+| In New Stage | ⌘+Enter / Ctrl+Enter | Use the stage’s Done button and return to its position on the canvas. |
 | On a card or its header | E / C / X | Done, Cancel, or open the step’s deletion dialog with Cancel focused. |
 | Inside a step form | ⌘+Enter / Ctrl+Enter | Invoke the current step’s available Done button on macOS / Windows. |
 | In the command menu | D / A / E / C / X | Duplicate, annotate, finish, cancel, or open the selected step’s deletion dialog. |

@@ -125,8 +125,20 @@
   "linkField": {
     "message": "필드 연결"
   },
-  "helpKeys": {
-    "message": "단계 카드에서 N 추가 · F 필드 검색 · $1 명령 목록"
+  "helpNavigate": {
+    "message": "단계·Stage·삽입 위치 이동"
+  },
+  "helpFindWhileTyping": {
+    "message": "단계에 값을 입력하면서 필드 검색"
+  },
+  "helpStageValue": {
+    "message": "Stage 이름에서 Value로 이동"
+  },
+  "helpFinish": {
+    "message": "편집 중인 단계 또는 Stage 완료"
+  },
+  "stageFormKeys": {
+    "message": "Enter 이름에서 Value로 · Tab 다음 필드 · $1 완료 · Esc 돌아가기"
   },
   "addStep": {
     "message": "단계 추가"
@@ -280,6 +292,9 @@
   },
   "referenceLoading": {
     "message": "참조 검색 중…"
+  },
+  "referenceClearPending": {
+    "message": "Studio에 이전 참조값이 남아 있습니다. 필드 값을 확인한 뒤 Done을 다시 눌러 주세요."
   },
   "referenceKeys": {
     "message": "참조 검색 · ↑↓ 이동 · Enter 선택 · Esc 돌아가기"

@@ -125,8 +125,20 @@
   "linkField": {
     "message": "Link field"
   },
-  "helpKeys": {
-    "message": "On a step, press N to add or F to find fields. Press $1 for commands."
+  "helpNavigate": {
+    "message": "Move between steps, stages and insertion points"
+  },
+  "helpFindWhileTyping": {
+    "message": "Find fields while typing in a step"
+  },
+  "helpStageValue": {
+    "message": "Move from Stage Name to Value"
+  },
+  "helpFinish": {
+    "message": "Finish the current step or stage"
+  },
+  "stageFormKeys": {
+    "message": "Enter from Stage Name to Value · Tab next field · $1 Done · Esc back"
   },
   "addStep": {
     "message": "Add step"
@@ -298,6 +310,9 @@
   },
   "referenceLoading": {
     "message": "Searching records…"
+  },
+  "referenceClearPending": {
+    "message": "Studio still has the previous reference. Check the field before choosing Done again."
   },
   "referenceKeys": {
     "message": "Record search · ↑↓ to move · Enter to select · Esc to go back"

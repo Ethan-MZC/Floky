@@ -4,6 +4,8 @@ Use this checklist to test a specific Flow Keys build in ServiceNow Workflow Stu
 
 ## What has been verified
 
+The [Brazil Patch 2 run on December 2](docs/qa-brazil-2026-12-02.md) records the current live results, local regression coverage, and open checks.
+
 | Environment | Observed behavior | Remaining coverage |
 | --- | --- | --- |
 | Brazil Patch 2, original development PDI | Development checks covered Record Created triggers, If conditions, action field search, data pills, and navigation between insertion points and step types. | Repeat the cases below with the same extension build used on Australia to compare releases. |
@@ -34,18 +36,20 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 - [ ] **04 · Find insertion points.** Use both ordinary ↑/↓ navigation and N. Insert before the first step, between steps, after the last step, and inside an empty If branch. Compare the highlighted row with the actual insertion location.
 - [ ] **05 · Configure a trigger.** At Add Trigger, press Enter and immediately type in the focused search box. Choose Record → Created, select Incident, and finish editing. Reopen the trigger and verify the table.
 - [ ] **06 · Switch step types.** Press Enter at an insertion point and verify that all three types appear before any picker opens. Open Action with Enter, press Esc, then select Flow Logic and Subflow with the arrow keys. From each picker, Esc returns to its type button. Backing out again selects the original insertion row.
-- [ ] **07 · Confirm action search results.** Try a unique exact name, then a query with similar matches. Confirm the intended result with Enter and verify that exactly one instance of that action was added.
+- [ ] **07 · Confirm action search results.** Type a unique exact name and press Enter immediately, including while the previous results are visible. Verify that the intended action is added once. With several similar hits, use the arrows to select a specific result. Repeat an early Enter followed by Esc or a changed query and check for unwanted insertions.
 - [ ] **08 · Search immediately after opening an action.** Try a new action and an existing collapsed action. Type as soon as its form opens and verify that the field finder receives the query. Close it and reopen it with F.
 - [ ] **09 · Distinguish fields and data pill controls.** In Ask For Approval, distinguish Approval Field from Journal Field despite the shared “Select a field” label. Search `journal select` for one Journal Field result. Verify that the pill icon beside Approval Reason opens that input’s data pill picker.
 - [ ] **10 · Edit nested branches.** Create If, Else If, Else, and a nested If. Open If and Else If with Enter and check focus in condition search. Insert an action inside the nested branch and inspect its parent after reopening.
 - [ ] **11 · Target an AND/OR row.** Build at least two conditions. Search `group 1 condition 2 OR` and confirm that only that row’s OR is offered. Compare adding a condition to an existing group with creating a separate OR group. Reopen and inspect the grouping.
 - [ ] **12 · Change comparison operators.** Try `is`, `is not`, and `is empty`. For the first two, verify focus moves to the value in the same row. For `is empty`, verify that the editor accepts the condition without a value.
 - [ ] **13 · Save choice values.** Build `Priority is 2 - High AND State is In Progress` by searching both lists with the keyboard. Close and reopen the step, then refresh the page. Verify both fields, operators, values, and their AND relationship.
+  - Type High or In Progress and press Enter before the filtered rows settle. Compare native Studio with Flow Keys. Verify the saved label and the selected value in the correct row after reload.
 - [ ] **14 · Edit dynamic Field Values.** In an action such as Create Incident Task, select the Incident table. Search the fields that appear, reuse an empty row, add a second row, change a field, and remove a row. Check the search list after each change for duplicate or stale entries.
 - [ ] **15 · Persist data pill bindings.** Bind Short description, Assignment group, and Assigned to to the corresponding trigger data pills. Refresh and reopen the action. Inspect the source step and field path of each binding.
 - [ ] **16 · Scope step commands.** Add two instances of the same action with distinguishable values. On the second, try Duplicate, Annotation, Done, and Cancel. Inspect the copy’s position, saved annotation, and cancelled edit. Verify that the first action retains its original values.
-- [ ] **17 · Confirm or cancel deletion.** Use a disposable duplicate. Open its deletion dialog, try Esc and Cancel separately, and verify that both preserve the step. Reopen and confirm Delete. Verify that only the duplicate disappears and keyboard navigation resumes.
+- [ ] **17 · Confirm or cancel deletion.** Duplicate a Record action in the middle of the flow. Try Esc and Cancel separately and verify that both preserve the copy. Confirm Delete, let Studio redraw, and press Down without clicking. Record which surviving card receives focus and where Down moves. Repeat with the last remaining action.
 - [ ] **18 · Recover from read-only mode.** Open a saved draft read-only and resume through Edit flow. If Studio reports a stale draft, record the message and try reloading before Edit flow. Check disabled edit commands, persisted values, focus, whether the panel needs reactivation, and whether one keypress runs one command.
+  - Open execution details and return to the same flow. Verify one active panel and one move per arrow press. Repeat after turning the panel off, then open a different flow and check that activation stays scoped.
 
 ## P1 · Authoring workflows and execution
 
@@ -55,9 +59,9 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 - [ ] **22 · Edit trigger Advanced Options.** Expand and collapse the section from field search. Verify that its child options are searchable only while visible. Exercise Done, Cancel, and Delete on a disposable trigger and verify that adjacent actions are unaffected.
 - [ ] **23 · Compare dependent reference results.** Set Assignment group to Network and search Assigned to for a known member and nonmember. Repeat with Assignment group bound to a trigger data pill. For each search, compare results and selected identity with Studio’s native picker on the same instance and under the same role.
 - [ ] **24 · Handle ambiguous or unavailable references.** Exercise duplicate display names, loading, no results, a lookup failure, and denied access. Verify the status, user identifiers when available, exact selection on Enter, and preservation of the previous value on Esc. Use a simulated response when a failure cannot be reproduced live and label that evidence.
-- [ ] **25 · Change or clear dependent values.** Select an assignee, change the group, and compare the resulting assignee with native Studio behavior. Test group empty, assignee empty, and both empty. For each, record the saved binding and the value observed during execution.
+- [ ] **25 · Change or clear dependent values.** Select an assignee, change the group, and compare the resulting assignee with native Studio behavior. Test group empty, assignee empty, and both empty. Record the displayed values immediately after Clear Input, the saved bindings after reopening, and the actual group and assignee on each output record. Include a Clear Input followed immediately by Done.
+  - Repeat the immediate save with Flow Keys off and on from the same saved inputs. Use a unique short description per attempt, select all existing text before replacing it, and verify the complete label. Record each output Incident number alongside its actual values.
 - [ ] **26 · Connect a subflow.** Search for and insert a subflow, bind an input to a trigger data pill, and use a subflow output in the next action. Reopen the flow and verify both bindings.
-- [ ] **27 · Exercise customer-used spokes.** Choose one or two commonly used spokes. Record each spoke version and action. Search and insert the action, set required, reference, and choice inputs where available, and consume an output data pill in the next step. Exercise any external call with a test connection.
 - [ ] **28 · Recover manually linked controls.** Link an unrecognized card, insertion point, and field via Help. Let Studio redraw the form and verify that each link still targets the same control. Remove a linked control and check that commands do not act on a neighboring row.
 - [ ] **29 · Check runtime behavior.** In an isolated test, use one Incident that satisfies the condition and another that does not. Inspect execution details for the branch taken, actual data pill values, and action outputs. Record external spoke execution separately if applicable.
 
@@ -82,4 +86,15 @@ Record **Pass**, **Fail**, **Blocked**, or **Not run** for each applicable check
 | --- | --- | --- | --- | --- | --- |
 | | | | | | |
 
-For local regression coverage and supported test flags, see the [development instructions](README.md#development).
+For local regression coverage and supported test flags, see the [development instructions](docs/guide.md#development).
+
+### Stage and Help regression checks
+
+- [ ] At a Stage position, open New Stage and type a label. Press Enter and type a distinct value. Press Ctrl+Enter (⌘+Enter on macOS). Verify that the replacement Stage receives focus. Reset both themes, reopen the same Stage with Enter, then press Esc and Down to reach the next action without clicking. Reopen the flow to inspect the saved Stage.
+- [ ] Open Help in the active UI language. Check that the keyboard symbols and letter keycaps can be distinguished from their explanations, including at narrow widths.
+
+## Customer-specific spoke QA
+
+Run this check separately when the customer identifies the spoke, action, and test connection. Record the results separately from the standard PDI run.
+
+- [ ] **27 · Exercise customer-used spokes.** Choose one or two commonly used spokes. Record each spoke version and action. Search and insert the action, set required, reference, and choice inputs where available, and consume an output data pill in the next step. Exercise any external call with a test connection.
