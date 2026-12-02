@@ -14,6 +14,7 @@ globalThis.flowKeysAppearance = (() => {
     courier: ['Courier New', '"Courier New",Courier,monospace']
   };
   const roles = ['body','primary','header','secondary','accent'];
+  const paletteLimit=10;
   const presets = [
     ['Orbital Luminous','apple','#0b0e14','#3b6fd9','#232a36','#f4f7fa','#64d2ff'],
     ['Mars Telemetry','mono','#0f1115','#f26a21','#272b33','#b66a50','#d8dee9'],
@@ -76,6 +77,7 @@ function locationValue(value,fallback) {
     // Previously saved three-color themes used the accent and a light label.
     const colors = {primary:value.accent,secondary:'#d3deea',...value};
     const result = {panel,modal,font:value.font};
+    if(typeof value.paletteId==='string') result.paletteId=value.paletteId;
     for (const role of roles) {
       if (typeof colors[role]!=='string' || !/^#[0-9a-f]{6}$/i.test(colors[role])) return native;
       result[role]=colors[role].toLowerCase();
@@ -193,6 +195,13 @@ function locationValue(value,fallback) {
 .fk-pane{min-width:0;padding:20px 22px}
 .fk-pane h3{font-size:21px;font-weight:600;margin:0 0 12px}
 .fk-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.fk-palette{display:flex;align-items:stretch;min-width:0}
+.fk-palette .fk-tile{flex:1;min-width:0;overflow-wrap:anywhere}
+.fk-tools{display:flex;align-items:center;gap:2px}
+.fk-tools button{padding:3px;min-width:25px}
+@media(hover:hover){.fk-palette:not(:hover):not(:focus-within) .fk-tools{opacity:0}}
+#fk-add-palette{font-weight:700}
+#fk-color-editor{margin-top:12px}
 #fk-appearance .fk-tile{border-radius:6px;text-align:left;padding:7px 9px;position:relative;font-size:13px}
 #fk-appearance .fk-tile[aria-pressed=true]{border-color:var(--brand);background:var(--selected)}
 #fk-appearance .fk-tile[aria-pressed=true]::after{content:'✓';position:absolute;right:6px;top:5px;color:var(--brand)}
@@ -218,13 +227,12 @@ function locationValue(value,fallback) {
       </style>
       <form><div class="fk-side"><h2 id="fk-appearance-title" title="${msg('dragWindow')}">${msg('settings')}</h2>
         <nav aria-labelledby="fk-appearance-title"><button type="button" data-view="look"><span aria-hidden="true">◈</span>${msg('appearance')}</button>
-        <button type="button" data-view="colors"><span aria-hidden="true">◐</span>${msg('colorSettings')}</button>
         <button type="button" data-view="position"><span aria-hidden="true">⊞</span>${msg('positionSettings')}</button></nav></div>
         <div class="fk-pane"><p id="fk-edit-mode"></p>
           <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
-          <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
-          <div data-page="colors"><h3>${msg('colorSettings')}</h3><button id="fk-choose" type="button">${msg('choosePalette')}</button>
+          <div id="fk-color-editor" hidden><label class="fk-field">${msg('paletteName')}<input id="fk-palette-name" maxlength="60"></label>
           <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th><th>HEX</th></tr></thead><tbody></tbody></table></div>
+          <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
           <div data-page="position"><h3>${msg('positionSettings')}</h3><label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
           <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
           <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
@@ -237,18 +245,63 @@ function locationValue(value,fallback) {
     const form = dialog.querySelector('form'), font = form.querySelector('#fk-font');
     const sample = form.querySelector('.fk-sample'), alert = form.querySelector('[role=alert]');
     const gallery=form.querySelector('.fk-gallery');
-    const buttons=[studio,...presets].map(p=>{
+    const editor=form.querySelector('#fk-color-editor'), paletteName=form.querySelector('#fk-palette-name');
+    let library, initialLibrary, libraryRevision, buttons=[];
+    function paletteColors(p) {return p.id ? p : variant(p,editMode);}
+    function selectPalette(p,edit=false) {
+      editor.hidden=!edit;
+      paletteName.value=p.name || '';
+      fill({...paletteColors(p),paletteId:p.id,panel:draft.panel,modal:draft.modal});
+      if(edit) paletteName.focus();
+    }
+    function createPalette(base) {
+      if(library.custom.length>=paletteLimit) return;
+      let n=1;
+      while(library.custom.some(p=>p.name===msg('customPalette')+' '+n)) n++;
+      const p={id:crypto.randomUUID(),name:msg('customPalette')+' '+n,font:base.font};
+      for(const role of roles) p[role]=base[role];
+      library.custom.push(p);buildGallery();selectPalette(p,true);
+    }
+    function icon(symbol,label,click) {
+      const b=document.createElement('button');b.type='button';b.textContent=symbol;b.title=label;b.setAttribute('aria-label',label);b.onclick=click;
+      return b;
+    }
+    function buildGallery() {
+      gallery.replaceChildren();
+      buttons=[studio,...presets.filter(p=>!library.hidden.includes(p.name)),...library.custom].map(makeTile);
+      const addButton=icon('+',msg('addPalette'),()=>createPalette(draft.mode==='studio'?variant(presets[0],editMode):draft));
+      addButton.id='fk-add-palette';addButton.textContent='+ '+msg('customPalette')+' ('+library.custom.length+'/'+paletteLimit+')';
+      addButton.disabled=library.custom.length>=paletteLimit;gallery.append(addButton);
+    }
+    function makeTile(p) {
       const button=document.createElement('button');
       button.type='button';button.className='fk-tile';button.textContent=p.name || msg('appearanceStudio');
-      if (p===studio) button.classList.add('fk-native');
+      const tile=document.createElement('div');tile.className='fk-palette';tile.append(button);gallery.append(tile);
+      if (p===studio) tile.classList.add('fk-native');
       else {
         const strip=document.createElement('span');strip.className='fk-strip';strip.setAttribute('aria-hidden','true');
-        for (const role of roles) {const chip=document.createElement('i');chip.style.backgroundColor=p[role];strip.append(chip);}
+        const colors=paletteColors(p);
+        for (const role of roles) {const chip=document.createElement('i');chip.style.backgroundColor=colors[role];strip.append(chip);}
         button.append(strip);
+        const tools=document.createElement('span');tools.className='fk-tools';
+        const gear=icon('⚙',msg(p.id?'editPalette':'copyPalette')+' · '+p.name,()=>{
+          if(p.id) selectPalette(p,true);
+          else createPalette(button.getAttribute('aria-pressed')==='true'?draft:paletteColors(p));
+        });
+        gear.disabled=!p.id && library.custom.length>=paletteLimit;
+        const remove=icon('×',msg('removePalette')+' · '+p.name,()=>{
+          const selected=p.id ? draft.paletteId===p.id : button.getAttribute('aria-pressed')==='true';
+          if(p.id) library.custom=library.custom.filter(item=>item.id!==p.id);
+          else library.hidden.push(p.name);
+          buildGallery();
+          if(selected) selectPalette(studio);else fill(draft);
+          gallery.querySelector('button').focus();
+        });
+        tools.append(gear,remove);tile.append(tools);
       }
-      button.onclick=()=>fill({...variant(p,editMode),panel:draft.panel,modal:draft.modal});
-      gallery.append(button);return {p,button};
-    });
+      button.onclick=()=>selectPalette(p);
+      return {p,button};
+    }
     const panel=form.querySelector('#fk-panel-position'),modal=form.querySelector('#fk-modal-position');
     for(const select of [panel,modal]) {
       for(const id of (select===modal ? ['center',...corners] : corners))
@@ -267,7 +320,6 @@ function locationValue(value,fallback) {
       sample.hidden=draft.mode==='studio' || next==='position';
     }
     for(const button of form.querySelectorAll('[data-view]')) button.onclick=()=>showView(button.dataset.view);
-    form.querySelector('#fk-choose').onclick=()=>{showView('look');gallery.querySelector('button').focus();};
     for (const [id,[name]] of Object.entries(fonts)) font.add(new Option(name,id));
     const rows = roles.map(role => {
       const label = msg('appearance'+role[0].toUpperCase()+role.slice(1));
@@ -288,14 +340,20 @@ function locationValue(value,fallback) {
       return {role,inputs,hex,swatch};
     });
     let editMode, draft, saving=false;
-    function render() {
+    function render(edited=false) {
       const t=tokens(draft);
       for (const [key,val] of Object.entries({surface:t.body,primary:t.primary,header:t.header,accent:t.accent,type:t.font,text:t.text,label:t.label,title:t.title,link:t.link}))
         sample.style.setProperty('--'+key,val);
       for (const {role,swatch} of rows) swatch.style.backgroundColor=draft[role];
       for (const {p,button} of buttons) {
-        const palette=variant(p,editMode);
-        button.setAttribute('aria-pressed',String(roles.every(role=>palette[role]===draft[role])));
+        const selected=draft.paletteId ? p.id===draft.paletteId : !p.id && roles.every(role=>paletteColors(p)[role]===draft[role]);
+        button.setAttribute('aria-pressed',String(selected));
+        if(edited && selected && p.id) {
+          p.font=draft.font;
+          button.querySelectorAll('.fk-strip i').forEach((chip,i)=>{
+            const role=roles[i];p[role]=draft[role];chip.style.backgroundColor=p[role];
+          });
+        }
       }
     }
     function fill(value) {
@@ -303,7 +361,6 @@ function locationValue(value,fallback) {
       const native=draft.mode==='studio';
       font.closest('label').hidden=native;
       form.querySelector('.fk-colors').hidden=native;
-      form.querySelector('#fk-choose').hidden=!native;
       panel.value=typeof draft.panel==='string'?draft.panel:'dragged';modal.value=typeof draft.modal==='string'?draft.modal:'dragged';showView(view);
       for (const {inputs,hex} of rows) for (const input of [...inputs,hex]) input.disabled=native;
       if (native) {for(const {p,button} of buttons) button.setAttribute('aria-pressed',String(p===studio));return;}
@@ -314,13 +371,17 @@ function locationValue(value,fallback) {
       }
       render();
     }
-    const keys={light:'appearanceLight',dark:'appearanceDark',position:'appearancePosition',panel:'panelPosition',modal:'modalPosition'};
+    const keys={light:'appearanceLight',dark:'appearanceDark',position:'appearancePosition',panel:'panelPosition',modal:'modalPosition',library:'paletteLibrary'};
     const stored={}, revisions=new Map();
     let activeMode;
     function saved(mode) {
       const legacy=settings(stored[storageKey]);
       const positions=stored[keys.position] || legacy;
       let value=stored[keys[mode]];
+      if(value?.paletteId) {
+        const custom=stored[keys.library]?.custom?.find(p=>p.id===value.paletteId);
+        value=custom ? {...custom,paletteId:custom.id} : {...value,paletteId:undefined};
+      }
       if (!value && legacy.mode!=='studio') {
         const preset=presets.find(p=>roles.every(role=>p[role]===legacy[role]));
         if(preset) value={...variant(preset,mode),font:legacy.font};
@@ -369,20 +430,33 @@ function locationValue(value,fallback) {
       refreshMode();
       editMode=activeMode;initial=saved(editMode);
       form.querySelector('#fk-edit-mode').textContent=msg(editMode==='light'?'lightAppearance':'darkAppearance');
-      for(const {p,button} of buttons) {
-        const palette=variant(p,editMode);
-        button.querySelectorAll('.fk-strip i').forEach((chip,i)=>{chip.style.backgroundColor=palette[roles[i]];});
-      }
+      const savedLibrary=stored[keys.library];
+      libraryRevision=savedLibrary?.revision ?? null;
+      library={custom:(Array.isArray(savedLibrary?.custom)?savedLibrary.custom:[]).filter(p=>p?.id && typeof p.name==='string' && settings(p).mode!=='studio').slice(0,paletteLimit).map(p=>({...p})),
+        hidden:presets.map(p=>p.name).filter(name=>savedLibrary?.hidden?.includes(name))};
+      initialLibrary=JSON.stringify(library);
+      buildGallery();editor.hidden=true;
       fill(initial);showView('look');alert.textContent='';dialog.showModal();form.querySelector('[data-view=look]').focus();
     };
 
 
-    font.onchange=()=>{draft.font=font.value;render();};
+    paletteName.onchange=()=>{
+      const p=library.custom.find(item=>item.id===draft.paletteId);
+      if(!p) return;
+      p.name=paletteName.value.trim() || p.name;paletteName.value=p.name;
+      const {button}=buttons.find(tile=>tile.p===p);
+      button.firstChild.textContent=p.name;
+      const tools=button.nextElementSibling.children;
+      for(const [i,key] of ['editPalette','removePalette'].entries()) {
+        tools[i].title=msg(key)+' · '+p.name;tools[i].setAttribute('aria-label',tools[i].title);
+      }
+    };
+    font.onchange=()=>{draft.font=font.value;render(true);};
     for (const {role,inputs,hex} of rows) {
       for (const input of inputs) input.oninput=()=>{
         if (inputs.every(i=>i.validity.valid)) {
           hex.value=draft[role]='#'+inputs.map(i=>i.valueAsNumber.toString(16).padStart(2,'0')).join('');
-          render();
+          render(true);
         } else for (const {button} of buttons) button.setAttribute('aria-pressed','false');
       };
       hex.oninput=()=>{
@@ -393,13 +467,16 @@ function locationValue(value,fallback) {
         const digits=hex.value.replace('#','').toLowerCase();
         draft[role]='#'+(digits.length===3 ? [...digits].map(d=>d+d).join('') : digits);
         channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
-        render();
+        render(true);
       };
       hex.onblur=()=>{if(hex.validity.valid) hex.value=draft[role];};
     }
     async function persist(value) {
       const before=new Map(revisions);
-      await chrome.storage.local.set(value);
+      if(value[keys.library]) {
+        const result=await chrome.runtime.sendMessage({type:'save-palette-library',previousRevision:libraryRevision,value});
+        if(result!=='saved') throw new Error(result==='conflict'?'paletteConflict':'appearanceSaveFailed');
+      } else await chrome.storage.local.set(value);
       if(signal.aborted) return;
       for(const [key,entry] of Object.entries(value)) {
         if(revisions.get(key)===before.get(key)) stored[key]=entry;
@@ -426,25 +503,34 @@ function locationValue(value,fallback) {
         await persist(value);
         if(!signal.aborted) {dialog.close();afterClose?.();}
       }
-      catch {alert.textContent=msg('appearanceSaveFailed');}
+      catch(error) {alert.textContent=msg(error.message==='paletteConflict'?'paletteConflict':'appearanceSaveFailed');}
       finally {form.inert=false;saving=false;}
     }
     // Explicit defaults in both slots also override legacy and paired palettes.
-    form.querySelector('#fk-default').onclick=()=>commit({[keys.light]:studio,[keys.dark]:studio},returnToCanvas);
+    form.querySelector('#fk-default').onclick=()=>{
+      const value={[keys.light]:studio,[keys.dark]:studio};
+      const savedLibrary=stored[keys.library];
+      if(savedLibrary?.hidden?.length) {
+        value[keys.library]={...savedLibrary,hidden:[],revision:crypto.randomUUID()};
+      }
+      return commit(value,returnToCanvas);
+    };
     form.querySelector('#fk-cancel').onclick=()=>dialog.close();
     dialog.addEventListener('cancel',e=>{if(saving) e.preventDefault();});
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('keyup',e=>e.stopPropagation());
-    form.addEventListener('invalid',e=>{if(e.target.closest('.fk-colors')) showView('colors');},true);
+    form.addEventListener('invalid',e=>{if(e.target.closest('.fk-colors')) {showView('look');editor.hidden=false;}},true);
     form.onsubmit=async e=>{
       e.preventDefault();if(saving) return;
       const {panel,modal,...theme}=settings(draft);
       const {panel:oldPanel,modal:oldModal,...oldTheme}=initial;
       const value={};
+      if(JSON.stringify(library)!==initialLibrary) value[keys.library]={...library,revision:crypto.randomUUID()};
       if(JSON.stringify(theme)!==JSON.stringify(oldTheme)) value[keys[editMode]]=theme;
       if(JSON.stringify(panel)!==JSON.stringify(oldPanel)) value[keys.panel]=panel;
       if(JSON.stringify(modal)!==JSON.stringify(oldModal)) value[keys.modal]=modal;
-      if(Object.keys(value).length) await commit(value);else dialog.close();
+      if(Object.keys(value).length) await commit(value,returnToCanvas);
+      else {dialog.close();returnToCanvas();}
     };
     return dialog;
   }

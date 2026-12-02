@@ -54,6 +54,9 @@
   }
   const appearance = globalThis.flowKeysAppearance;
   const navigationSheet = `
+    [data-flowkeys-filtered]{display:none!important}
+    .flowlogic-picker-list [data-flowkeys-search-row]{display:block;position:sticky;top:0;z-index:1;padding:4px}
+    [data-flowkeys-logic-search]{box-sizing:border-box;width:100%;padding:6px 8px;color:FieldText;background:Field;border:1px solid GrayText;border-radius:4px;font:inherit}
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
     [data-flowkeys-focus][id^="addStageBtn-"],
     .stage-container:has([data-flowkeys-focus]),.stage-content:has([data-flowkeys-focus]){opacity:1!important;visibility:visible!important}
@@ -296,7 +299,7 @@
     const observed=new Map(), styleNodes=new Map();
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
-    let sheet=selectionSheet(null);
+    let sheet=selectionSheet(null), lastCanvasFocus=null;
     const appearanceDialog=appearance.mount(ui,(theme,mode)=>{
       host.dataset.scheme=mode;
       sheet=selectionSheet(theme,mode);
@@ -305,7 +308,8 @@
       for(const style of styleNodes.values()) style.textContent=sheet;
     },abort.signal,()=>{
       cache=null;
-      const target=[state.position,state.field,state.card].find(el=>el?.isConnected && enabled(el));
+      const previous=state.card?.contains(lastCanvasFocus) && (lastCanvasFocus===state.card || state.field?.contains(lastCanvasFocus)) && lastCanvasFocus;
+      const target=[!finder.hidden && query,state.picker?.searchInput,state.position,previous,state.field,state.card].find(el=>el?.isConnected && enabled(el));
       if(target) focus(target);
     });
     const on=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:abort.signal});
@@ -508,6 +512,7 @@
         else if (state.picker?.surface && !shown(state.picker.surface)) restore();
         else if (state.picker && !state.picker.committed && (!state.picker.ready ||
           state.picker.searchUntil>performance.now() && !state.picker.searchInput?.isConnected)) focusPicker();
+        else if(state.picker?.surface?.matches(logicList) && logicSearch.value) filterLogic(state.picker,false);
         updateReference(state.picker);
         if (pendingEnter) resolveSearchEnter();
         followFieldRow();
@@ -1276,10 +1281,11 @@
           const list=Array.from(local?.querySelectorAll(logicList) || []).find(shown) ||
             index().all(logicList).find(el=>!p.before.has(el));
           if(!list) return;
-          const items=logicItems(list);
-          if(!items.length) return;
           p.surface=list;p.ready=true;
-          focusLogic(items.find(item=>item.matches('[aria-selected=true],.selected')) || items[0]);return;
+          list.prepend(logicSearchRow);
+          logicSearchRow.append(logicSearch);
+          styleRoot(list);
+          focus(logicSearch);filterLogic(p);return;
         }
         const opener=p.category || p.el;
         const local=p.trigger ? p.triggerScope : p.property ? p.owner || opener.parentElement : opener.closest('.instance-type-new') || opener.parentElement;
@@ -1330,7 +1336,7 @@
       const k=e.key;
       if(e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
           !(k.length===1 && k!==' ' || k==='Backspace' || k==='Dead' || k==='Process' || e.keyCode===229)) return false;
-      if(!(el instanceof Element) || el.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],'+logicList)) return false;
+      if(!(el instanceof Element) || el.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox]')) return false;
       const menu=el.closest(searchableMenu);
       const picker=state.picker;
       const tracked=picker?.surface?.contains(el) && picker.searchInput;
@@ -1353,13 +1359,41 @@
     function logicItems(list) {
       return Array.from(list.querySelectorAll('[role=option],li')).filter(item=>{
         const button=item.querySelector('button,[role=button]');
-        return item.closest(logicList)===list && enabled(item) && !item.matches('.disabled') && (!button || enabled(button));
+        return item!==logicSearchRow && item.closest(logicList)===list && enabled(item) && !item.matches('.disabled') && (!button || enabled(button));
       });
     }
     function focusLogic(item) {
       focus(item);mark('field',item);
       say('Flow Logic · '+name(item.querySelector('button') || item)+' · '+msg('logicKeys'));
     }
+    const logicSearch=document.createElement('input');
+    const logicSearchRow=document.createElement('li');
+    logicSearchRow.dataset.flowkeysSearchRow='';logicSearchRow.setAttribute('role','presentation');
+    logicSearch.type='text';logicSearch.dataset.flowkeysLogicSearch='';
+    logicSearch.placeholder=msg('findFlowLogic');logicSearch.setAttribute('aria-label',logicSearch.placeholder);
+    function filterLogic(p,queryChanged=true) {
+      if(!p.surface?.matches(logicList)) return;
+      const needle=normalize(logicSearch.value);
+      let changed=false;
+      for(const item of p.surface.querySelectorAll('[role=option],li')) {
+        if(item===logicSearchRow) continue;
+        const label=name(item.querySelector('button') || item);
+        const hide=!!needle && !normalize(label).includes(needle);
+        if(item.hasAttribute('data-flowkeys-filtered')!==hide) {
+          item.toggleAttribute('data-flowkeys-filtered',hide);changed=true;
+        }
+      }
+      if(!queryChanged && (!changed || deepActive()!==logicSearch)) return;
+      const first=logicItems(p.surface)[0];
+      mark('field',first || null);
+      say(first?'Flow Logic · '+name(first.querySelector('button') || first)+' · '+msg('logicKeys'):msg('noMatches'));
+    }
+    function clearLogicSearch() {
+      const list=logicSearch.closest(logicList);
+      if(list) for(const item of list.querySelectorAll('[data-flowkeys-filtered]')) item.removeAttribute('data-flowkeys-filtered');
+      logicSearchRow.remove();logicSearch.remove();logicSearch.value='';
+    }
+    on(logicSearch,'input',()=>{if(state.picker) filterLogic(state.picker);});
     function commitResult(p,button) {
       if(p.committed) return;
       // Trigger selection can populate an existing placeholder card. Its click
@@ -1477,6 +1511,7 @@
           if(!p.closingMenu) {p.closingMenu=true;previous.click();invalidate();}
           return;
         }
+        clearLogicSearch();
         p.category=null;p.categoryScope=null;p.categories=buttons;p.ready=true;
         p.surface=null;p.searchInput=null;p.returnCategory=null;p.closingMenu=false;
         captionText.textContent=msg('insertion')+' · '+p.placement;draw();focus(previous,rowCaption);
@@ -1515,6 +1550,7 @@
     }
     function restore() {
       const p=state.picker;state.picker=null;
+      clearLogicSearch();
       clearIdentities(p);
       clearRow();
       if (!p) return;
@@ -1721,6 +1757,7 @@
       if (e.composedPath().includes(host) || state.binding) return;
       const el=e.composedPath().find(v=>v instanceof Element);
       if (!el) return;
+      if(e.type==='focusin') lastCanvasFocus=el;
       if(e.type==='focusin' && editingField && el!==editingField.el) say(stepTitle(state.card));
       if(state.position && e.type==='focusin') {
         if(el===state.position) return;
@@ -1855,7 +1892,7 @@
         if (k==='Escape') {take();commands.hidden=true;focus(commandOrigin?.isConnected && !ui.contains(commandOrigin) ? commandOrigin : state.card);say(state.card ? stepTitle(state.card) : msg('openWith',prefix));return;}
         if (!['Control','Meta','Shift','Alt','Tab'].includes(k) && !e.composedPath().includes(commands)) commands.hidden=true;
       }
-      if (e.composedPath().includes(host)) return;
+      if (e.composedPath().includes(host) && el!==logicSearch) return;
       const finish=k==='Enter' && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey;
       if(handleStageKey(e,el,take,finish)) return;
       if(finish && !state.picker && !state.choices && cardOf(el)===state.card && state.card &&
@@ -1892,9 +1929,10 @@
           }
           return;
         }
-        if(p.surface?.matches(logicList) && (p.surface.contains(el) || el===p.category) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if(p.surface?.matches(logicList) && (p.surface.contains(el) || el===logicSearch || el===p.category) && !e.altKey && !e.ctrlKey && !e.metaKey) {
           const items=logicItems(p.surface);
-          const i=items.indexOf(el.closest('[role=option],li'));
+          const i=el===logicSearch ? 0 : items.indexOf(el.closest('[role=option],li'));
+          if(el===logicSearch && !items.length && k==='Enter') {take();return;}
           if(items.length && ['ArrowDown','ArrowUp','Home','End','Enter'].includes(k)) {
             take();logicKeyups.add(e.code);
             if(k==='Enter') {
@@ -2151,7 +2189,7 @@
         state.picker=null;clearRow();return;
       }
       if(!state.binding && raw instanceof Element && !e.composedPath().includes(host)) {
-        const result=raw.closest('.rm-btn-action,.rm-btn-trigger,#picker2col_wrapper_select_trigger button.button-left[data-index][data-name],[role="option"],[role="menuitem"],[role="treeitem"]');
+        const result=raw.closest('.rm-btn-action,.rm-btn-trigger,#picker2col_wrapper_select_trigger button.button-left[data-index][data-name],.flowlogic-picker-list li,[role="option"],[role="menuitem"],[role="treeitem"]');
         const trigger=p?.trigger ? cardOf(raw) || cardOf(p.el) : state.triggerChoice;
         if(raw.closest('#picker2col_opener_select_trigger')) state.triggerChoice=cardOf(raw);
         else if(result && (p?.surface?.contains(result) || result.closest('.action-picker-component,.trigger-picker-component') || trigger && result.closest(pickers))) {
@@ -2173,6 +2211,10 @@
       }
       if(chosen && !state.binding && (p?.categories?.includes(chosen) || chosen.closest('.instance-type-new'))) {
         if(p?.closingMenu && chosen===p.category) return;
+        if(chosen===p?.category && p.surface?.matches(logicList) && shown(p.surface)) {
+          p.returnCategory=chosen.id;invalidate();return;
+        }
+        clearLogicSearch();
         const scope=chosen.closest('.instance-type-new') || chosen.parentElement;
         const picker=p?.kind==='add' ? p : {kind:'add',el:scope.querySelector('#flow_action_btnToggleAction') || chosen,owner:state.card,cardsBefore:new Set(index().cards)};
         picker.placement ||= insertionPosition(picker.el);
@@ -2182,6 +2224,11 @@
         picker.searchInput=null;
         picker.before=new Set(index().all(stepSearch+','+logicList));
         picker.searchUntil=undefined;
+        if(chosen.id==='flow_action_newFlowLogic') {
+          picker.searchInput=logicSearch;
+          ui.querySelector('output').after(logicSearch);
+          queueMicrotask(()=>{if(state.picker===picker && !picker.ready) logicSearch.focus();});
+        }
         queueMicrotask(()=>{if(state.picker===picker && !picker.ready) {cache=null;focusPicker();}});
         invalidate();return; // Let Studio open its native picker.
       }
@@ -2234,6 +2281,7 @@
       say(state.card?(stepTitle(state.card) || msg('currentStep'))+' · '+msg('commandKeys'):msg('stepUnrecognized'));
     }
     function run(kind) {
+      clearLogicSearch();
       clearIdentities(state.picker);hideFinder();commands.hidden=true;state.picker=null;cache=null;
       if(kind==='add') beginAdd();
       else if(kind==='field') beginField();
@@ -2243,6 +2291,7 @@
       }
     }
     session={arm,end(){
+      clearLogicSearch();
       clearIdentities(state.picker);
       clearTimeout(deletion?.timer);clearTimeout(annotationTimer);
       abort.abort();clearTimeout(pending);releaseViewport();cancelFollow();cancelAnimationFrame(tabFrame);cancelAnimationFrame(repaint);

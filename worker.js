@@ -96,6 +96,19 @@ function visibleAssigneeIds() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if(message?.type==='save-palette-library' && sender.tab?.id) {
+    // The extension worker shares a lock across Studio tabs and instance origins.
+    navigator.locks.request('flow-keys-palettes',async()=>{
+      const current=await chrome.storage.local.get('paletteLibrary');
+      if((current.paletteLibrary?.revision ?? null)!==message.previousRevision) return 'conflict';
+      const value=message.value;
+      if(!Array.isArray(value?.paletteLibrary?.custom) || value.paletteLibrary.custom.length>10 ||
+          Object.keys(value).some(k=>!['paletteLibrary','appearanceLight','appearanceDark','panelPosition','modalPosition'].includes(k))) return 'error';
+      await chrome.storage.local.set(value);
+      return 'saved';
+    }).then(respond,()=>respond('error'));
+    return true;
+  }
   if (message === "flow-keys-off" && sender.tab?.id) {
     indicator(sender.tab.id, "", idleTitle).catch(() => {});
   }

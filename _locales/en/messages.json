@@ -8,6 +8,30 @@
   "settings": {
     "message": "Settings"
   },
+  "findFlowLogic": {
+    "message": "Search Flow Logic"
+  },
+  "customPalette": {
+    "message": "Custom"
+  },
+  "addPalette": {
+    "message": "Add a custom palette"
+  },
+  "paletteName": {
+    "message": "Palette name"
+  },
+  "editPalette": {
+    "message": "Edit palette"
+  },
+  "copyPalette": {
+    "message": "Customize a copy"
+  },
+  "removePalette": {
+    "message": "Remove palette"
+  },
+  "paletteConflict": {
+    "message": "Palettes changed in another tab. Reopen Settings to load them."
+  },
   "colorSettings": {
     "message": "Colors"
   },

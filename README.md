@@ -33,6 +33,8 @@ flowchart LR
 | --- | --- |
 | ![Light settings with the Orbital Luminous palette and selected action preview](docs/images/appearance-light.png) | ![Dark settings with the matching Orbital Luminous palette and selected action preview](docs/images/appearance-dark.png) |
 
-Open the **gear** to choose a palette, font, or custom RGB or HEX colors. HEX accepts short and full codes, such as `#abc` and `#aabbcc`. Flow Keys starts with Studio’s own styling. **Reset both themes** restores it immediately in light and dark mode. Drag the **Flow Keys header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
+Open the **gear** and choose **+ Custom** under **Appearance** to create a named palette. You can save up to ten custom palettes on this device. Hover over a palette or focus it with Tab to reveal its gear and ×. The gear edits a custom palette or makes an editable copy of a built-in one. Enter RGB channels or a HEX code such as `#abc` or `#aabbcc`, then **Save** to resume editing the flow.
+
+Flow Keys starts with Studio’s own styling. **Reset both themes** restores that styling and any hidden built-in palettes. Drag the **Flow Keys header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
 
 [Full guide and tested environments](docs/guide.md) · [Release QA checklist](QA.md) · [MIT license](LICENSE)

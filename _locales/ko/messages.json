@@ -8,6 +8,30 @@
   "settings": {
     "message": "설정"
   },
+  "findFlowLogic": {
+    "message": "Flow Logic 검색"
+  },
+  "customPalette": {
+    "message": "사용자 팔레트"
+  },
+  "addPalette": {
+    "message": "사용자 팔레트 추가"
+  },
+  "paletteName": {
+    "message": "팔레트 이름"
+  },
+  "editPalette": {
+    "message": "팔레트 편집"
+  },
+  "copyPalette": {
+    "message": "복사해서 편집"
+  },
+  "removePalette": {
+    "message": "팔레트 제거"
+  },
+  "paletteConflict": {
+    "message": "다른 탭에서 팔레트가 변경되었습니다. 설정을 다시 열어 최신 목록을 불러오세요."
+  },
   "colorSettings": {
     "message": "색상 설정"
   },

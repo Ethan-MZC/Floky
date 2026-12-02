@@ -323,7 +323,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.match(await page.locator('[data-flowkeys-row-caption]').innerText(),ui(/Insertion point/,/삽입 위치/));
     await page.keyboard.press('ArrowRight');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_action_newFlowLogic');
     await page.keyboard.press('Enter');
-    await page.waitForFunction(()=>document.activeElement.matches('.flowlogic-picker-list li') && document.activeElement.textContent==='If');
+    await page.waitForFunction(()=>document.activeElement.matches('.flowlogic-picker-list input'));
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Else If');
     await page.keyboard.press('End');assert.equal(await page.evaluate(()=>document.activeElement.textContent),'For Each');
@@ -549,8 +549,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.evaluate(()=>document.activeElement.id),'trigger-table');
     console.log('PASS manual editing cancels deferred focus');
     await page.locator('#flow_action_newFlowLogic').click();
-    await page.waitForFunction(()=>document.activeElement.closest('.flowlogic-picker-list'));
-    await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+    await page.keyboard.type('else if');
+    await page.waitForFunction(()=>document.activeElement.matches('.flowlogic-picker-list input') && document.activeElement.value==='else if');
+    assert.deepEqual(await page.locator('.flowlogic-picker-list [role=option]:visible').allTextContents(),['Else If']);
+    await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(()=>document.body.dataset.logic),'Else If');
     await page.evaluate(()=>{
       const group=document.querySelector('.instance-type-new');
@@ -1122,8 +1124,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert(await stageSlot.evaluate(el=>el===document.activeElement));
     const appearanceButton=panel.getByRole('button',{name:ui('Settings','설정'),exact:true});
     const appearanceModal=panel.getByRole('dialog',{name:ui('Settings','설정')});
-    await appearanceButton.click();await appearanceModal.getByRole('button',{name:'Stratosphere Light'}).click();
+    await appearanceButton.click();await appearanceModal.getByRole('button',{name:'Stratosphere Light',exact:true}).click();
     await appearanceModal.getByRole('button',{name:ui('Save','저장'),exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement.id.startsWith('addStageBtn-'));
+    await page.keyboard.press('ArrowDown');assert(!(await stageSlot.evaluate(el=>el===document.activeElement)));
+    await page.keyboard.press('ArrowUp');await page.waitForFunction(()=>document.activeElement.id.startsWith('addStageBtn-'));
     await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
     await page.waitForFunction(()=>document.activeElement.id.startsWith('addStageBtn-'));
     assert(await stageSlot.evaluate(el=>el.checkVisibility({visibilityProperty:true,opacityProperty:true})));
@@ -1162,9 +1167,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const tile=name=>appearanceModal.getByRole('button',{name,exact:true});
     const selected=appearanceModal.locator('.fk-tile[aria-pressed=true]');
     const nativeName=ui('Studio default','Studio 기본값');
-    const colors=appearanceModal.locator('[data-view=colors]'), position=appearanceModal.locator('[data-view=position]');
+    const addPalette=appearanceModal.locator('#fk-add-palette'), position=appearanceModal.locator('[data-view=position]');
+    const editSelected=()=>appearanceModal.locator('.fk-palette:has([aria-pressed=true]) .fk-tools button').first().click();
     const chooseLight=async()=>{
-      await tile('Stratosphere Light').click();await font.selectOption('georgia');await colors.click();
+      await tile('Stratosphere Light').click();await font.selectOption('georgia');await editSelected();
     };
     const bodyRed=appearanceModal.getByRole('spinbutton',{name:ui('Body R','본문 R'),exact:true});
     const bodyHex=appearanceModal.getByRole('textbox',{name:ui('Body HEX','본문 HEX'),exact:true});
@@ -1259,7 +1265,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 
     await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await appearanceButton.click();
-    assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');await colors.click();assert.equal(await bodyRed.inputValue(),'175');
+    assert.equal(await selected.count(),1);assert.equal(await font.inputValue(),'georgia');await editSelected();assert.equal(await bodyRed.inputValue(),'175');
     await position.click();await appearanceModal.locator('#fk-panel-position').selectOption('top-left');
     await appearanceModal.locator('#fk-modal-position').selectOption('top-right');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
@@ -1280,7 +1286,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await setMode('dark');
     await extWorker.evaluate(()=>chrome.storage.local.set({appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
     await appearanceButton.click();assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');
-    await colors.click();assert.equal(await bodyRed.inputValue(),'16');assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
+    await addPalette.click();assert.equal(await bodyRed.inputValue(),'16');assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
     await appearanceModal.locator('#fk-cancel').click();
     await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
@@ -1318,6 +1324,33 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const rect=await appearanceModal.boundingBox();assert(rect.x>=0 && rect.y>=0 && rect.x+rect.width<=801 && rect.y+rect.height<=601);
     await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS global reset with legacy colors, draggable panel and dialog, reload and viewport resize');
+    const customCount=()=>extWorker.evaluate(async()=>(await chrome.storage.local.get('paletteLibrary')).paletteLibrary?.custom.length || 0);
+    const existing=await customCount();
+    await appearanceButton.click();await addPalette.click();
+    await appearanceModal.locator('#fk-palette-name').fill('QA palette');
+    await bodyHex.fill('#246');await save.click();await appearanceModal.waitFor({state:'hidden'});
+    assert.equal(await customCount(),existing+1);
+    await appearanceButton.click();assert.equal(await selected.innerText(),'QA palette');
+    await editSelected();assert.equal(await bodyHex.inputValue(),'#224466');
+    await bodyHex.fill('#135');await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await appearanceButton.click();await editSelected();assert.equal(await bodyHex.inputValue(),'#113355');
+    for(let i=existing+1;i<10;i++) await addPalette.click();
+    assert(await addPalette.isDisabled());
+    await save.click();await appearanceModal.waitFor({state:'hidden'});assert.equal(await customCount(),10);
+    await appearanceButton.click();assert(await addPalette.isDisabled());
+    const removeTest=appearanceModal.getByRole('button',{name:ui('Remove palette · QA palette','팔레트 제거 · QA palette'),exact:true});
+    await tile('QA palette').hover();await removeTest.click();assert(await addPalette.isEnabled());
+    await appearanceModal.locator('#fk-cancel').click();
+    await appearanceButton.click();assert(await tile('QA palette').isVisible());await removeTest.click();
+    await save.click();await appearanceModal.waitFor({state:'hidden'});assert.equal(await customCount(),9);
+    await appearanceButton.click();assert.equal(await tile('QA palette').count(),0);await addPalette.click();
+    await extWorker.evaluate(async()=>{
+      const {paletteLibrary}=await chrome.storage.local.get('paletteLibrary');
+      await chrome.storage.local.set({paletteLibrary:{...paletteLibrary,revision:crypto.randomUUID()}});
+    });
+    await save.click();await appearanceModal.getByRole('alert').filter({hasText:ui(/another tab/,/다른 탭/)}).waitFor();
+    assert.equal(await customCount(),9);await appearanceModal.locator('#fk-cancel').click();
+    console.log('PASS direct custom palettes, editing, ten-slot limit, removal, cancellation and stale edits');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB and HEX synchronization and validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);
