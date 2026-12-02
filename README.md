@@ -33,6 +33,6 @@ flowchart LR
 | --- | --- |
 | ![Light settings with the Orbital Luminous palette and selected action preview](docs/images/appearance-light.png) | ![Dark settings with the matching Orbital Luminous palette and selected action preview](docs/images/appearance-dark.png) |
 
-Open the **gear** to choose a palette, font, or custom RGB colors. Flow Keys starts with Studio’s own styling. **Reset both themes** restores it immediately in light and dark mode. Drag the **Flow Keys header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
+Open the **gear** to choose a palette, font, or custom RGB or HEX colors. HEX accepts short and full codes, such as `#abc` and `#aabbcc`. Flow Keys starts with Studio’s own styling. **Reset both themes** restores it immediately in light and dark mode. Drag the **Flow Keys header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
 
 [Full guide and tested environments](docs/guide.md) · [Release QA checklist](QA.md) · [MIT license](LICENSE)

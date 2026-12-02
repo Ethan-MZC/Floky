@@ -132,7 +132,10 @@
     "message": "Find fields while typing in a step"
   },
   "helpStageValue": {
-    "message": "Move from Stage Name to Value"
+    "message": "Move to the next field after single-line text, or from Stage Name to Value"
+  },
+  "nextField": {
+    "message": "next field"
   },
   "helpFinish": {
     "message": "Finish the current step or stage"

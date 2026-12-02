@@ -11,6 +11,18 @@ The [Brazil Patch 2 run on December 2](docs/qa-brazil-2026-12-02.md) records the
 | Brazil Patch 2, original development PDI | Development checks covered Record Created triggers, If conditions, action field search, data pills, and navigation between insertion points and step types. | Repeat the cases below with the same extension build used on Australia to compare releases. |
 | Australia Patch 6 (`patch6w39`), Windows Chrome, 2026-11-27 | In the fresh draft `Flow Keys QA - Australia 2026-11-27`, Enter opened trigger search. The Incident Created trigger and Ask For Approval action persisted after reload. In the action, `F` and `journal select` returned one Journal Field result. Enter opened its picker and Esc returned focus to that field. | The run included clicks on the toolbar icon and action result. The keyboard-only path, flow execution, and external spokes still need verification. Studio briefly reopened the draft read-only. Reloading and choosing **Edit flow** restored editing. The cause is unknown. |
 
+## Brazil PDI field editing and HEX colors, 2026-12-02
+
+All five checks passed in the in-app browser with Flow Keys open in the new inactive flow `Flow Keys QA - Brazil HEX and field values 2026-12-02`. The field checks used the first If step.
+
+| Check | Observed result |
+| --- | --- |
+| HEX and RGB input | Entering `#abc` produced `#aabbcc` and RGB (170, 187, 204). Entering `#123456` set RGB to (18, 52, 86). Changing R to 255 updated HEX to `#ff3456`. The tester canceled the color changes. |
+| Condition Label focus outline | Highlighting Condition Label in the field finder showed the full top edge and both upper corners of the input outline on the canvas. |
+| Live value and search | Typing ` QA` after `something` updated the panel to `something QA` while the input still had focus. Searching for that value returned only Condition Label. Restoring `something` also updated the panel immediately. |
+| Value emphasis | On the selected blue result row, `something QA` appeared in bold inside a light badge beside Condition Label. |
+| Enter in a single-line field | With the caret in Condition Label, one Enter moved focus directly to the data pill picker for Group 1, Condition 1. |
+
 ## Keyboard navigation check, 2026-11-27
 
 The local development build was loaded in macOS Chrome (Korean UI) and tested in the inactive PDI draft `Flow Keys QA - Keyboard navigation 2026-11-27`.
@@ -40,6 +52,7 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 - [ ] **08 · Search immediately after opening an action.** Try a new action and an existing collapsed action. Type as soon as its form opens and verify that the field finder receives the query. Close it and reopen it with F.
 - [ ] **09 · Distinguish fields and data pill controls.** In Ask For Approval, distinguish Approval Field from Journal Field despite the shared “Select a field” label. Search `journal select` for one Journal Field result. Verify that the pill icon beside Approval Reason opens that input’s data pill picker.
 - [ ] **10 · Edit nested branches.** Create If, Else If, Else, and a nested If. Open If and Else If with Enter and check focus in condition search. Insert an action inside the nested branch and inspect its parent after reopening.
+  - Enter a Condition Label and check the bold value in Flow Keys while typing and after reopening the finder. Search for the value. Verify the full focus outline in both themes. Press Enter to advance from a single-line input and verify that Enter still inserts a newline in a multiline input.
 - [ ] **11 · Target an AND/OR row.** Build at least two conditions. Search `group 1 condition 2 OR` and confirm that only that row’s OR is offered. Compare adding a condition to an existing group with creating a separate OR group. Reopen and inspect the grouping.
 - [ ] **12 · Change comparison operators.** Try `is`, `is not`, and `is empty`. For the first two, verify focus moves to the value in the same row. For `is empty`, verify that the editor accepts the condition without a value.
 - [ ] **13 · Save choice values.** Build `Priority is 2 - High AND State is In Progress` by searching both lists with the keyboard. Close and reopen the step, then refresh the page. Verify both fields, operators, values, and their AND relationship.
@@ -92,6 +105,7 @@ For local regression coverage and supported test flags, see the [development ins
 
 - [ ] At a Stage position, open New Stage and type a label. Press Enter and type a distinct value. Press Ctrl+Enter (⌘+Enter on macOS). Verify that the replacement Stage receives focus. Reset both themes, reopen the same Stage with Enter, then press Esc and Down to reach the next action without clicking. Reopen the flow to inspect the saved Stage.
 - [ ] Open Help in the active UI language. Check that the keyboard symbols and letter keycaps can be distinguished from their explanations, including at narrow widths.
+- [ ] In Settings, edit a color with `#abc` and then `#a1b2c3`. Check the RGB channels and preview, edit one channel and check HEX, then save and reopen. Verify that an incomplete HEX code keeps the dialog open on Save.
 
 ## Customer-specific spoke QA
 

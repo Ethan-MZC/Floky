@@ -132,7 +132,10 @@
     "message": "단계에 값을 입력하면서 필드 검색"
   },
   "helpStageValue": {
-    "message": "Stage 이름에서 Value로 이동"
+    "message": "한 줄 입력에서 다음 필드로, Stage 이름에서 Value로 이동"
+  },
+  "nextField": {
+    "message": "다음 필드"
   },
   "helpFinish": {
     "message": "편집 중인 단계 또는 Stage 완료"

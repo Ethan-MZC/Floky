@@ -58,6 +58,7 @@
     [data-flowkeys-focus][id^="addStageBtn-"],
     .stage-container:has([data-flowkeys-focus]),.stage-content:has([data-flowkeys-focus]){opacity:1!important;visibility:visible!important}
     [data-flowkeys-focus]{outline:3px solid currentColor!important;outline-offset:1px!important}
+    input[id="condition_name"][data-flowkeys-focus]{outline-offset:-3px!important}
     [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
     [data-flowkeys-row-relative]{position:relative!important}
     [data-flowkeys-row-caption]{box-sizing:border-box;display:block;min-width:0;max-width:100%;padding:4px 12px;
@@ -198,7 +199,7 @@
         #appearance svg{width:18px;height:18px}
         *,*::before,*::after{box-sizing:border-box}
         [hidden]{display:none!important}
-        section{width:min(348px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
+        section{width:min(416px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
           border:1px solid #abb3bf;border-radius:4px;background:#fff;box-shadow:0 0 0 1px #0002,0 0 5px #0001}
         header{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#111418;color:white}
         strong{margin-right:auto;font-size:18px;line-height:1.2;font-weight:600}
@@ -226,6 +227,8 @@
         [role=option]{padding:6px 9px;border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
         [role=option]:hover{background:var(--muted)}
         [role=option][aria-selected=true]{background:var(--blue);color:#fff;font-weight:600}
+        .fk-field-value{display:inline-block;max-width:100%;margin-block:1px;padding:1px 6px;border:1px solid var(--line);
+          border-radius:4px;background:var(--muted);color:var(--ink);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline}
         .fk-pill{display:inline-block;width:18px;height:18px;vertical-align:middle;margin-inline-start:6px;fill:currentColor;color:var(--blue);pointer-events:none}
         [aria-selected=true] .fk-pill{color:inherit}
         @media(prefers-reduced-motion:reduce){button{transition:none}}
@@ -266,7 +269,15 @@
       use.setAttribute('href',url && url.origin===location.origin && url.hash ? url.href : '/images/icon-data-pill-picker.svg#icon');
       icon.append(use);return icon;
     }
+    let editingField=null;
+    function appendValue(container,value) {
+      if(!value) return;
+      const badge=document.createElement('b');
+      badge.className='fk-field-value';badge.textContent=value;
+      container.append(' · ',badge);
+    }
     function say(message,pill=null,suffix='') {
+      editingField=null;
       const output=ui.querySelector('output');
       output.textContent=message;
       if(pill) output.append(pillIcon(pill));
@@ -361,6 +372,7 @@
         const row=document.createElement('div');
         row.id='fk-opt-'+i;row.setAttribute('role','option');row.dataset.index=String(i);
         row.textContent=entry.title;
+        appendValue(row,entry.value);
         if(entry.pill) {
           row.title=entry.accessible;
           row.setAttribute('aria-label',entry.accessible);
@@ -368,7 +380,7 @@
         }
         fragment.append(row);
       }
-      cursor=previous ? Math.max(0,matches.findIndex(v=>v.el===previous.el && v.key===previous.key)) : 0;
+      cursor=previous ? Math.max(0,matches.findIndex(v=>v.el===previous.el && v.option===previous.option && v.choice===previous.choice)) : 0;
       results.replaceChildren(fragment);highlightResult();
       say(matches.length ? msg('resultsFound',matches.length) : msg('noMatches'));
     }
@@ -428,7 +440,10 @@
           const entries=editorEntries(card);
           if(entries.length) showFinder(entries,card,card);
         }
-      } else if(entry.edit) {focus(entry.el);say(entry.title);}
+      } else if(entry.edit) {
+        focus(entry.el);
+        if(editingField?.el!==entry.el) showEditingField(entry);
+      }
       else if((entry.valueInput || state.card.matches(triggerCard)) && showChoiceValues(entry.el)) return;
       else openPicker(entry.el,'field',entry.seed,entry.title);
     }
@@ -512,7 +527,7 @@
           if(!fieldCard.isConnected || fieldCard!==state.card) hideFinder();
           else {
             const updated=editorEntries(fieldCard);
-            if(updated.length!==catalog.length || updated.some((v,i)=>v.el!==catalog[i].el || v.option!==catalog[i].option || v.key!==catalog[i].key)) {
+            if(updated.length!==catalog.length || updated.some((v,i)=>v.el!==catalog[i].el || v.option!==catalog[i].option || v.key!==catalog[i].key || v.value!==catalog[i].value)) {
               const current=matches[cursor];
               catalog=updated;filterResults(current);
             }
@@ -552,6 +567,12 @@
       }
       return name(el);
     }
+    function fieldValue(el) {
+      if(el.matches('.select2-container')) return el.querySelector('.select2-default') ? '' : el.querySelector('.select2-chosen')?.textContent.trim() || '';
+      if(el.matches('select')) return Array.from(el.selectedOptions).filter(o=>o.value).map(o=>o.label).join(', ');
+      if(el.matches('textarea,input:not([type=password],[type=file],[type=hidden],[type=checkbox],[type=radio],[type=button],[type=submit],[type=reset],[type=image])')) return el.value;
+      return el.isContentEditable ? el.innerText : '';
+    }
     function groupLabel(el) {
       const group=el.closest(groupSelector);
       const direct=Array.from(el.labels || []).find(n=>shown(n) && !n.contains(el) && !n.matches('.select2-offscreen'));
@@ -568,8 +589,10 @@
         const label=target || msg('dataPill');
         return {label,title:label,pill:true,accessible:label+' · '+msg('pillPicker')};
       }
-      const label=owner || current || msg('fieldPicker');
-      return {label,title:owner && current && normalize(owner)!==normalize(current) ? owner+' · '+current : label,pill:false};
+      const value=fieldValue(el);
+      const label=owner || (value && current===value ? el.getAttribute('aria-label') || el.name : current) || msg('fieldPicker');
+      const detail=current && current!==value && normalize(owner)!==normalize(current) ? current : '';
+      return {label,title:owner && detail ? owner+' · '+detail : label,value,pill:false};
     }
     function styleRoot(el) {
       const r=el.getRootNode();
@@ -898,9 +921,9 @@
       const entries=new Map();
       function add(el,label,detail,value='',edit=false,description=null) {
         if(!el || entries.has(el) || !enabled(el) || cardOf(el)!==card) return;
-        const title=description?.title || [label,detail,value.slice(0,55)].filter(Boolean).join(' · ');
+        const title=description?.title || [label,detail].filter(Boolean).join(' · ');
         const aliases=description?.pill?'Data Pill Picker 데이터 필 선택기':description?.alias;
-        entries.set(el,{...description,el,title,edit,label:normalize(label),key:normalize([title,aliases,description?.section,description?.internalName,value,el.id].join(' '))});
+        entries.set(el,{...description,el,title,value,edit,label:normalize(label),key:normalize([title,aliases,description?.section,description?.internalName,value,el.id].join(' '))});
       }
       for(const button of card.querySelectorAll(addFieldButton)) {
         const template=button.closest('.template_picker') || button.closest(templateGroup);
@@ -922,9 +945,7 @@
           const value=Array.from(valueBox.querySelectorAll('.select2-container,textarea,[contenteditable="true"],[contenteditable="plaintext-only"],input:not([type="hidden"],[type="password"],[type="button"],.select2-offscreen),select:not(.select2-offscreen)')).find(enabled);
           if(value) {
             const picker=value.matches('.select2-container,select,[role=combobox]');
-            const current=value.matches('.select2-container')?fieldLabel(value):
-              value.matches('select')?value.selectedOptions[0]?.text : value.value ?? value.textContent;
-            add(value,label,'Value',String(current || '').trim(),!picker,{...context,valueInput:picker,alias:msg('value')});
+            add(value,label,'Value',fieldValue(value),!picker,{...context,valueInput:picker,alias:msg('value')});
           }
         }
         add(field,label,'Select field','',false,{...context,alias:msg('pickField'),blank:!!field.querySelector('.select2-choice.select2-default')});
@@ -936,7 +957,7 @@
             el.closest(templateGroup) && !manual.field.has(el)) continue;
         const description=fieldDescription(el);
         const edit=el.matches('input,textarea,[contenteditable=true],[contenteditable=plaintext-only],[role=textbox]') && !el.matches('[role=combobox]');
-        add(el,description.label,'','',edit,description);
+        add(el,description.label,'',description.value,edit,description);
       }
       return [...entries.values()];
     }
@@ -1024,8 +1045,9 @@
         if(!label) continue;
         const title=[location,label].filter(Boolean).join(' · ');
         const accessible=pill?title+' · '+msg('pillPicker'):title;
-        entries.push({el,title,pill,accessible,location,valueInput,join:and?'and':or || group?'or':'',label:normalize(label),
-          key:normalize([accessible,alias,pill?'데이터 필 선택기':'',native,el.id,group?'group set':'',remove?'remove delete':''].join(' ')),
+        const value=(edit || select) && !press && !pill ? fieldValue(el) : '';
+        entries.push({el,title,value,pill,accessible,location,valueInput,join:and?'and':or || group?'or':'',label:normalize(label),
+          key:normalize([accessible,value,alias,pill?'데이터 필 선택기':'',native,el.id,group?'group set':'',remove?'remove delete':''].join(' ')),
           edit:edit && !press && !select && !pill,press:press && !select && !pill,structure:and || or || group,remove});
       }
       return entries;
@@ -1046,6 +1068,45 @@
         return entries;
       }
       return card.matches(logicCard)?logicControls(card):actionFields(card);
+    }
+    function singleLineField(el) {
+      return el?.matches?.('input:not([type]),input:is([type=text],[type=url],[type=email],[type=tel]),[contenteditable][aria-multiline=false]:not([contenteditable=false])') &&
+        !!el.closest('form.inputFields') && !el.closest(pickers+','+searchableMenu+','+stageForm+',.select2-container') &&
+        !el.matches('[list],[aria-haspopup],[aria-autocomplete],[role=combobox],[role=searchbox],[readonly],[aria-readonly=true],.select2-offscreen') &&
+        !/annotation/i.test(el.getAttribute('aria-label') || '');
+    }
+    function advanceFromField(el) {
+      const entries=editorEntries(state.card);
+      const selected=entries.find(entry=>entry.el===el && entry.edit);
+      if(!selected) return false;
+      const fields=new Set(entries.filter(entry=>!entry.press).map(entry=>entry.el));
+      const next=Array.from(el.closest('form').querySelectorAll(inputSelector+',[id^="picker2col_opener_"]')).find(field=>
+        fields.has(field) && (el.compareDocumentPosition(field)&Node.DOCUMENT_POSITION_FOLLOWING));
+      if(next) {
+        const proxy=next.matches('.select2-container') && Array.from(next.querySelectorAll('.select2-focusser,.select2-choice')).find(enabled);
+        focus(proxy || next);
+      } else {
+        finderHistory.length=0;
+        showFinder(entries,state.card,state.card,'',{value:'',selected,scroll:0});
+      }
+      return true;
+    }
+    function showEditingField(entry) {
+      say(entry.title);
+      editingField=entry;
+      appendValue(ui.querySelector('output'),fieldValue(entry.el));
+    }
+    function fieldChanged(e) {
+      const el=e.composedPath()[0];
+      if(fieldCard?.contains(el)) invalidate();
+      if(!editingField || editingField.el!==el) return;
+      const output=ui.querySelector('output'),value=fieldValue(el);
+      const badge=output.querySelector('.fk-field-value');
+      if(badge && value) badge.textContent=value;
+      else {
+        output.textContent=editingField.title;
+        appendValue(output,value);
+      }
     }
     function beginField(fromField=false) {
       finderHistory.length=0;
@@ -1642,6 +1703,7 @@
       }
       const shortcut=fieldSearchShortcut(active);
       if(shortcut) message=[shortcut+' '+msg('findFields'),message].filter(Boolean).join(' · ');
+      if(singleLineField(active) && editingField?.el===active) message=['Enter '+msg('nextField'),message].filter(Boolean).join(' · ');
       if(active?.matches(interactive) && state.card && cardOf(active)===state.card && !state.picker &&
           !active.closest(pickers+','+stageForm) && stepButton(state.card,doneCommand)) {
         message+=' · '+finishKeys+' '+msg('done');
@@ -1659,6 +1721,7 @@
       if (e.composedPath().includes(host) || state.binding) return;
       const el=e.composedPath().find(v=>v instanceof Element);
       if (!el) return;
+      if(e.type==='focusin' && editingField && el!==editingField.el) say(stepTitle(state.card));
       if(state.position && e.type==='focusin') {
         if(el===state.position) return;
         // Studio may focus the enclosing insertion row just after closing it.
@@ -1691,7 +1754,13 @@
       const card=cardOf(el);
       if (card) {
         if (card!==state.card) select(card);
-        if (e.type==='focusin') mark('field',el===card?null:ancestor(el,n=>n.matches('.select2-container')) || el);
+        if (e.type==='focusin') {
+          mark('field',el===card?null:ancestor(el,n=>n.matches('.select2-container')) || el);
+          if(el.matches(interactive) && el.closest('form.inputFields') && !el.closest('.select2-container,'+stageForm)) {
+            const entry=editorEntries(card).find(v=>v.el===el && v.edit);
+            if(entry) showEditingField(entry);
+          }
+        }
       }
     }
     function key(e) {
@@ -1902,6 +1971,10 @@
         else navigate(k);
         return;
       }
+      if(k==='Enter' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !state.picker && !state.binding &&
+          singleLineField(el) && state.card && cardOf(el)===state.card && advanceFromField(el)) {
+        take();logicKeyups.add(e.code);return;
+      }
       if (k==='Escape' && state.card && el!==state.card && cardOf(el)===state.card && !ancestor(el,n=>n.matches(pickers))) {
         if(finderHistory.length) {take();backToFinder();return;}
         if(!el.matches('select,[role=combobox],.select2-focusser') && !el.closest('.select2-container') && !/annotation/i.test(el.getAttribute('aria-label') || '')) {
@@ -2009,6 +2082,8 @@
       }
     },true);
     on(document,'input',e=>{pendingEnter=null;browsedChoices.delete(e.target);if(e.isTrusted) pendingFieldRow=null;},true);
+    on(document,'input',fieldChanged,true);
+    on(document,'change',fieldChanged,true);
     function userScroll() {
       releaseViewport();cancelFollow();
       if(state.picker) state.picker.searchUntil=0;
@@ -2129,7 +2204,8 @@
         }
       }
       const description=kind==='field' && fieldDescription(el);
-      say(msg('linked')+' · '+(description?.title || fieldLabel(el)).slice(0,75),description?.pill && el,
+      const linkedLabel=description && (description.pill || groupLabel(el)) ? description.title : fieldLabel(el);
+      say(msg('linked')+' · '+linkedLabel.slice(0,75),description?.pill && el,
         ' · '+(kind==='card'?msg('moveKeys'):msg('thenKey',prefix,kind==='add'?'N':'F')));
     },true);
     on(ui,'click',e=>{
