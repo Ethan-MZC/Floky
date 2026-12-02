@@ -835,6 +835,41 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await logicQuery.press('Escape');await command('f');await logicQuery.fill('operator');assert.equal(await panel.getByRole('option').count(),0);
     await logicQuery.fill(ui('Condition Label','조건 레이블'));await logicQuery.press('Enter');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'condition_name');
+    const conditionLabel=page.locator('[data-step-id=logic1] #condition_name');
+    await conditionLabel.evaluate(el=>{
+      const clip=document.createElement('div');clip.style.overflow='hidden';
+      el.before(clip);clip.append(el);
+      clip.insertAdjacentHTML('afterend','<input aria-label="Single line"><textarea aria-label="Notes"></textarea>');
+      el.focus();
+    });
+    await conditionLabel.fill('something');
+    assert.equal(await panel.locator('output .fk-field-value').innerText(),'something');
+    await conditionLabel.press('F2');await logicQuery.fill('something');
+    const current=panel.getByRole('option',{name:'Condition Label · something',exact:true});
+    assert.equal(await current.locator('b').innerText(),'something');
+    assert(await conditionLabel.evaluate(el=>parseFloat(getComputedStyle(el).outlineOffset)<=-parseFloat(getComputedStyle(el).outlineWidth)));
+    await logicQuery.fill('');
+    await conditionLabel.evaluate(el=>{el.value='<sample>';el.dispatchEvent(new Event('change',{bubbles:true}));});
+    await panel.locator('[aria-selected=true] .fk-field-value').filter({hasText:'<sample>'}).waitFor();
+    assert(await logicQuery.evaluate(el=>el.matches(':focus')));
+    await logicQuery.press('Enter');
+    assert(await conditionLabel.evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,isComposing:true})) && el.matches(':focus')));
+    await conditionLabel.fill('');
+    assert.equal(await panel.locator('output .fk-field-value').count(),0);
+    await conditionLabel.press('Enter');
+    const singleLine=page.getByRole('textbox',{name:'Single line'}), notes=page.getByRole('textbox',{name:'Notes'});
+    assert(await singleLine.evaluate(el=>el.matches(':focus')));
+    await singleLine.fill('next');await singleLine.press('Enter');
+    assert(await notes.evaluate(el=>el.matches(':focus')));
+    await notes.fill('line 1');await notes.press('End');await notes.press('Enter');await page.keyboard.type('line 2');
+    assert.equal(await notes.inputValue(),'line 1\nline 2');
+    await notes.evaluate(el=>el.insertAdjacentHTML('afterend','<input aria-label="Last text field">'));
+    const lastText=page.getByRole('textbox',{name:'Last text field'});
+    await lastText.fill('end');await lastText.press('Enter');
+    assert(await logicQuery.evaluate(el=>el.matches(':focus')));
+    assert.equal(await panel.locator('[role=option][aria-selected=true] .fk-field-value').innerText(),'end');
+    await logicQuery.press('Escape');
+    console.log('PASS live Condition Label values, inset focus ring and single-line Enter navigation');
     const opSelect=page.locator('[data-step-id=logic1] .condition-row select').first();
     await opSelect.evaluate(el=>{
       el.disabled=false;el.add(new Option('is not','!='));el.add(new Option('is empty','ISEMPTY'));
@@ -1132,6 +1167,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await tile('Stratosphere Light').click();await font.selectOption('georgia');await colors.click();
     };
     const bodyRed=appearanceModal.getByRole('spinbutton',{name:ui('Body R','본문 R'),exact:true});
+    const bodyHex=appearanceModal.getByRole('textbox',{name:ui('Body HEX','본문 HEX'),exact:true});
     const save=appearanceModal.getByRole('button',{name:ui('Save','저장'),exact:true});
     async function assertNativeSelection() {
       assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 192, 203)');
@@ -1193,9 +1229,16 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 
     await appearanceButton.click();
     assert.equal(await font.locator('option').count(),10);
-    await chooseLight();await bodyRed.fill('300');
+    await chooseLight();
+    await bodyHex.fill('#gh');await save.click();
+    assert(await appearanceModal.isVisible());assert(await bodyHex.evaluate(el=>el.validity.patternMismatch));
+    await bodyHex.fill('aBc');assert.equal(await bodyRed.inputValue(),'170');
+    await bodyHex.press('Tab');assert.equal(await bodyHex.inputValue(),'#aabbcc');
+    await bodyHex.fill('#00F9fb');assert.equal(await bodyRed.inputValue(),'0');
+    await bodyRed.fill('300');
     await save.click();assert(await appearanceModal.isVisible());assert.equal(await bodyRed.evaluate(e=>e.validity.rangeOverflow),true);
     await bodyRed.fill('175');
+    assert.equal(await bodyHex.inputValue(),'#aff9fb');
     assert.equal(await appearanceModal.locator('.fk-sample').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(175, 249, 251)');
     assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(242, 246, 252)');
     await page.keyboard.press('Escape');await appearanceModal.waitFor({state:'hidden'});
@@ -1276,7 +1319,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS global reset with legacy colors, draggable panel and dialog, reload and viewport resize');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
-    console.log('PASS appearance presets, font, RGB validation, draft cancellation, saved canvas styles, persistence and reset');
+    console.log('PASS appearance presets, font, RGB and HEX synchronization and validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);
     console.log('PASS field/value search, direct value focus, forwarding new field query, duplicate insertion deduplication, category keyboard selection and exact action insertion');
     console.log('PASS navigation, portal search, option selection, field focus return, branch cancel, nested insertion, new card focus, native Escape, teardown');

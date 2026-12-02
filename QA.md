@@ -40,6 +40,7 @@ The local development build was loaded in macOS Chrome (Korean UI) and tested in
 - [ ] **08 · Search immediately after opening an action.** Try a new action and an existing collapsed action. Type as soon as its form opens and verify that the field finder receives the query. Close it and reopen it with F.
 - [ ] **09 · Distinguish fields and data pill controls.** In Ask For Approval, distinguish Approval Field from Journal Field despite the shared “Select a field” label. Search `journal select` for one Journal Field result. Verify that the pill icon beside Approval Reason opens that input’s data pill picker.
 - [ ] **10 · Edit nested branches.** Create If, Else If, Else, and a nested If. Open If and Else If with Enter and check focus in condition search. Insert an action inside the nested branch and inspect its parent after reopening.
+  - Enter a Condition Label and check the bold value in Flow Keys while typing and after reopening the finder. Search for the value. Verify the full focus outline in both themes. Press Enter to advance from a single-line input and verify that Enter still inserts a newline in a multiline input.
 - [ ] **11 · Target an AND/OR row.** Build at least two conditions. Search `group 1 condition 2 OR` and confirm that only that row’s OR is offered. Compare adding a condition to an existing group with creating a separate OR group. Reopen and inspect the grouping.
 - [ ] **12 · Change comparison operators.** Try `is`, `is not`, and `is empty`. For the first two, verify focus moves to the value in the same row. For `is empty`, verify that the editor accepts the condition without a value.
 - [ ] **13 · Save choice values.** Build `Priority is 2 - High AND State is In Progress` by searching both lists with the keyboard. Close and reopen the step, then refresh the page. Verify both fields, operators, values, and their AND relationship.
@@ -92,6 +93,7 @@ For local regression coverage and supported test flags, see the [development ins
 
 - [ ] At a Stage position, open New Stage and type a label. Press Enter and type a distinct value. Press Ctrl+Enter (⌘+Enter on macOS). Verify that the replacement Stage receives focus. Reset both themes, reopen the same Stage with Enter, then press Esc and Down to reach the next action without clicking. Reopen the flow to inspect the saved Stage.
 - [ ] Open Help in the active UI language. Check that the keyboard symbols and letter keycaps can be distinguished from their explanations, including at narrow widths.
+- [ ] In Settings, edit a color with `#abc` and then `#a1b2c3`. Check the RGB channels and preview, edit one channel and check HEX, then save and reopen. Verify that an incomplete HEX code keeps the dialog open on Save.
 
 ## Customer-specific spoke QA
 

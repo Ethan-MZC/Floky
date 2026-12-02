@@ -203,7 +203,8 @@ function locationValue(value,fallback) {
 .fk-field{display:grid;gap:5px;margin:12px 0 0}
 #fk-appearance select{padding:6px;width:100%}
 .fk-colors{width:100%;border-spacing:4px;font-size:13px}
-.fk-colors th{text-align:start;font-weight:500}.fk-colors td{width:18%}
+.fk-colors th{text-align:start;font-weight:500}.fk-colors td{width:14%}.fk-colors td:last-child{width:26%}
+#fk-appearance .fk-colors input:invalid{border-color:var(--error)}
 #fk-appearance .fk-colors input{padding:5px;width:100%;min-width:0}
 .fk-swatch{display:inline-block;width:13px;height:13px;margin-inline-end:6px;vertical-align:-1px;border:1px solid #87929c;border-radius:3px}
 .fk-sample{margin-top:14px;border:1px solid #637182;border-radius:5px;overflow:hidden;background:var(--surface);color:var(--text);font-family:var(--type)}
@@ -223,7 +224,7 @@ function locationValue(value,fallback) {
           <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
           <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
           <div data-page="colors"><h3>${msg('colorSettings')}</h3><button id="fk-choose" type="button">${msg('choosePalette')}</button>
-          <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th></tr></thead><tbody></tbody></table></div>
+          <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th><th>HEX</th></tr></thead><tbody></tbody></table></div>
           <div data-page="position"><h3>${msg('positionSettings')}</h3><label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
           <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
           <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
@@ -280,7 +281,11 @@ function locationValue(value,fallback) {
         input.setAttribute('aria-label',label+' '+channel);
         row.insertCell().append(input);return input;
       });
-      return {role,inputs,swatch};
+      const hex=document.createElement('input');
+      hex.type='text';hex.required=true;hex.pattern='#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})';
+      hex.placeholder='#RRGGBB';hex.spellcheck=false;hex.setAttribute('aria-label',label+' HEX');
+      row.insertCell().append(hex);
+      return {role,inputs,hex,swatch};
     });
     let editMode, draft, saving=false;
     function render() {
@@ -300,10 +305,13 @@ function locationValue(value,fallback) {
       form.querySelector('.fk-colors').hidden=native;
       form.querySelector('#fk-choose').hidden=!native;
       panel.value=typeof draft.panel==='string'?draft.panel:'dragged';modal.value=typeof draft.modal==='string'?draft.modal:'dragged';showView(view);
-      for (const {inputs} of rows) for (const input of inputs) input.disabled=native;
+      for (const {inputs,hex} of rows) for (const input of [...inputs,hex]) input.disabled=native;
       if (native) {for(const {p,button} of buttons) button.setAttribute('aria-pressed',String(p===studio));return;}
       font.value=draft.font;
-      for (const {role,inputs} of rows) channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
+      for (const {role,inputs,hex} of rows) {
+        hex.value=draft[role];
+        channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
+      }
       render();
     }
     const keys={light:'appearanceLight',dark:'appearanceDark',position:'appearancePosition',panel:'panelPosition',modal:'modalPosition'};
@@ -370,12 +378,25 @@ function locationValue(value,fallback) {
 
 
     font.onchange=()=>{draft.font=font.value;render();};
-    for (const {role,inputs} of rows) for (const input of inputs) input.oninput=()=>{
-      if (inputs.every(i=>i.validity.valid)) {
-        draft[role]='#'+inputs.map(i=>i.valueAsNumber.toString(16).padStart(2,'0')).join('');
+    for (const {role,inputs,hex} of rows) {
+      for (const input of inputs) input.oninput=()=>{
+        if (inputs.every(i=>i.validity.valid)) {
+          hex.value=draft[role]='#'+inputs.map(i=>i.valueAsNumber.toString(16).padStart(2,'0')).join('');
+          render();
+        } else for (const {button} of buttons) button.setAttribute('aria-pressed','false');
+      };
+      hex.oninput=()=>{
+        if(!hex.validity.valid) {
+          for(const {button} of buttons) button.setAttribute('aria-pressed','false');
+          return;
+        }
+        const digits=hex.value.replace('#','').toLowerCase();
+        draft[role]='#'+(digits.length===3 ? [...digits].map(d=>d+d).join('') : digits);
+        channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
         render();
-      } else for (const {button} of buttons) button.setAttribute('aria-pressed','false');
-    };
+      };
+      hex.onblur=()=>{if(hex.validity.valid) hex.value=draft[role];};
+    }
     async function persist(value) {
       const before=new Map(revisions);
       await chrome.storage.local.set(value);

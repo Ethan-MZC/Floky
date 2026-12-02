@@ -29,12 +29,15 @@ To update, pull the latest changes, reload the extension, and refresh the editor
 
 To revisit the list you came from, press **Esc**. Flow Keys restores the query and highlights the previous result. In an **If** step, you can search by position as well as name. For example, `group 1 condition 2 OR` finds the OR control on that row.
 
+Field results show current values in bold beside their labels. If you set **Condition Label** to `something`, you can find it by typing `something`. The panel updates as you edit the text.
+
 ## Keyboard guide
 
 | When | Keys | What happens |
 | --- | --- | --- |
 | On the canvas | ↑ / ↓ | Move between steps, stage positions, and insertion points, including empty branches. |
 | On a step | Enter / F | Open the step or search its fields and controls. |
+| In a single-line text field | Enter | Move to the next available field. At the last field, return to the field list. |
 | Adding a step | N, then Enter | Jump to an insertion point and show the step types. On **Add Trigger**, open trigger search. |
 | In the step type chooser | ← / →, then Enter | Choose Action, Flow Logic, or Subflow. Esc returns to the insertion point. |
 | In a picker | Type, ↑ / ↓, Enter | Filter and select. The highlighted field result also outlines and reveals its control on the canvas. While browsing results, type to keep searching or press `/` to replace the query. |
