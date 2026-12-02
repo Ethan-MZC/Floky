@@ -1,4 +1,84 @@
 {
+  "lightAppearance": {"message": "라이트 테마"},
+  "darkAppearance": {"message": "다크 테마"},
+  "settings": {
+    "message": "설정"
+  },
+  "colorSettings": {
+    "message": "색상 설정"
+  },
+  "positionSettings": {
+    "message": "창 위치 설정"
+  },
+  "panelPosition": {
+    "message": "Flow Keys 패널 위치"
+  },
+  "dialogPosition": {
+    "message": "설정 모달 위치"
+  },
+  "choosePalette": {
+    "message": "팔레트를 선택해 색상 편집"
+  },
+  "appearancePrimary": {
+    "message": "핵심"
+  },
+  "appearanceSecondary": {
+    "message": "보조 / 텍스트"
+  },
+  "center": {
+    "message": "가운데"
+  },
+  "topleft": {
+    "message": "왼쪽 위"
+  },
+  "topright": {
+    "message": "오른쪽 위"
+  },
+  "bottomleft": {
+    "message": "왼쪽 아래"
+  },
+  "bottomright": {
+    "message": "오른쪽 아래"
+  },
+  "appearance": {
+    "message": "모양 설정"
+  },
+  "appearanceStudio": {
+    "message": "Studio 기본값"
+  },
+  "appearancePreset": {
+    "message": "프리셋"
+  },
+  "appearanceFont": {
+    "message": "글꼴"
+  },
+  "appearanceColors": {
+    "message": "색상 (RGB)"
+  },
+  "appearanceBody": {
+    "message": "본문"
+  },
+  "appearanceHeader": {
+    "message": "헤더"
+  },
+  "appearanceAccent": {
+    "message": "강조선"
+  },
+  "appearancePreview": {
+    "message": "선택 영역 미리보기"
+  },
+  "appearanceReset": {
+    "message": "기본값 복원"
+  },
+  "appearanceSave": {
+    "message": "저장"
+  },
+  "appearanceCustom": {
+    "message": "사용자 지정"
+  },
+  "appearanceSaveFailed": {
+    "message": "저장하지 못했습니다. 다시 시도하세요."
+  },
   "languageTag": {
     "message": "ko"
   },

@@ -4,6 +4,12 @@ Edit ServiceNow flows from your keyboard. Flow Keys highlights the active step, 
 
 [Release notes on GitHub](https://github.com/Ethan-MZC/flow-keys/releases)
 
+Workflow Studio keeps its own colors and fonts by default. To return to this appearance at any time, select **Reset to default** and **Save**. Open the gear in the Flow Keys panel. In **Appearance**, choose one of ten five-color palettes and a local font for the current Studio theme. Each palette has light and dark variants. Your choices and RGB edits are saved separately for each theme. Window positions are shared. A previously saved preset uses its matching variant in each mode. Older custom colors stay with the mode matching their background. The extension follows the Studio canvas and uses the browser preference when the page provides no theme signal. **Colors** lets you edit the background, primary, surface, secondary/text, and accent channels in RGB. **Window positions** controls the panel corner and settings dialog placement independently. Select **Save** to apply the draft. Chrome stores the selection locally for this extension across Workflow Studio tabs and browser restarts. Fonts use locally installed faces and system fallbacks.
+
+## Versioning
+
+Use the extension version in `manifest.json` as the source of truth. Bump the patch for fixes, the minor for new features, and the major for breaking changes. Choose a version above any previously distributed build, including local test builds. Include the bump in the feature or release PR. After merge, tag the release commit on `main` as `vX.Y.Z` and publish the corresponding GitHub Release.
+
 ## Tested environments
 
 Flow Keys targets the editable Workflow Studio flow canvas on HTTPS `*.service-now.com` instances in Chrome 125 or later. The checks below cover the list of steps in an editable draft. Diagram view, read-only flows, and individual third-party spokes need separate verification.

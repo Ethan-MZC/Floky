@@ -1,0 +1,352 @@
+// Injected before editor.js in the extension's isolated world.
+globalThis.flowKeysAppearance = (() => {
+  const storageKey = 'appearance';
+  const fonts = {
+    apple: ['Apple System (SF Pro)', '-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro","Segoe UI",sans-serif'],
+    system: ['System Sans', 'system-ui,sans-serif'],
+    arial: ['Arial', 'Arial,Helvetica,sans-serif'],
+    verdana: ['Verdana', 'Verdana,Geneva,sans-serif'],
+    tahoma: ['Tahoma', 'Tahoma,Verdana,sans-serif'],
+    trebuchet: ['Trebuchet MS', '"Trebuchet MS",Arial,sans-serif'],
+    georgia: ['Georgia', 'Georgia,"Times New Roman",serif'],
+    times: ['Times New Roman', '"Times New Roman",Times,serif'],
+    mono: ['System Mono', 'ui-monospace,Consolas,Menlo,monospace'],
+    courier: ['Courier New', '"Courier New",Courier,monospace']
+  };
+  const roles = ['body','primary','header','secondary','accent'];
+  const presets = [
+    ['Orbital Luminous','apple','#0b0e14','#3b6fd9','#232a36','#f4f7fa','#64d2ff'],
+    ['Mars Telemetry','mono','#0f1115','#f26a21','#272b33','#b66a50','#d8dee9'],
+    ['Chrome Monolith','system','#08080a','#e2e5e9','#3a3f47','#16181d','#2e5bff'],
+    ['Bio-Tech Horizon','verdana','#0d1917','#3ef2b6','#6aa84f','#1b2826','#edf2f0'],
+    ['Stratosphere Light','arial','#f8f9fb','#121b2e','#3b6fd9','#dde3ec','#ff5e1a'],
+    ['Quantum Lilac','georgia','#0d0c1d','#c7b8ea','#1f1d3a','#e8e9f3','#f25ca2'],
+    ['Lunar Regolith','trebuchet','#1c1b1a','#ebe6df','#33302e','#b66a50','#e5a93c'],
+    ['Neon Velocity','tahoma','#111318','#2962ff','#f26a21','#222630','#f0f4f8'],
+    ['Solar Array','courier','#09111e','#e8c547','#182945','#8c9bb0','#ffffff'],
+    ['Stealth Carbon','system','#121214','#f2f2f5','#242429','#787885','#f25ca2']
+  ].map(([name,font,body,primary,header,secondary,accent]) => ({name,font,body,primary,header,secondary,accent}));
+  const studio = {mode:'studio'};
+  const corners = ['top-left','top-right','bottom-left','bottom-right'];
+  function settings(value) {
+    const panel = corners.includes(value?.panel) ? value.panel : 'bottom-right';
+    const modal = corners.includes(value?.modal) ? value.modal : 'center';
+    const native = {...studio,panel,modal};
+    if (!value || value.mode==='studio' || !Object.hasOwn(fonts,value.font)) return native;
+    // Previously saved three-color themes used the accent and a light label.
+    const colors = {primary:value.accent,secondary:'#d3deea',...value};
+    const result = {panel,modal,font:value.font};
+    for (const role of roles) {
+      if (typeof colors[role]!=='string' || !/^#[0-9a-f]{6}$/i.test(colors[role])) return native;
+      result[role]=colors[role].toLowerCase();
+    }
+    return result;
+  }
+  const channels = hex => hex.slice(1).match(/../g).map(pair => parseInt(pair,16));
+  function luminance(hex) {
+    const [r,g,b] = channels(hex).map(n => n/255).map(n => n<=0.04045 ? n/12.92 : ((n+0.055)/1.055)**2.4);
+    return .2126*r+.7152*g+.0722*b;
+  }
+  function readable(background,preferred) {
+    const bg = luminance(background), fg = luminance(preferred);
+    if ((Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)>=4.5) return preferred;
+    return bg>.179 ? '#000000' : '#ffffff';
+  }
+  function tokens(value) {
+    return {...value,scheme:brightness(value.body),font:fonts[value.font][1],text:readable(value.body,'#eef1f4'),
+      title:readable(value.header,value.primary),label:readable(value.body,value.secondary),
+      muted:readable(value.body,'#a7b4c2'),caption:readable(value.body,value.secondary),
+      link:readable(value.body,value.accent)};
+  }
+
+// Companion colors for the opposite canvas brightness, in the same role order.
+  const companions = {
+    'Orbital Luminous':['#f2f6fc','#235397','#e0eaf8','#384b63','#116b91'],
+    'Mars Telemetry':['#fcf6f0','#983e10','#f4e3d7','#654536','#a94317'],
+    'Chrome Monolith':['#f5f6f8','#293440','#e2e5eb','#3a4759','#294db5'],
+    'Bio-Tech Horizon':['#f2f9f5','#13664d','#dceee3','#334e40','#197348'],
+    'Stratosphere Light':['#101829','#aac6ff','#233552','#d2dbed','#ff976d'],
+    'Quantum Lilac':['#f8f5fd','#60428c','#eae2f5','#574b67','#a1336e'],
+    'Lunar Regolith':['#faf6f0','#775134','#ece3d8','#574c41','#865513'],
+    'Neon Velocity':['#f6f7fc','#294ab5','#e4e8f7','#3f4559','#9d4412'],
+    'Solar Array':['#fbf8ed','#765815','#f0e8ca','#524c37','#806018'],
+    'Stealth Carbon':['#f6f5f8','#363340','#e6e4eb','#504b5c','#a33067']
+  };
+  function variant(p,mode) {
+    if (!p.name || brightness(p.body)===mode) return p;
+    return {...p,...Object.fromEntries(roles.map((role,i)=>[role,companions[p.name][i]]))};
+  }
+  function brightness(hex) {return luminance(hex)>.179 ? 'light' : 'dark';}
+
+  function watchMode(change,signal) {
+    const media=matchMedia('(prefers-color-scheme: dark)');
+    const docs=[document];
+    try {
+      let frame=window;
+      while(frame!==frame.parent) {frame=frame.parent;docs.push(frame.document);}
+    } catch { /* Cross-origin frames use their own canvas and browser preference. */ }
+    const attrs=['class','style','data-theme','data-color-scheme','data-bs-theme','data-mode'];
+    const observer=new MutationObserver(refresh);
+    function refresh() {
+      observer.disconnect();
+      const nodes=new Set();
+      for(const doc of docs) {
+        for(let el=doc.querySelector('#app-floweditor') || doc.body;el;el=el.parentElement) nodes.add(el);
+        nodes.add(doc.documentElement);
+        if(doc.head) observer.observe(doc.head,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['media','href','disabled']});
+      }
+      for(const el of nodes) observer.observe(el,{attributes:true,attributeFilter:attrs,childList:true});
+      // Prefer Studio's explicitly selected theme, including a same-origin shell.
+      for(const el of nodes) {
+        const value=[el.dataset.theme,el.dataset.colorScheme,el.dataset.bsTheme,el.dataset.mode,el.className].join(' ');
+        const named=value.match(/(?:^|[\s_-])(dark|light)(?=$|[\s_-])/i);
+        if(named) {change(named[1].toLowerCase());return;}
+      }
+      for(const el of nodes) {
+        const style=getComputedStyle(el);
+        const scheme=style.colorScheme.replace(/\bonly\b/g,'').trim();
+        if(scheme==='dark' || scheme==='light') {change(scheme);return;}
+        const rgb=style.backgroundColor.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+        if(rgb && Number(rgb[4] ?? 1)>=.95) {
+          change(brightness('#'+rgb.slice(1,4).map(v=>Number(v).toString(16).padStart(2,'0')).join('')));return;
+        }
+      }
+      change(media.matches?'dark':'light');
+    }
+    for(const doc of docs) doc.addEventListener('load',e=>{if(e.target?.matches?.('link[rel~=stylesheet]')) refresh();},{capture:true,signal});
+    media.addEventListener('change',refresh,{signal});
+    signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    refresh();
+    return refresh;
+  }
+
+
+  function mount(ui,apply,signal) {
+    const msg = key => chrome.i18n.getMessage(key);
+    const opener = ui.getElementById('appearance');
+    const dialog = document.createElement('dialog');
+    dialog.id='fk-appearance';dialog.lang=msg('languageTag');
+    dialog.setAttribute('aria-labelledby','fk-appearance-title');
+    dialog.innerHTML = `
+      <style>
+#fk-appearance{--shell:#1b2027;--pane:#242a33;--edge:#414a57;--fg:#f2f4f7;--soft:#bec8d4;--brand:#91c9ff;--control:#303844;--hover:#3a4553;--selected:#344353;--on-brand:#132132;--error:#ffb4a9;color-scheme:dark;
+  width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;margin:auto;overflow:auto;
+  border:1px solid var(--edge);border-radius:12px;background:var(--pane);color:var(--fg);box-shadow:0 18px 64px #0006;font:14px/1.45 system-ui,sans-serif}
+#fk-appearance[data-scheme=light]{color-scheme:light;--shell:#f1f4f8;--pane:#fff;--edge:#aab5c3;--fg:#202b39;--soft:#47566a;--brand:#24599b;--control:#f7f9fc;--hover:#eaf0f7;--selected:#e1edfa;--on-brand:#fff;--error:#932b29}
+#fk-edit-mode{margin:0 0 4px;color:var(--soft);font-size:13px}
+#fk-appearance::backdrop{background:#10151b66}
+#fk-appearance[data-position^=top]{margin-top:12px}
+#fk-appearance[data-position^=bottom]{margin-bottom:12px}
+#fk-appearance[data-position$=left]{margin-left:12px}
+#fk-appearance[data-position$=right]{margin-right:12px}
+#fk-appearance form{display:grid;grid-template-columns:168px minmax(0,1fr);margin:0}
+.fk-side{background:var(--shell);border-right:1px solid var(--edge);padding:20px 10px}
+.fk-side h2{font-size:18px;line-height:1.4;margin:0 8px 18px}
+.fk-side nav{display:grid;gap:5px}
+#fk-appearance button,#fk-appearance select,#fk-appearance input{color:var(--fg);background:var(--control);border:1px solid var(--edge);font:inherit;border-radius:5px}
+#fk-appearance button:hover{background:var(--hover)}
+#fk-appearance :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#fk-appearance .fk-side button{background:transparent;border:0;text-align:start;display:flex;gap:9px;align-items:center;padding:8px 10px}
+#fk-appearance .fk-side button[aria-current=page]{background:var(--selected);box-shadow:inset 3px 0 var(--brand)}
+.fk-pane{min-width:0;padding:20px 22px}
+.fk-pane h3{font-size:21px;font-weight:600;margin:0 0 12px}
+.fk-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#fk-appearance .fk-tile{border-radius:6px;text-align:left;padding:7px 9px;position:relative;font-size:13px}
+#fk-appearance .fk-tile[aria-pressed=true]{border-color:var(--brand);background:var(--selected)}
+#fk-appearance .fk-tile[aria-pressed=true]::after{content:'✓';position:absolute;right:6px;top:5px;color:var(--brand)}
+#fk-appearance .fk-tile{padding-right:20px}
+#fk-appearance .fk-native{grid-column:1/-1}
+.fk-strip{display:flex;height:5px;margin-top:5px;border-radius:3px;overflow:hidden}
+.fk-strip i{flex:1}
+.fk-field{display:grid;gap:5px;margin:12px 0 0}
+#fk-appearance select{padding:6px;width:100%}
+.fk-colors{width:100%;border-spacing:4px;font-size:13px}
+.fk-colors th{text-align:start;font-weight:500}.fk-colors td{width:18%}
+#fk-appearance .fk-colors input{padding:5px;width:100%;min-width:0}
+.fk-swatch{display:inline-block;width:13px;height:13px;margin-inline-end:6px;vertical-align:-1px;border:1px solid #87929c;border-radius:3px}
+.fk-sample{margin-top:14px;border:1px solid #637182;border-radius:5px;overflow:hidden;background:var(--surface);color:var(--text);font-family:var(--type)}
+.fk-sample-title{padding:7px 10px;background:var(--header);color:var(--title);border-bottom:2px solid var(--accent);box-shadow:inset 3px 0 var(--primary);font-weight:600}
+.fk-sample-body{padding:9px 10px}.fk-sample-body span{color:var(--label)}.fk-sample-row{padding:5px 10px;border-top:2px dashed var(--accent);color:var(--link)}
+.fk-actions{grid-column:1/-1;display:flex;gap:7px;justify-content:flex-end;padding:10px 16px;background:var(--shell);border-top:1px solid var(--edge)}
+.fk-actions button:first-child{margin-inline-end:auto}
+#fk-appearance button[type=submit]{background:var(--brand);color:var(--on-brand)}
+#fk-appearance [role=alert]:not(:empty){grid-column:1/-1;color:var(--error);padding:8px 16px}
+@media(max-width:560px){#fk-appearance form{display:block}.fk-side{border-right:0;border-bottom:1px solid var(--edge);padding:10px}.fk-side h2{margin:0 4px 8px}.fk-side nav{display:flex;flex-wrap:wrap}.fk-pane{padding:14px}.fk-tile{overflow-wrap:anywhere}}
+      </style>
+      <form><div class="fk-side"><h2 id="fk-appearance-title">${msg('settings')}</h2>
+        <nav aria-labelledby="fk-appearance-title"><button type="button" data-view="look"><span aria-hidden="true">◈</span>${msg('appearance')}</button>
+        <button type="button" data-view="colors"><span aria-hidden="true">◐</span>${msg('colorSettings')}</button>
+        <button type="button" data-view="position"><span aria-hidden="true">⊞</span>${msg('positionSettings')}</button></nav></div>
+        <div class="fk-pane"><p id="fk-edit-mode"></p>
+          <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
+          <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
+          <div data-page="colors"><h3>${msg('colorSettings')}</h3><button id="fk-choose" type="button">${msg('choosePalette')}</button>
+          <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th></tr></thead><tbody></tbody></table></div>
+          <div data-page="position"><h3>${msg('positionSettings')}</h3><label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
+          <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
+          <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
+          <div class="fk-sample-body"><span>Approval Reason</span> &nbsp; · &nbsp; Manager approval</div><div class="fk-sample-row">+ &nbsp; Add an Action</div></div></div>
+        <div class="fk-actions"><button type="button" id="fk-default">${msg('appearanceReset')}</button>
+          <button type="button" id="fk-cancel">${msg('cancel')}</button><button type="submit">${msg('appearanceSave')}</button></div>
+        <div role="alert"></div>
+      </form>`;
+    ui.append(dialog);
+    const form = dialog.querySelector('form'), font = form.querySelector('#fk-font');
+    const sample = form.querySelector('.fk-sample'), alert = form.querySelector('[role=alert]');
+    const gallery=form.querySelector('.fk-gallery');
+    const buttons=[studio,...presets].map(p=>{
+      const button=document.createElement('button');
+      button.type='button';button.className='fk-tile';button.textContent=p.name || msg('appearanceStudio');
+      if (p===studio) button.classList.add('fk-native');
+      else {
+        const strip=document.createElement('span');strip.className='fk-strip';strip.setAttribute('aria-hidden','true');
+        for (const role of roles) {const chip=document.createElement('i');chip.style.backgroundColor=p[role];strip.append(chip);}
+        button.append(strip);
+      }
+      button.onclick=()=>fill({...variant(p,editMode),panel:draft.panel,modal:draft.modal});
+      gallery.append(button);return {p,button};
+    });
+    const panel=form.querySelector('#fk-panel-position'),modal=form.querySelector('#fk-modal-position');
+    for(const select of [panel,modal]) {
+      for(const id of (select===modal ? ['center',...corners] : corners))
+        select.add(new Option(msg(id.replace('-','')),id));
+      select.onchange=()=>{draft.panel=panel.value;draft.modal=modal.value;};
+    }
+    let view='look';
+    function showView(next) {
+      view=next;
+      for(const page of form.querySelectorAll('[data-page]')) page.hidden=page.dataset.page!==next;
+      for(const button of form.querySelectorAll('[data-view]')) {
+        if(button.dataset.view===next) button.setAttribute('aria-current','page');
+        else button.removeAttribute('aria-current');
+      }
+      sample.hidden=draft.mode==='studio' || next==='position';
+    }
+    for(const button of form.querySelectorAll('[data-view]')) button.onclick=()=>showView(button.dataset.view);
+    form.querySelector('#fk-choose').onclick=()=>{showView('look');gallery.querySelector('button').focus();};
+    for (const [id,[name]] of Object.entries(fonts)) font.add(new Option(name,id));
+    const rows = roles.map(role => {
+      const label = msg('appearance'+role[0].toUpperCase()+role.slice(1));
+      const row = form.querySelector('tbody').insertRow();
+      const heading = document.createElement('th');heading.scope='row';
+      const swatch = document.createElement('span');swatch.className='fk-swatch';
+      heading.append(swatch,label);row.append(heading);
+      const inputs = ['R','G','B'].map(channel => {
+        const input = document.createElement('input');
+        input.type='number';input.required=true;input.min='0';input.max='255';input.step='1';
+        input.setAttribute('aria-label',label+' '+channel);
+        row.insertCell().append(input);return input;
+      });
+      return {role,inputs,swatch};
+    });
+    let editMode, draft, saving=false;
+    function render() {
+      const t=tokens(draft);
+      for (const [key,val] of Object.entries({surface:t.body,primary:t.primary,header:t.header,accent:t.accent,type:t.font,text:t.text,label:t.label,title:t.title,link:t.link}))
+        sample.style.setProperty('--'+key,val);
+      for (const {role,swatch} of rows) swatch.style.backgroundColor=draft[role];
+      for (const {p,button} of buttons) {
+        const palette=variant(p,editMode);
+        button.setAttribute('aria-pressed',String(roles.every(role=>palette[role]===draft[role])));
+      }
+    }
+    function fill(value) {
+      draft=settings(value);
+      const native=draft.mode==='studio';
+      font.closest('label').hidden=native;
+      form.querySelector('.fk-colors').hidden=native;
+      form.querySelector('#fk-choose').hidden=!native;
+      panel.value=draft.panel;modal.value=draft.modal;showView(view);
+      for (const {inputs} of rows) for (const input of inputs) input.disabled=native;
+      if (native) {for(const {p,button} of buttons) button.setAttribute('aria-pressed',String(p===studio));return;}
+      font.value=draft.font;
+      for (const {role,inputs} of rows) channels(draft[role]).forEach((n,i)=>{inputs[i].value=n;});
+      render();
+    }
+    const keys={light:'appearanceLight',dark:'appearanceDark',position:'appearancePosition'};
+    const stored={}, received=new Set();
+    let activeMode;
+    function saved(mode) {
+      const legacy=settings(stored[storageKey]);
+      const positions=stored[keys.position] || legacy;
+      let value=stored[keys[mode]];
+      if (!value && legacy.mode!=='studio') {
+        const preset=presets.find(p=>roles.every(role=>p[role]===legacy[role]));
+        if(preset) value={...variant(preset,mode),font:legacy.font};
+        else if(brightness(legacy.body)===mode) value=legacy;
+      }
+      if (!value) {
+        const otherMode=mode==='dark' ? 'light' : 'dark';
+        const other=stored[keys[otherMode]];
+        const paired=other && presets.find(p=>{
+          const colors=variant(p,otherMode);
+          return roles.every(role=>colors[role]===other[role]);
+        });
+        if(paired) value={...variant(paired,mode),font:other.font};
+      }
+      return settings({...value,panel:positions.panel,modal:positions.modal});
+    }
+    function applyCurrent() {
+      const pref=saved(activeMode);
+      apply(pref.mode==='studio' ? null : tokens(pref),pref.panel,activeMode);
+      dialog.dataset.position=pref.modal;
+      dialog.dataset.scheme=activeMode;
+    }
+    const refreshMode=watchMode(mode=>{
+      if(mode!==activeMode) {activeMode=mode;applyCurrent();}
+    },signal);
+    const names=[storageKey,...Object.values(keys)];
+    function changed(changes,area) {
+      if(area!=='local') return;
+      const changedKeys=names.filter(k=>Object.hasOwn(changes,k));
+      for(const key of changedKeys) {received.add(key);stored[key]=changes[key].newValue;}
+      if(changedKeys.length) applyCurrent();
+    }
+    chrome.storage.onChanged.addListener(changed);
+    signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(changed),{once:true});
+    opener.disabled=true;
+    chrome.storage.local.get(names).then(data=>{
+      if(signal.aborted) return;
+      for(const key of names) if(!received.has(key)) stored[key]=data[key];
+      applyCurrent();
+    }).catch(()=>{}).finally(()=>{opener.disabled=false;});
+    let initial;
+    opener.onclick=()=>{
+      refreshMode();
+      editMode=activeMode;initial=saved(editMode);
+      form.querySelector('#fk-edit-mode').textContent=msg(editMode==='light'?'lightAppearance':'darkAppearance');
+      for(const {p,button} of buttons) {
+        const palette=variant(p,editMode);
+        button.querySelectorAll('.fk-strip i').forEach((chip,i)=>{chip.style.backgroundColor=palette[roles[i]];});
+      }
+      fill(initial);showView('look');alert.textContent='';dialog.showModal();form.querySelector('[data-view=look]').focus();
+    };
+
+
+    font.onchange=()=>{draft.font=font.value;render();};
+    for (const {role,inputs} of rows) for (const input of inputs) input.oninput=()=>{
+      if (inputs.every(i=>i.validity.valid)) {
+        draft[role]='#'+inputs.map(i=>i.valueAsNumber.toString(16).padStart(2,'0')).join('');
+        render();
+      } else for (const {button} of buttons) button.setAttribute('aria-pressed','false');
+    };
+    form.querySelector('#fk-default').onclick=()=>fill(studio);
+    form.querySelector('#fk-cancel').onclick=()=>dialog.close();
+    dialog.addEventListener('cancel',e=>{if(saving) e.preventDefault();});
+    dialog.addEventListener('keydown',e=>e.stopPropagation());
+    dialog.addEventListener('keyup',e=>e.stopPropagation());
+    form.addEventListener('invalid',e=>{if(e.target.closest('.fk-colors')) showView('colors');},true);
+    form.onsubmit=async e=>{
+      e.preventDefault();if(saving) return;
+      const {panel,modal,...theme}=settings(draft);
+      const value={[keys[editMode]]:theme};
+      if(panel!==initial.panel || modal!==initial.modal) value[keys.position]={panel,modal};
+      saving=true;form.inert=true;
+      try {await chrome.storage.local.set(value);if(!signal.aborted){Object.assign(stored,value);applyCurrent();dialog.close();}}
+      catch {alert.textContent=msg('appearanceSaveFailed');}
+      finally {form.inert=false;saving=false;}
+    };
+    return dialog;
+  }
+  return {mount};
+})();

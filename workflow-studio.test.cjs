@@ -387,8 +387,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
     });
     await command('f');
-    assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(10, 15, 16)');
-    assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(65, 74, 255)');
+    assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 20, 24)');
+    assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(45, 114, 210)');
     await lookup.fill('Select a field');
     assert.deepEqual(await page.locator('#fk-results [role=option]').allTextContents(),
       ['Approval Field · Select a field','Journal Field · Select a field']);
@@ -698,7 +698,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await other.getByRole('button',{name:'Choose Action'}).click();
     await page.waitForFunction(()=>document.querySelector('[data-step-id="7"]').dataset.autofocus==='finished' && document.activeElement.id==='action-picker-search-input');
     const propSearch=other.locator('#action-picker-search-input');
-    assert.equal(await propSearch.evaluate(n=>getComputedStyle(n).caretColor),'rgb(65, 74, 255)');
+    assert.equal(await propSearch.evaluate(n=>getComputedStyle(n).caretColor===getComputedStyle(n).color || getComputedStyle(n).caretColor==='auto'),true);
     await page.keyboard.type('Update Record');assert.equal(await propSearch.inputValue(),'Update Record');
     await page.keyboard.press('ArrowDown');assert(await other.locator('.module').evaluate(n=>n===document.activeElement));
     console.log('PASS native delete confirmation, Escape and arrow keys, scoped confirmation, delayed Action property caret, immediate typing and deliberate navigation');
@@ -969,6 +969,137 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(()=>document.activeElement.textContent==='QA Review');
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'stage-action');
     console.log('PASS Stage navigation, nested Escape, Done, replacement slot and next action');
+    // Model Studio's active header, opaque form and insertion row in a light canvas.
+    await page.evaluate(()=>{
+      const sample=document.createElement('div');sample.id='rail-fixture';
+      sample.style.cssText='font-family:fantasy;position:fixed;inset:10px auto auto 10px;width:260px;z-index:2147483647;color-scheme:light;background:white';
+      sample.innerHTML='<article data-step-id="rail" data-flowkeys-card><header class="section-item" style="background:pink"><div class="sect-main" style="background:pink;height:32px"><a id="flow_action_rail_expand_form">Ask For Approval</a></div></header><form style="background:white;height:48px;margin:0"></form></article><div data-flowkeys-insertion-row><div style="background:white;height:32px">Add an Action</div></div>';
+      document.body.append(sample);
+    });
+    const appearanceButton=panel.getByRole('button',{name:ui('Settings','설정'),exact:true});
+    const appearanceModal=panel.getByRole('dialog',{name:ui('Settings','설정')});
+    const font=appearanceModal.locator('#fk-font');
+    const tile=name=>appearanceModal.getByRole('button',{name,exact:true});
+    const selected=appearanceModal.locator('.fk-tile[aria-pressed=true]');
+    const nativeName=ui('Studio default','Studio 기본값');
+    const colors=appearanceModal.locator('[data-view=colors]'), position=appearanceModal.locator('[data-view=position]');
+    const chooseLight=async()=>{
+      await tile('Stratosphere Light').click();await font.selectOption('georgia');await colors.click();
+    };
+    const bodyRed=appearanceModal.getByRole('spinbutton',{name:ui('Body R','본문 R'),exact:true});
+    const save=appearanceModal.getByRole('button',{name:ui('Save','저장'),exact:true});
+    async function assertNativeSelection() {
+      assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 192, 203)');
+      assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');
+      assert.equal(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),'fantasy');
+    }
+    await assertNativeSelection();
+    await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
+    assert.equal(await appearanceModal.locator('.fk-tile').count(),11);
+    await tile('Orbital Luminous').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
+    const railImage=await page.locator('#rail-fixture').screenshot();
+    const samples=await page.evaluate(async base64=>{
+      const image=new Image();image.src='data:image/png;base64,'+base64;await image.decode();
+      const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+      return [[190,24],[190,32],[190,55],[190,103]].map(([x,y])=>Array.from(ctx.getImageData(x,y,1,1).data).slice(0,3));
+    },railImage.toString('base64'));
+    assert.deepEqual(samples,[[224,234,248],[17,107,145],[242,246,252],[242,246,252]]);
+    await page.locator('#rail-fixture form').evaluate(n=>{n.innerHTML='<label>Reason<input placeholder="Approval" value="Review"></label><select><option>Approve</option></select>';});
+    const setMode=async mode=>{
+      await page.evaluate(m=>{document.documentElement.dataset.theme=m;},mode);
+      await page.waitForFunction(m=>document.querySelector('[data-flowkeys-panel]').dataset.scheme===m,mode);
+    };
+    async function checkTextContrast() {
+      const ratios=await page.locator('#rail-fixture article').evaluate(n=>{
+        const lum=color=>{
+          const c=color.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+          return .2126*c[0]+.7152*c[1]+.0722*c[2];
+        };
+        return [['header a','header'],['label','form'],['input','input'],['input','input','::placeholder'],['select','select']].map(([selector,bg,pseudo])=>{
+          const a=lum(getComputedStyle(n.querySelector(selector),pseudo).color),b=lum(getComputedStyle(n.querySelector(bg)).backgroundColor);
+          return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+        });
+      });
+      assert(ratios.every(n=>n>=4.5),JSON.stringify(ratios));
+    }
+    await checkTextContrast();
+    await page.emulateMedia({colorScheme:'light'});await setMode('dark');
+    assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(11, 14, 20)');
+    await checkTextContrast();
+    await appearanceButton.click();assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'dark');
+    await tile('Quantum Lilac').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await checkTextContrast();
+    await setMode('light');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(242, 246, 252)');
+    await setMode('dark');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(13, 12, 29)');
+    for(const mode of ['dark','light']) {
+      await setMode(mode);
+      for(let i=1;i<=10;i++) {
+        await appearanceButton.click();
+        await appearanceModal.locator('.fk-tile').nth(i).click();
+        await save.click();await appearanceModal.waitFor({state:'hidden'});
+        await checkTextContrast();
+      }
+      await appearanceButton.click();await tile('Orbital Luminous').click();
+      if(process.env.FK_MODE_PREVIEW) await appearanceModal.screenshot({path:process.env.FK_MODE_PREVIEW+'-'+mode+'.png'});
+      await save.click();await appearanceModal.waitFor({state:'hidden'});
+    }
+
+
+    await appearanceButton.click();
+    assert.equal(await font.locator('option').count(),10);
+    await chooseLight();await bodyRed.fill('300');
+    await save.click();assert(await appearanceModal.isVisible());assert.equal(await bodyRed.evaluate(e=>e.validity.rangeOverflow),true);
+    await bodyRed.fill('175');
+    assert.equal(await appearanceModal.locator('.fk-sample').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(175, 249, 251)');
+    assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(242, 246, 252)');
+    await page.keyboard.press('Escape');await appearanceModal.waitFor({state:'hidden'});
+    await appearanceButton.click();assert.equal(await selected.textContent(),'Orbital Luminous');
+    await chooseLight();await bodyRed.fill('175');
+    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(175, 249, 251)');
+    assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(59, 111, 217)');
+    assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(255, 94, 26)');
+    assert.match(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),/Georgia/);
+    await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
+    await save.click();await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
+    await appearanceButton.click();await chooseLight();await bodyRed.fill('175');
+    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await page.locator('#rail-fixture article').evaluate(n=>n.removeAttribute('data-flowkeys-card'));
+    assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 192, 203)');
+    console.log('PASS selected header, divider, form and insertion colors on a light canvas, and native header after deselection');
+
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();
+    assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');await colors.click();assert.equal(await bodyRed.inputValue(),'175');
+    await position.click();await appearanceModal.locator('#fk-panel-position').selectOption('top-left');
+    await appearanceModal.locator('#fk-modal-position').selectOption('top-right');
+    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    assert.equal(await panel.evaluate(n=>n.getBoundingClientRect().left),12);
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();await position.click();assert.equal(await appearanceModal.locator('#fk-panel-position').inputValue(),'top-left');
+    assert.equal(await appearanceModal.evaluate(n=>Math.round(innerWidth-n.getBoundingClientRect().right)),12);
+    assert.equal(await appearanceModal.evaluate(n=>Math.round(n.getBoundingClientRect().top)),12);
+
+    await appearanceModal.locator('#fk-default').click();assert.equal(await selected.textContent(),nativeName);
+    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);assert(await font.isHidden());
+    if(process.env.FK_APPEARANCE_PREVIEW) {
+      await tile('Quantum Lilac').click();await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
+    }
+    await appearanceModal.locator('#fk-cancel').click();
+    const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark','appearancePosition']));
+    await setMode('dark');
+    await extWorker.evaluate(()=>chrome.storage.local.set({appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
+    await appearanceButton.click();assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');
+    await colors.click();assert.equal(await bodyRed.inputValue(),'16');assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
+    await appearanceModal.locator('#fk-cancel').click();
+    await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
+    assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
+    console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
+    console.log('PASS appearance presets, font, RGB validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);
     console.log('PASS field/value search, direct value focus, forwarding new field query, duplicate insertion deduplication, category keyboard selection and exact action insertion');
     console.log('PASS navigation, portal search, option selection, field focus return, branch cancel, nested insertion, new card focus, native Escape, teardown');

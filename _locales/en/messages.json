@@ -1,4 +1,84 @@
 {
+  "lightAppearance": {"message": "Light theme"},
+  "darkAppearance": {"message": "Dark theme"},
+  "settings": {
+    "message": "Settings"
+  },
+  "colorSettings": {
+    "message": "Colors"
+  },
+  "positionSettings": {
+    "message": "Window positions"
+  },
+  "panelPosition": {
+    "message": "Flow Keys panel"
+  },
+  "dialogPosition": {
+    "message": "Settings dialog"
+  },
+  "choosePalette": {
+    "message": "Choose a palette to edit its colors"
+  },
+  "appearancePrimary": {
+    "message": "Primary"
+  },
+  "appearanceSecondary": {
+    "message": "Secondary / text"
+  },
+  "center": {
+    "message": "Center"
+  },
+  "topleft": {
+    "message": "Top left"
+  },
+  "topright": {
+    "message": "Top right"
+  },
+  "bottomleft": {
+    "message": "Bottom left"
+  },
+  "bottomright": {
+    "message": "Bottom right"
+  },
+  "appearance": {
+    "message": "Appearance"
+  },
+  "appearanceStudio": {
+    "message": "Studio default"
+  },
+  "appearancePreset": {
+    "message": "Preset"
+  },
+  "appearanceFont": {
+    "message": "Font"
+  },
+  "appearanceColors": {
+    "message": "Color (RGB)"
+  },
+  "appearanceBody": {
+    "message": "Body"
+  },
+  "appearanceHeader": {
+    "message": "Header"
+  },
+  "appearanceAccent": {
+    "message": "Accent"
+  },
+  "appearancePreview": {
+    "message": "Selection preview"
+  },
+  "appearanceReset": {
+    "message": "Reset to default"
+  },
+  "appearanceSave": {
+    "message": "Save"
+  },
+  "appearanceCustom": {
+    "message": "Custom"
+  },
+  "appearanceSaveFailed": {
+    "message": "Could not save. Try again."
+  },
   "languageTag": {
     "message": "en"
   },
