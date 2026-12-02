@@ -1,6 +1,10 @@
 {
-  "lightAppearance": {"message": "Light theme"},
-  "darkAppearance": {"message": "Dark theme"},
+  "lightAppearance": {
+    "message": "Light theme"
+  },
+  "darkAppearance": {
+    "message": "Dark theme"
+  },
   "settings": {
     "message": "Settings"
   },
@@ -68,7 +72,7 @@
     "message": "Selection preview"
   },
   "appearanceReset": {
-    "message": "Reset to default"
+    "message": "Reset both themes"
   },
   "appearanceSave": {
     "message": "Save"
@@ -408,5 +412,11 @@
   },
   "fieldList": {
     "message": "field list"
+  },
+  "dragWindow": {
+    "message": "Drag to move"
+  },
+  "draggedPosition": {
+    "message": "Dragged position"
   }
 }

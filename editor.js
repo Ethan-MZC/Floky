@@ -179,6 +179,8 @@
         :host([data-scheme=dark]) :is(section,button,input){background:#202833}
         :host([data-scheme=dark]) #commands button,:host([data-scheme=dark]) #key-hint{color:#b8d8ff}
         :host([data-scheme=dark]) #fk-results [aria-selected=true]{background:var(--blue);color:white}
+        :host([data-position=dragged]){inset:var(--fk-y) auto auto var(--fk-x);margin:0;translate:calc(0% - var(--fk-x)) calc(0% - var(--fk-y))}
+        header{cursor:grab;touch-action:none;user-select:none}header:active{cursor:grabbing}
         :host([data-position^=top]){top:12px;bottom:auto}
         :host([data-position$=left]){left:12px;right:auto}
         #appearance{display:grid;place-items:center;width:32px;padding:0}
@@ -215,7 +217,7 @@
         @media(prefers-reduced-motion:reduce){button{transition:none}}
         @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
       </style>
-      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong>Flow Keys</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
+      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Flow Keys</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
         <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><small></small><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
     const get=id=>ui.getElementById(id);
@@ -264,9 +266,8 @@
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
     let sheet=selectionSheet(null);
-    const appearanceDialog=appearance.mount(ui,(theme,position,mode)=>{
+    const appearanceDialog=appearance.mount(ui,(theme,mode)=>{
       host.dataset.scheme=mode;
-      host.dataset.position=position;
       sheet=selectionSheet(theme);
       if(theme) host.style.setProperty('--fk-ui-font',theme.font);
       else host.style.removeProperty('--fk-ui-font');

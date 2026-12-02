@@ -1062,7 +1062,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(255, 94, 26)');
     assert.match(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),/Georgia/);
     await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
-    await save.click();await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
+    await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
     await appearanceButton.click();await chooseLight();await bodyRed.fill('175');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
     await page.locator('#rail-fixture article').evaluate(n=>n.removeAttribute('data-flowkeys-card'));
@@ -1081,8 +1081,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await appearanceModal.evaluate(n=>Math.round(innerWidth-n.getBoundingClientRect().right)),12);
     assert.equal(await appearanceModal.evaluate(n=>Math.round(n.getBoundingClientRect().top)),12);
 
-    await appearanceModal.locator('#fk-default').click();assert.equal(await selected.textContent(),nativeName);
-    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await appearanceModal.locator('#fk-default').click();await appearanceModal.waitFor({state:'hidden'});
     await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);assert(await font.isHidden());
     if(process.env.FK_APPEARANCE_PREVIEW) {
@@ -1098,6 +1097,40 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await appearanceModal.locator('#fk-cancel').click();
     await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
+    // Both per-mode entries must win over the old shared record on the next load.
+    await appearanceButton.click();await tile('Mars Telemetry').click();await save.click();
+    await appearanceModal.waitFor({state:'hidden'});
+    await setMode('dark');await appearanceButton.click();
+    await appearanceModal.locator('#fk-default').click();await appearanceModal.waitFor({state:'hidden'});
+    for(const mode of ['dark','light']) {
+      await setMode(mode);await appearanceButton.click();
+      assert.equal(await selected.textContent(),nativeName);await appearanceModal.locator('#fk-cancel').click();
+    }
+    async function dragTo(handle,windowBox,x,y) {
+      const start=await handle.boundingBox(),box=await windowBox.boundingBox();
+      const px=start.x+8,py=start.y+8;
+      await page.mouse.move(px,py);await page.mouse.down();
+      await page.mouse.move(px+x-box.x,py+y-box.y,{steps:8});await page.mouse.up();
+    }
+    async function near(windowBox,x,y) {
+      const box=await windowBox.boundingBox();
+      assert(Math.abs(box.x-x)<2 && Math.abs(box.y-y)<2,JSON.stringify(box));
+    }
+    await dragTo(panel.locator('header strong'),panel,140,76);await near(panel,140,76);
+    await appearanceButton.click();await position.click();
+    await dragTo(appearanceModal.locator('h2'),appearanceModal,92,60);
+    await near(appearanceModal,92,60);
+    await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('#fk-modal-position').value==='dragged');
+    await appearanceModal.locator('#fk-cancel').click();
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();await position.click();
+    assert.equal(await appearanceModal.locator('#fk-panel-position').inputValue(),'dragged');
+    assert.equal(await appearanceModal.locator('#fk-modal-position').inputValue(),'dragged');
+    await near(appearanceModal,92,60);
+    await page.setViewportSize({width:800,height:600});
+    const rect=await appearanceModal.boundingBox();assert(rect.x>=0 && rect.y>=0 && rect.x+rect.width<=801 && rect.y+rect.height<=601);
+    await appearanceModal.locator('#fk-cancel').click();
+    console.log('PASS global reset with legacy colors, draggable panel and dialog, reload and viewport resize');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);
