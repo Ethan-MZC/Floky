@@ -2,7 +2,7 @@
 
 Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Use the keyboard to insert a step, find a field by name or current value, or duplicate the selected action.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Release notes](https://github.com/Ethan-MZC/Floky/releases)
+[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md) · [Release notes](https://github.com/Ethan-MZC/Floky/releases)
 
 | Find a field in the current step | Try it |
 | --- | --- |
@@ -48,8 +48,3 @@ Under **Keyboard shortcuts**, click a command’s current key and press its repl
 Floky starts with Studio’s own styling. **Reset both themes** restores that styling and any hidden built-in palettes. Drag the **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
 
 [Full guide and tested environments](docs/guide.md) · [Release QA checklist](QA.md) · [MIT license](LICENSE)
-
-## Roadmap
-
-1. **Chat through your own AI agent.** The planned Model Context Protocol (MCP) server would let a connected agent read the current flow and propose edits. A first use case is “Add a P1 condition before the selected approval step.” Studio would show the change so the author can review the condition and its placement.
-2. **Build flows by voice.** The next goal is to send spoken requests through the same editing tools. Showing the recognized field, operator, and value would let the author correct terms such as “P1” before applying the edit.
