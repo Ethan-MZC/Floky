@@ -100,6 +100,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.evaluate(()=>{
       document.body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><button id="flow_trigger_add_toggle">+</button><a href="#" id="flow_trigger_text_toggle">Add a trigger</a></section><button id="flow_action_btnToggleAction">Add an Action, Flow Logic, or Subflow</button></main>';
       const section=document.querySelector('.trigger-section');
+      section.style.cssText='padding:16px 24px;background:white';
+      section.querySelector('a').style.marginLeft='12px';
+      const nativeStyle=document.createElement('style');
+      nativeStyle.textContent='#flow_trigger_text_toggle:focus{outline:none!important}';
+      document.head.append(nativeStyle);
       section.querySelector('a').onclick=e=>{
         e.preventDefault();
         setTimeout(()=>{
@@ -112,10 +117,30 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     });
     await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await page.getByText(ui(/Insertion point · Add Trigger \(1\/2\)/,/삽입 위치 · Add Trigger \(1\/2\)/)).first().waitFor();
+    const marker=page.locator('[data-flowkeys-insertion-target]');
+    const triggerRow=page.locator('.trigger-section');
+    assert.equal(await marker.getAttribute('id',{timeout:2000}),'flow_trigger_text_toggle');
+    assert.equal(await marker.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    assert.equal(await triggerRow.evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
+    const triggerPixels=await triggerRow.screenshot();
+    const painted=await page.evaluate(async png=>{
+      const img=new Image();img.src='data:image/png;base64,'+png;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+      const data=ctx.getImageData(4,4,img.width-8,img.height-8).data;
+      let count=0;for(let i=0;i<data.length;i+=4) if(data[i]===32 && data[i+1]===90 && data[i+2]===158) count++;
+      return count;
+    },triggerPixels.toString('base64'));
+    assert(painted>60,'Expected a visible blue ring around Add a trigger inside the active row');
     await page.keyboard.press('ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_action_btnToggleAction');
+    assert.equal(await marker.getAttribute('id'),'flow_action_btnToggleAction');
+    assert.equal(await triggerRow.getAttribute('data-flowkeys-insertion-row'),null);
     await page.keyboard.press('ArrowUp');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_trigger_text_toggle');
+    assert.equal(await marker.getAttribute('id'),'flow_trigger_text_toggle');
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.activeElement.id==='action-picker-search-input');
+    assert.equal(await marker.count(),0);
+    assert.equal(await triggerRow.getAttribute('data-flowkeys-insertion-row'),null);
     await page.waitForTimeout(175);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'action-picker-search-input');
     await page.evaluate(()=>document.addEventListener('keyup',e=>{
@@ -1062,7 +1087,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(255, 94, 26)');
     assert.match(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),/Georgia/);
     await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
-    await save.click();await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
+    await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
     await appearanceButton.click();await chooseLight();await bodyRed.fill('175');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
     await page.locator('#rail-fixture article').evaluate(n=>n.removeAttribute('data-flowkeys-card'));
@@ -1081,8 +1106,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await appearanceModal.evaluate(n=>Math.round(innerWidth-n.getBoundingClientRect().right)),12);
     assert.equal(await appearanceModal.evaluate(n=>Math.round(n.getBoundingClientRect().top)),12);
 
-    await appearanceModal.locator('#fk-default').click();assert.equal(await selected.textContent(),nativeName);
-    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await appearanceModal.locator('#fk-default').click();await appearanceModal.waitFor({state:'hidden'});
     await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);assert(await font.isHidden());
     if(process.env.FK_APPEARANCE_PREVIEW) {
@@ -1098,6 +1122,40 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await appearanceModal.locator('#fk-cancel').click();
     await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
+    // Both per-mode entries must win over the old shared record on the next load.
+    await appearanceButton.click();await tile('Mars Telemetry').click();await save.click();
+    await appearanceModal.waitFor({state:'hidden'});
+    await setMode('dark');await appearanceButton.click();
+    await appearanceModal.locator('#fk-default').click();await appearanceModal.waitFor({state:'hidden'});
+    for(const mode of ['dark','light']) {
+      await setMode(mode);await appearanceButton.click();
+      assert.equal(await selected.textContent(),nativeName);await appearanceModal.locator('#fk-cancel').click();
+    }
+    async function dragTo(handle,windowBox,x,y) {
+      const start=await handle.boundingBox(),box=await windowBox.boundingBox();
+      const px=start.x+8,py=start.y+8;
+      await page.mouse.move(px,py);await page.mouse.down();
+      await page.mouse.move(px+x-box.x,py+y-box.y,{steps:8});await page.mouse.up();
+    }
+    async function near(windowBox,x,y) {
+      const box=await windowBox.boundingBox();
+      assert(Math.abs(box.x-x)<2 && Math.abs(box.y-y)<2,JSON.stringify(box));
+    }
+    await dragTo(panel.locator('header strong'),panel,140,76);await near(panel,140,76);
+    await appearanceButton.click();await position.click();
+    await dragTo(appearanceModal.locator('h2'),appearanceModal,92,60);
+    await near(appearanceModal,92,60);
+    await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('#fk-modal-position').value==='dragged');
+    await appearanceModal.locator('#fk-cancel').click();
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();await position.click();
+    assert.equal(await appearanceModal.locator('#fk-panel-position').inputValue(),'dragged');
+    assert.equal(await appearanceModal.locator('#fk-modal-position').inputValue(),'dragged');
+    await near(appearanceModal,92,60);
+    await page.setViewportSize({width:800,height:600});
+    const rect=await appearanceModal.boundingBox();assert(rect.x>=0 && rect.y>=0 && rect.x+rect.width<=801 && rect.y+rect.height<=601);
+    await appearanceModal.locator('#fk-cancel').click();
+    console.log('PASS global reset with legacy colors, draggable panel and dialog, reload and viewport resize');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);

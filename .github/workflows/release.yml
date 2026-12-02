@@ -1,0 +1,57 @@
+name: Publish manifest release
+on:
+  push:
+    branches: [main]
+    paths:
+      - manifest.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish the merged version with GitHub-generated notes
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
+          const base = GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY;
+          async function api(path, { optional = false, body } = {}) {
+            const res = await fetch(base + path, {
+              method: body ? 'POST' : 'GET',
+              headers: { Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+              body: body && JSON.stringify(body)
+            });
+            if (optional && res.status === 404) return null;
+            if (!res.ok) throw new Error(path + ' returned ' + res.status + ': ' + await res.text());
+            return res.json();
+          }
+          const manifest = await api('/contents/manifest.json?ref=' + GITHUB_SHA);
+          const { version } = JSON.parse(Buffer.from(manifest.content, 'base64').toString('utf8'));
+          if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Invalid manifest version: ' + version);
+          const tag = 'v' + version;
+          const release = await api('/releases/tags/' + tag, { optional: true });
+          if (release) {
+            if (release.draft) throw new Error('A draft already exists for ' + tag);
+            console.log('Already published: ' + release.html_url);
+          } else {
+            const ref = await api('/git/ref/tags/' + tag, { optional: true });
+            if (ref && (await api('/commits/' + tag)).sha !== GITHUB_SHA) throw new Error(tag + ' points to another commit');
+            const created = await api('/releases', { body: {
+              tag_name: tag, target_commitish: GITHUB_SHA, name: 'Flow Keys ' + version,
+              generate_release_notes: true, draft: false, prerelease: false
+            } });
+            console.log('Published: ' + created.html_url);
+          }
+          JS

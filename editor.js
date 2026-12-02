@@ -65,7 +65,12 @@
     [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
   `;
-  const selectionSheet = t => navigationSheet + (t ? `
+  const selectionSheet = (t,mode) => navigationSheet + `
+    [data-flowkeys-insertion-row],[data-flowkeys-insertion-target]{--fk-insertion-ink:${t?.link || (mode==='dark'?'#a5d2ff':'#205a9e')}}
+    [data-flowkeys-insertion-row]{outline:2px dashed var(--fk-insertion-ink)!important;outline-offset:-2px!important}
+    :is(${addTrigger},[data-flowkeys-insertion-target])[data-flowkeys-insertion-target]{
+      outline:2px solid var(--fk-insertion-ink)!important;outline-offset:2px!important}
+  ` + (t ? `
     @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards},${pickers},${searchableMenu})) {
       :scope{color-scheme:${t.scheme}!important;background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
@@ -103,7 +108,8 @@
     [data-flowkeys-insertion-row] :is(a,button,[role=button]){color:${t.link}!important;background-color:${t.body}!important}
     [data-flowkeys-row-caption]{color:${t.caption};background:${t.body};font:600 13px/1.5 ${t.font}}
   ` : '') + `
-    @media(forced-colors:active){[data-flowkeys-focus]{outline-color:Highlight!important}}
+    @media(forced-colors:active){[data-flowkeys-insertion-row],[data-flowkeys-insertion-target]{--fk-insertion-ink:Highlight}
+      [data-flowkeys-focus]{outline-color:Highlight!important}}
   `;
   let session;
 
@@ -179,6 +185,8 @@
         :host([data-scheme=dark]) :is(section,button,input){background:#202833}
         :host([data-scheme=dark]) #commands button,:host([data-scheme=dark]) #key-hint{color:#b8d8ff}
         :host([data-scheme=dark]) #fk-results [aria-selected=true]{background:var(--blue);color:white}
+        :host([data-position=dragged]){inset:var(--fk-y) auto auto var(--fk-x);margin:0;translate:calc(0% - var(--fk-x)) calc(0% - var(--fk-y))}
+        header{cursor:grab;touch-action:none;user-select:none}header:active{cursor:grabbing}
         :host([data-position^=top]){top:12px;bottom:auto}
         :host([data-position$=left]){left:12px;right:auto}
         #appearance{display:grid;place-items:center;width:32px;padding:0}
@@ -215,7 +223,7 @@
         @media(prefers-reduced-motion:reduce){button{transition:none}}
         @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
       </style>
-      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong>Flow Keys</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
+      <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Flow Keys</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
         <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><small></small><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
     const get=id=>ui.getElementById(id);
@@ -256,7 +264,7 @@
     rowCaption.setAttribute('aria-hidden','true');
     const captionText=document.createElement('span');
     rowCaption.append(captionText);
-    let insertionRow=null;
+    let insertionRow=null, insertionTarget=null;
     const state = {card:null, field:null, position:null, choices:null, picker:null, binding:null};
     const manual={card:new Set(), add:new Set(), field:new Set()};
     const fieldBindings=new Map();
@@ -264,10 +272,9 @@
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
     let sheet=selectionSheet(null);
-    const appearanceDialog=appearance.mount(ui,(theme,position,mode)=>{
+    const appearanceDialog=appearance.mount(ui,(theme,mode)=>{
       host.dataset.scheme=mode;
-      host.dataset.position=position;
-      sheet=selectionSheet(theme);
+      sheet=selectionSheet(theme,mode);
       if(theme) host.style.setProperty('--fk-ui-font',theme.font);
       else host.style.removeProperty('--fk-ui-font');
       for(const style of styleNodes.values()) style.textContent=sheet;
@@ -644,6 +651,7 @@
     const tempFocus=new Set();
     function clearRow() {
       rowSize.disconnect();
+      insertionTarget?.removeAttribute('data-flowkeys-insertion-target');insertionTarget=null;
       insertionRow?.removeAttribute('data-flowkeys-insertion-row');
       insertionRow?.removeAttribute('data-flowkeys-row-relative');
       insertionRow=null;rowCaption.remove();rowCaption.removeAttribute('data-inline');
@@ -693,10 +701,11 @@
     }
     function draw() {
       const el=state.position || state.picker?.categories?.find(enabled);
-      if(!el || !shown(el)) {if(rowCaption.isConnected) clearRow();return;}
+      if(!el || !shown(el)) {if(insertionTarget) clearRow();return;}
       const row=el.closest(el.matches(addTrigger) ? '.trigger-section' : '.instance-type-new,.drop-target-wrapper');
-      if(!rowCaption.isConnected || insertionRow!==row) {
-        clearRow();styleRoot(el);insertionRow=row;
+      if(!rowCaption.isConnected || insertionRow!==row || insertionTarget!==el) {
+        clearRow();styleRoot(el);insertionRow=row;insertionTarget=el;
+        el.setAttribute('data-flowkeys-insertion-target','');
         if(row) {
           if(getComputedStyle(row).position==='static') row.setAttribute('data-flowkeys-row-relative','');
           row.setAttribute('data-flowkeys-insertion-row','');row.append(rowCaption);rowSize.observe(row);

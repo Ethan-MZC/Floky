@@ -1,6 +1,10 @@
 {
-  "lightAppearance": {"message": "라이트 테마"},
-  "darkAppearance": {"message": "다크 테마"},
+  "lightAppearance": {
+    "message": "라이트 테마"
+  },
+  "darkAppearance": {
+    "message": "다크 테마"
+  },
   "settings": {
     "message": "설정"
   },
@@ -68,7 +72,7 @@
     "message": "선택 영역 미리보기"
   },
   "appearanceReset": {
-    "message": "기본값 복원"
+    "message": "양쪽 테마 초기화"
   },
   "appearanceSave": {
     "message": "저장"
@@ -381,5 +385,11 @@
   },
   "fieldList": {
     "message": "필드 목록"
+  },
+  "dragWindow": {
+    "message": "드래그해서 이동"
+  },
+  "draggedPosition": {
+    "message": "드래그한 위치"
   }
 }
