@@ -65,7 +65,12 @@
     [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
   `;
-  const selectionSheet = t => navigationSheet + (t ? `
+  const selectionSheet = (t,mode) => navigationSheet + `
+    [data-flowkeys-insertion-row],[data-flowkeys-insertion-target]{--fk-insertion-ink:${t?.link || (mode==='dark'?'#a5d2ff':'#205a9e')}}
+    [data-flowkeys-insertion-row]{outline:2px dashed var(--fk-insertion-ink)!important;outline-offset:-2px!important}
+    :is(${addTrigger},[data-flowkeys-insertion-target])[data-flowkeys-insertion-target]{
+      outline:2px solid var(--fk-insertion-ink)!important;outline-offset:2px!important}
+  ` + (t ? `
     @scope ([data-flowkeys-card]:not([data-flowkeys-preview-origin])) to (:is(${cards},${pickers},${searchableMenu})) {
       :scope{color-scheme:${t.scheme}!important;background:${t.body}!important;color:${t.text}!important;font-family:${t.font}!important}
       :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
@@ -103,7 +108,8 @@
     [data-flowkeys-insertion-row] :is(a,button,[role=button]){color:${t.link}!important;background-color:${t.body}!important}
     [data-flowkeys-row-caption]{color:${t.caption};background:${t.body};font:600 13px/1.5 ${t.font}}
   ` : '') + `
-    @media(forced-colors:active){[data-flowkeys-focus]{outline-color:Highlight!important}}
+    @media(forced-colors:active){[data-flowkeys-insertion-row],[data-flowkeys-insertion-target]{--fk-insertion-ink:Highlight}
+      [data-flowkeys-focus]{outline-color:Highlight!important}}
   `;
   let session;
 
@@ -258,7 +264,7 @@
     rowCaption.setAttribute('aria-hidden','true');
     const captionText=document.createElement('span');
     rowCaption.append(captionText);
-    let insertionRow=null;
+    let insertionRow=null, insertionTarget=null;
     const state = {card:null, field:null, position:null, choices:null, picker:null, binding:null};
     const manual={card:new Set(), add:new Set(), field:new Set()};
     const fieldBindings=new Map();
@@ -268,7 +274,7 @@
     let sheet=selectionSheet(null);
     const appearanceDialog=appearance.mount(ui,(theme,mode)=>{
       host.dataset.scheme=mode;
-      sheet=selectionSheet(theme);
+      sheet=selectionSheet(theme,mode);
       if(theme) host.style.setProperty('--fk-ui-font',theme.font);
       else host.style.removeProperty('--fk-ui-font');
       for(const style of styleNodes.values()) style.textContent=sheet;
@@ -645,6 +651,7 @@
     const tempFocus=new Set();
     function clearRow() {
       rowSize.disconnect();
+      insertionTarget?.removeAttribute('data-flowkeys-insertion-target');insertionTarget=null;
       insertionRow?.removeAttribute('data-flowkeys-insertion-row');
       insertionRow?.removeAttribute('data-flowkeys-row-relative');
       insertionRow=null;rowCaption.remove();rowCaption.removeAttribute('data-inline');
@@ -694,10 +701,11 @@
     }
     function draw() {
       const el=state.position || state.picker?.categories?.find(enabled);
-      if(!el || !shown(el)) {if(rowCaption.isConnected) clearRow();return;}
+      if(!el || !shown(el)) {if(insertionTarget) clearRow();return;}
       const row=el.closest(el.matches(addTrigger) ? '.trigger-section' : '.instance-type-new,.drop-target-wrapper');
-      if(!rowCaption.isConnected || insertionRow!==row) {
-        clearRow();styleRoot(el);insertionRow=row;
+      if(!rowCaption.isConnected || insertionRow!==row || insertionTarget!==el) {
+        clearRow();styleRoot(el);insertionRow=row;insertionTarget=el;
+        el.setAttribute('data-flowkeys-insertion-target','');
         if(row) {
           if(getComputedStyle(row).position==='static') row.setAttribute('data-flowkeys-row-relative','');
           row.setAttribute('data-flowkeys-insertion-row','');row.append(rowCaption);rowSize.observe(row);

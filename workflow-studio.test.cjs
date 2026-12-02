@@ -100,6 +100,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.evaluate(()=>{
       document.body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><button id="flow_trigger_add_toggle">+</button><a href="#" id="flow_trigger_text_toggle">Add a trigger</a></section><button id="flow_action_btnToggleAction">Add an Action, Flow Logic, or Subflow</button></main>';
       const section=document.querySelector('.trigger-section');
+      section.style.cssText='padding:16px 24px;background:white';
+      section.querySelector('a').style.marginLeft='12px';
+      const nativeStyle=document.createElement('style');
+      nativeStyle.textContent='#flow_trigger_text_toggle:focus{outline:none!important}';
+      document.head.append(nativeStyle);
       section.querySelector('a').onclick=e=>{
         e.preventDefault();
         setTimeout(()=>{
@@ -112,10 +117,30 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     });
     await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await page.getByText(ui(/Insertion point · Add Trigger \(1\/2\)/,/삽입 위치 · Add Trigger \(1\/2\)/)).first().waitFor();
+    const marker=page.locator('[data-flowkeys-insertion-target]');
+    const triggerRow=page.locator('.trigger-section');
+    assert.equal(await marker.getAttribute('id',{timeout:2000}),'flow_trigger_text_toggle');
+    assert.equal(await marker.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    assert.equal(await triggerRow.evaluate(el=>getComputedStyle(el).outlineStyle),'dashed');
+    const triggerPixels=await triggerRow.screenshot();
+    const painted=await page.evaluate(async png=>{
+      const img=new Image();img.src='data:image/png;base64,'+png;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+      const data=ctx.getImageData(4,4,img.width-8,img.height-8).data;
+      let count=0;for(let i=0;i<data.length;i+=4) if(data[i]===32 && data[i+1]===90 && data[i+2]===158) count++;
+      return count;
+    },triggerPixels.toString('base64'));
+    assert(painted>60,'Expected a visible blue ring around Add a trigger inside the active row');
     await page.keyboard.press('ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_action_btnToggleAction');
+    assert.equal(await marker.getAttribute('id'),'flow_action_btnToggleAction');
+    assert.equal(await triggerRow.getAttribute('data-flowkeys-insertion-row'),null);
     await page.keyboard.press('ArrowUp');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_trigger_text_toggle');
+    assert.equal(await marker.getAttribute('id'),'flow_trigger_text_toggle');
     await page.keyboard.press('Enter');
     await page.waitForFunction(()=>document.activeElement.id==='action-picker-search-input');
+    assert.equal(await marker.count(),0);
+    assert.equal(await triggerRow.getAttribute('data-flowkeys-insertion-row'),null);
     await page.waitForTimeout(175);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'action-picker-search-input');
     await page.evaluate(()=>document.addEventListener('keyup',e=>{
