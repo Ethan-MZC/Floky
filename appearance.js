@@ -161,7 +161,7 @@ function locationValue(value,fallback) {
   }
 
 
-  function mount(ui,apply,signal) {
+  function mount(ui,apply,signal,returnToCanvas) {
     const msg = key => chrome.i18n.getMessage(key);
     const opener = ui.getElementById('appearance');
     const dialog = document.createElement('dialog');
@@ -398,15 +398,18 @@ function locationValue(value,fallback) {
     }
     attachDrag(ui.host,ui.querySelector('header'),'panel',panel);
     attachDrag(dialog,form.querySelector('#fk-appearance-title'),'modal',modal);
-    async function commit(value) {
+    async function commit(value,afterClose) {
       if(saving) return;
       saving=true;form.inert=true;
-      try {await persist(value);if(!signal.aborted) dialog.close();}
+      try {
+        await persist(value);
+        if(!signal.aborted) {dialog.close();afterClose?.();}
+      }
       catch {alert.textContent=msg('appearanceSaveFailed');}
       finally {form.inert=false;saving=false;}
     }
     // Explicit defaults in both slots also override legacy and paired palettes.
-    form.querySelector('#fk-default').onclick=()=>commit({[keys.light]:studio,[keys.dark]:studio});
+    form.querySelector('#fk-default').onclick=()=>commit({[keys.light]:studio,[keys.dark]:studio},returnToCanvas);
     form.querySelector('#fk-cancel').onclick=()=>dialog.close();
     dialog.addEventListener('cancel',e=>{if(saving) e.preventDefault();});
     dialog.addEventListener('keydown',e=>e.stopPropagation());

@@ -1,6 +1,6 @@
 (() => {
   // Keep a running session, but install the current script when reactivating a draft.
-  if (globalThis.flowKeysController?.probe().active) return {active:true};
+  if (globalThis.flowKeysController?.probe().active) return {active:true, url:location.href};
 
   const msg = (key, ...values) => chrome.i18n.getMessage(key, values.map(String));
   const controls = 'button,select,[role="button"],[role="combobox"],[aria-haspopup],input,[tabindex],a[href],[ng-click],[data-ng-click]';
@@ -43,6 +43,7 @@
   const options = '[role="option"],[role="menuitem"],[role="treeitem"],button,[role="button"]';
   const mac = /mac/i.test(navigator.platform);
   const prefix = mac ? '⌘+Shift+K' : 'Ctrl+Shift+K';
+  const finishKeys = mac ? '⌘+Enter' : 'Ctrl+Enter';
   const marks = {card:'data-flowkeys-card', field:'data-flowkeys-focus'};
   function cardKey(el) {
     for (const attr of ['data-step-id','data-action-instance-id','id']) {
@@ -54,8 +55,8 @@
   const appearance = globalThis.flowKeysAppearance;
   const navigationSheet = `
     .select2-result-label[data-flowkeys-identity]::after{content:" · " attr(data-flowkeys-identity);font-size:.9em}
-    [data-flowkeys-focus][id^="addStageBtn-"]{opacity:1!important}
-    .stage-container:has([data-flowkeys-focus]){opacity:1!important}
+    [data-flowkeys-focus][id^="addStageBtn-"],
+    .stage-container:has([data-flowkeys-focus]),.stage-content:has([data-flowkeys-focus]){opacity:1!important;visibility:visible!important}
     [data-flowkeys-focus]{outline:3px solid currentColor!important;outline-offset:1px!important}
     [data-flowkeys-insertion-row] .addInstanceBtn [data-isdroppable="true"]{opacity:1!important}
     [data-flowkeys-row-relative]{position:relative!important}
@@ -134,7 +135,11 @@
   function shown(el) {
     if(!el.isConnected || !el.getClientRects().length || ancestor(el,n=>n.matches('[hidden],[inert],[aria-hidden="true"]'))) return false;
     if(el.checkVisibility({visibilityProperty:true,opacityProperty:true})) return true;
-    if(el.matches(stageButton)) return el.checkVisibility({visibilityProperty:true});
+    if(el.matches(stageButton)) {
+      if(el.checkVisibility({visibilityProperty:true})) return true;
+      const slot=el.closest('.stage-container.isEmpty');
+      return !!slot?.parentElement?.checkVisibility({visibilityProperty:true,opacityProperty:true});
+    }
     // Studio makes the between-step + transparent until hover or keyboard focus.
     return el.matches(hoverInsertion) && el.checkVisibility({visibilityProperty:true}) &&
       el.parentElement.checkVisibility({visibilityProperty:true,opacityProperty:true});
@@ -168,7 +173,7 @@
     const hasCards = docRoots.some(r=>Array.from(r.querySelectorAll(cards)).some(shown));
     const hasAdd = docRoots.some(r=>Array.from(r.querySelectorAll(controls)).some(el=>(el.matches(addTrigger) || additions.test(name(el))) && shown(el)));
     const home = /\/home(?:[/?#]|$)/i.test(location.pathname + location.hash);
-    return {score: (hasCards || hasAdd) ? 10 + Number(hasCards) + Number(hasAdd) + Number(studio()) : (studio() && !home ? 1 : 0)};
+    return {url:location.href, score: (hasCards || hasAdd) ? 10 + Number(hasCards) + Number(hasAdd) + Number(studio()) : (studio() && !home ? 1 : 0)};
   }
 
   function start() {
@@ -210,7 +215,10 @@
         #commands{display:flex;gap:8px;flex-wrap:wrap}
         #commands button{display:flex;align-items:center;gap:7px;color:#215db0}
         kbd{font:700 12px/18px var(--fk-ui-font,system-ui,sans-serif);text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
-        #help small{display:block;margin-bottom:6px}
+        #help dl{display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:5px 10px;margin:0 0 10px}
+        #help dd{margin:0;font-size:13px}
+        #help small{display:block;border-top:1px solid var(--line);padding-top:8px;margin-bottom:6px}
+        #help kbd,#key-hint kbd{display:inline-block;padding:0 4px;font-family:ui-monospace,monospace;background:var(--muted);color:var(--ink);border:1px solid var(--line);border-bottom-width:2px}
         #help button{margin:2px;font-size:13px}
         input{width:100%;padding:8px 10px;border:1px solid #777;border-radius:4px;background:#fff;color:var(--ink);font:inherit}
         input:focus{border-color:var(--blue);caret-color:var(--blue);outline:2px solid var(--blue);outline-offset:1px}
@@ -224,11 +232,17 @@
         @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
       </style>
       <section aria-label="Flow Keys" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Flow Keys</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
-        <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><small></small><small>${msg('manualHelp')}</small>
+        <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><dl></dl><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
     const get=id=>ui.getElementById(id);
-    const helpText=get('help').querySelector('small');
-    helpText.textContent=msg('helpKeys',prefix);
+    get('guide').setAttribute('aria-controls','help');
+    get('guide').setAttribute('aria-expanded','false');
+    const shortcuts=get('help').querySelector('dl');
+    for(const [keys,label] of [['↑ ↓','helpNavigate'],['N','addStep'],['F','findFields'],['F2','helpFindWhileTyping'],
+        ['Enter','helpStageValue'],[finishKeys,'helpFinish'],[prefix,'openCommands']]) {
+      const term=document.createElement('dt'),keycap=document.createElement('kbd'),description=document.createElement('dd');
+      keycap.textContent=keys;term.append(keycap);description.textContent=msg(label);shortcuts.append(term,description);
+    }
     const commands=document.createElement('div');
     commands.id='commands';commands.hidden=true;
     commands.innerHTML=`<button data-command="add"><kbd>N</kbd>${msg('addStep')}</button><button data-command="field"><kbd>F</kbd>${msg('pickField')}</button>`;
@@ -278,7 +292,11 @@
       if(theme) host.style.setProperty('--fk-ui-font',theme.font);
       else host.style.removeProperty('--fk-ui-font');
       for(const style of styleNodes.values()) style.textContent=sheet;
-    },abort.signal);
+    },abort.signal,()=>{
+      cache=null;
+      const target=[state.position,state.field,state.card].find(el=>el?.isConnected && enabled(el));
+      if(target) focus(target);
+    });
     const on=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:abort.signal});
     const finder=document.createElement('div');
     finder.id='finder';finder.hidden=true;
@@ -461,7 +479,7 @@
       cache=null;
       if (!pending) pending=setTimeout(()=>{
         pending=0;
-        if (location.href!==lastUrl) { stop(true); return; }
+        if (location.href!==lastUrl) { leaveEditor(); return; }
         if (state.card && !state.card.isConnected) {
           const oldKey=state.cardKey;
           const matches=oldKey ? index().cards.filter(c=>cardKey(c)===oldKey) : [];
@@ -476,6 +494,7 @@
         else if (state.picker && !state.picker.committed && (!state.picker.ready ||
           state.picker.searchUntil>performance.now() && !state.picker.searchInput?.isConnected)) focusPicker();
         updateReference(state.picker);
+        if (pendingEnter) resolveSearchEnter();
         followFieldRow();
         followNewForm();
         syncDeleteModal();
@@ -508,7 +527,7 @@
       for (const [r,o] of observed) if (!rr.includes(r)) { o.disconnect(); observed.delete(r); }
       for (const r of rr) if (!observed.has(r)) {
         const ob=new MutationObserver(invalidate);
-        ob.observe(r,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-expanded','aria-disabled','disabled','readonly','aria-label','class','style']});
+        ob.observe(r,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-expanded','aria-disabled','disabled','readonly','aria-label','class','style']});
         observed.set(r,ob);
       }
       const all=q=>rr.flatMap(r=>Array.from(r.querySelectorAll(q))).filter(el=>el!==host && shown(el));
@@ -775,19 +794,37 @@
     }
     function syncDeleteModal() {
       if(!deletion) return;
-      const {card,title,dialog,neighbor}=deletion;
+      const {card,title,dialog,neighbor,ordinal,count,confirmed}=deletion;
       if(dialog) {
         if(shown(dialog)) return;
-        deletion=null;
-        const current=cardOf(deepActive());
-        if(!card.isConnected && neighbor?.isConnected && (!current || deepActive()===document.body)) {
-          select(neighbor);focus(neighbor);
-        } else if(current) {
-          select(current);
-          if(current===card || cardKey(current) && cardKey(current)===cardKey(card)) focus(current);
+        const cards=index().cards.slice().sort(canvasOrder);
+        // Studio can dismiss the dialog and return focus to Delete before it
+        // removes the row. It can also reuse the row for the following action.
+        if(confirmed && cards.includes(card) && cards.length>=count) {
+          if(deepActive()===document.body) {select(card);focus(card);}
+          return;
         }
-        else if(card.isConnected && shown(card) && deepActive()===document.body) {select(card);focus(card);}
-        say(card.isConnected?msg('deleteClosed'):title+' · '+msg('removed'));
+        const active=deepActive();
+        const current=cardOf(active);
+        const removed=confirmed || !cards.includes(card);
+        let target=removed ? neighbor : card;
+        if(!cards.includes(target)) {
+          const key=target && cardKey(target);
+          target=(key && cards.find(c=>cardKey(c)===key)) || cards[Math.min(ordinal,cards.length-1)];
+        }
+        const add=target ? [] : insertionTargets();
+        // A redraw can briefly leave the canvas empty. Wait for its replacement.
+        if(confirmed && !target && !add.length) return;
+        clearTimeout(deletion.timer);deletion=null;
+        if(current && current!==card && active.matches(interactive)) return;
+        if(target) {
+          closeChoices();select(target);focus(target);
+          say(removed ? title+' · '+msg('removed')+' · '+stepTitle(target) : msg('deleteClosed'));
+        } else if(add.length) {
+          select(null);closeChoices();state.choices=add;state.choiceKind='add';
+          const next=card.matches(triggerCard) ? add.find(b=>b.matches(addTrigger)) : add.find(b=>!b.matches(addTrigger));
+          preview(Math.max(0,add.indexOf(next)));
+        }
         return;
       }
       const modal=deleteModal(card);
@@ -799,9 +836,10 @@
     }
     function awaitDeleteModal(card) {
       if(deletion) clearTimeout(deletion.timer);
-      const cards=index().cards.filter(el=>el!==card && !card.contains(el)).sort(canvasOrder);
-      const neighbor=cards.find(el=>canvasOrder(card,el)<0) || cards.at(-1);
-      const pendingDelete={card,title:stepTitle(card),neighbor};
+      const cards=index().cards.slice().sort(canvasOrder);
+      const others=cards.filter(el=>el!==card && !card.contains(el));
+      const neighbor=others.find(el=>canvasOrder(card,el)<0) || others.at(-1);
+      const pendingDelete={card,title:stepTitle(card),neighbor,ordinal:Math.max(0,cards.indexOf(card)),count:cards.length};
       deletion=pendingDelete;
       pendingDelete.timer=setTimeout(()=>{
         if(deletion===pendingDelete && !deletion.dialog) {
@@ -1210,6 +1248,7 @@
         const candidates=Array.from(list.querySelectorAll('.select2-result-selectable')).filter(li=>
           (li.querySelector('.select2-result-label')?.textContent || '').trim()===choice.label.trim());
         const target=siblings?.length===candidates.length && candidates[siblings.indexOf(choice)];
+        if(!target && surface.querySelector('.select2-searching,.select2-active')) return;
         p.ready=true;p.choice=null;
         if(!target) {say(msg('studioListChanged'));return;}
         const label=target.querySelector('.select2-result-label');
@@ -1261,12 +1300,39 @@
       say('Flow Logic · '+name(item.querySelector('button') || item)+' · '+msg('logicKeys'));
     }
     function commitResult(p,button) {
+      if(p.committed) return;
       // Trigger selection can populate an existing placeholder card. Its click
       // handler snapshots that card before Studio renders the selected inputs.
       if(p.trigger) {button.click();return;}
       p.committed=true;
       expectForm(null,false,[...p.cardsBefore],p.category?.id==='flow_action_newAction');
       button.click();
+    }
+    // Keep one Enter tied to the input, query and open menu that received it.
+    // A filter can briefly leave the previous rows, an empty list or a loading row.
+    let pendingEnter=null;
+    const browsedChoices=new WeakSet();
+    function resolveSearchEnter() {
+      const {input,menu,query:term,picker,until}=pendingEnter;
+      const needle=normalize(term);
+      const choice=menu.matches('.select2-drop');
+      if(!input.isConnected || deepActive()!==input || input.value!==term || !shown(menu) ||
+          (!choice && picker!==state.picker) || performance.now()>until) {pendingEnter=null;return;}
+      if(choice && menu.querySelector('.select2-searching,.select2-active')) return;
+      const hits=Array.from(menu.querySelectorAll(choice ? '.select2-result-selectable .select2-result-label' :
+        picker?.trigger ? triggerResults : 'button.rm-btn-action')).filter(enabled);
+      const title=b=>normalize(b.dataset.name || b.textContent || '');
+      const exact=hits.filter(b=>title(b)===needle);
+      const matched=hits.filter(b=>title(b).includes(needle));
+      const target=exact.length===1 ? exact[0] : choice && matched.length===1 && hits.length===1 ? matched[0] : null;
+      if(!target) {
+        if(!choice && matched.length && matched.length===hits.length) {pendingEnter=null;focus(matched[0]);}
+        return;
+      }
+      pendingEnter=null;
+      if(choice) {
+        for(const type of ['mousemove','mouseup']) target.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,view:window,button:0}));
+      } else commitResult(picker,target);
     }
     const inputSelector='input:not([type=hidden],[type=button],[type=submit],[type=reset]),textarea,select,[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"],[role="combobox"],.select2-container,.dot_walk_btn';
     function formInputs(card) {
@@ -1392,6 +1458,10 @@
       clearRow();
       if (!p) return;
       cache=null;
+      // Studio may open the next native picker before the observer sees the
+      // previous one close. Its active search must keep keyboard ownership.
+      const activeMenu=deepActive()?.closest(surfaces);
+      if(activeMenu && activeMenu!==p.surface && shown(activeMenu)) return;
       if(p.escape && backToFinder()) return;
       if(p.backToPreview && p.quickOrigin?.isConnected) {
         const toggle=p.categoryScope?.querySelector('#flow_action_btnToggleAction') ||
@@ -1440,10 +1510,22 @@
           if(stage) stage.returnToCreate=true;
           invalidate();return;
         }
-        stage=null;focus(opener);mark('field',opener);say(name(opener)+' · '+msg('stageKeys'));return;
+        stage=null;mark('field',opener);focus(opener);say(name(opener)+' · '+msg('stageKeys'));return;
       }
       const create=holder.querySelector(stageCreate);
       if(!create || !shown(create)) return;
+      const form=holder.querySelector(stageForm);
+      if(form && shown(form)) {
+        const label=form.querySelector('input[name=label]');
+        if(label && enabled(label) && stage.form!==form) {
+          stage.form=form;
+          const active=deepActive();
+          if(active===document.body || active===create) focus(label);
+        }
+        stage.opened=true;
+        return;
+      }
+      stage.form=null;
       if(stage.returnToCreate && !create.matches('[aria-expanded=true]')) {
         stage.returnToCreate=false;stage.opened=true;focus(create);say(msg('stageEditKeys'));return;
       }
@@ -1453,8 +1535,16 @@
         say(msg('stageEditKeys'));
       }
     }
-    function handleStageKey(e,el,take) {
-      if(e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return !!stage && !!el.closest('.stage-container');
+    function handleStageKey(e,el,take,finish) {
+      const form=el.closest(stageForm);
+      if(form && finish) {
+        take();logicKeyups.add(e.code);
+        const done=Array.from(form.querySelectorAll('button')).find(b=>
+          enabled(b) && ['Done','완료',msg('done')].includes(b.textContent.trim()));
+        if(done && !e.repeat) done.click();
+        return true;
+      }
+      if(e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return !!el.closest('.stage-container');
       if(el.matches(stageButton)) {
         if(['ArrowDown','ArrowUp'].includes(e.key)) {take();navigate(e.key);return true;}
         if(e.key==='Enter') {take();if(!e.repeat) el.click();return true;}
@@ -1462,6 +1552,14 @@
       const area=el.closest('.stage-container');
       if(!area || !area.querySelector(stageCreate) || el.closest('.select2-drop')) return false;
       if(!stage) trackStage(area.querySelector(stageCreate),true);
+      if(form && e.key==='Enter' && !e.shiftKey && el.matches('input[name=label]')) {
+        const value=form.querySelector('input[name=value]');
+        if(value && enabled(value)) {
+          take();logicKeyups.add(e.code);
+          if(!e.repeat) {focus(value);value.select();}
+        }
+        return true;
+      }
       if(e.key==='Escape') {
         take();logicKeyups.add(e.code);
         // Studio owns a transient popover inside a transient chooser. Dismiss the
@@ -1483,7 +1581,7 @@
       const next=stops[Math.min(stops.length-1,Math.max(0,i+(key==='ArrowDown'?1:-1)))];
       if(next===current) return;
       if(next.matches(stageButton)) {
-        closeChoices();focus(next);mark('field',next);say(name(next)+' · '+msg('stageKeys'));return;
+        closeChoices();mark('field',next);focus(next);say(name(next)+' · '+msg('stageKeys'));return;
       }
       if(insertions.includes(next)) {
         if(!state.choices) state.quickOrigin=cardShortcutTarget(active) ? active : state.card || document.body;
@@ -1515,7 +1613,7 @@
     }
     function fieldSearchShortcut(el) {
       if(!state.card || !finder.hidden || !commands.hidden || state.binding || state.choices || deletion?.dialog ||
-          !(el instanceof Element) || cardOf(el)!==state.card || ancestor(el,n=>n.matches(pickers+', '+searchableMenu))) return '';
+          !(el instanceof Element) || el.closest(stageForm) || cardOf(el)!==state.card || ancestor(el,n=>n.matches(pickers+', '+searchableMenu))) return '';
       const field=fieldTarget(el);
       const p=state.picker;
       if(p && (p.kind!=='field' || p.el!==field || p.surface && shown(p.surface))) return '';
@@ -1534,7 +1632,9 @@
       // Keep the bottom-anchored panel still between pointer-down and click.
       if(active && ui.contains(active) && active!==query && finder.hidden && commands.hidden) return;
       let message='';
-      if(!finder.hidden || finderHistory.length) {
+      if(active?.closest(stageForm)) {
+        message=msg('stageFormKeys',finishKeys);
+      } else if(!finder.hidden || finderHistory.length) {
         message=msg('escTo',finderHistory.length ? msg('fieldList') : stepTitle(state.card) || msg('currentStep'));
       } else if(commands.hidden && finder.hidden && !state.binding && !state.choices && !state.picker && !deletion?.dialog) {
         if(cardShortcutTarget(active)) message=msg('cardKeys');
@@ -1543,10 +1643,16 @@
       const shortcut=fieldSearchShortcut(active);
       if(shortcut) message=[shortcut+' '+msg('findFields'),message].filter(Boolean).join(' · ');
       if(active?.matches(interactive) && state.card && cardOf(active)===state.card && !state.picker &&
-          !active.closest(pickers) && stepButton(state.card,doneCommand)) {
-        message+=' · '+(mac?'⌘':'Ctrl')+'+Enter '+msg('done');
+          !active.closest(pickers+','+stageForm) && stepButton(state.card,doneCommand)) {
+        message+=' · '+finishKeys+' '+msg('done');
       }
-      if(hint.textContent!==message) hint.textContent=message;
+      if(hint.textContent!==message) {
+        hint.replaceChildren();
+        for(const [i,text] of message.split(/((?:Ctrl|⌘)\+Enter|↑↓|\b(?:Enter|Esc|Tab|F2|[NFECDX])\b)/g).entries()) {
+          if(i%2) {const cap=document.createElement('kbd');cap.textContent=text;hint.append(cap);}
+          else hint.append(text);
+        }
+      }
       hint.hidden=!message;
     }
     function track(e) {
@@ -1589,6 +1695,7 @@
       }
     }
     function key(e) {
+      if(!e.repeat) pendingEnter=null;
       if(appearanceDialog.open) return;
       if(e.repeat && logicKeyups.has(e.code)) {e.preventDefault();e.stopImmediatePropagation();return;}
       if(!e.repeat) {insertionReturn=null;closingForm=null;}
@@ -1601,7 +1708,8 @@
       if(deletion) {
         syncDeleteModal();
         const modal=deletion;
-        if(modal?.dialog) {
+        if(modal?.confirmed && !shown(modal.dialog) && el!==document.body && !e.repeat) deletion=null;
+        if(modal?.dialog && shown(modal.dialog)) {
           if(e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
           if(!modal.dialog.contains(el) && el!==modal.dialog.parentElement) return;
           if(['Escape','ArrowLeft','ArrowRight'].includes(k) || k==='Enter' && e.repeat) {
@@ -1641,6 +1749,32 @@
         });
       }
       const take=()=>{e.preventDefault();e.stopImmediatePropagation();};
+      if(k==='Enter' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && el.matches?.('input') && el.value.trim()) {
+        const menu=el.closest('.select2-drop');
+        const p=state.picker;
+        const actionSearch=p?.searchInput===el && !p.committed && (p.trigger || p.category?.id==='flow_action_newAction');
+        // References can have identical labels. Keep their native identity selection.
+        const owner=menu && Array.from(document.querySelectorAll('.select2-dropdown-open')).find(box=>
+          box.querySelector('.select2-focusser')?.id+'_search'===el.id);
+        if(actionSearch || menu && owner && choiceSelect(owner) && !owner.matches('.select2-reference') && !browsedChoices.has(el)) {
+          take();logicKeyups.add(e.code);
+          pendingEnter={input:el,menu:menu || p.surface,query:el.value,picker:p,until:performance.now()+3000};
+          const request=pendingEnter;
+          resolveSearchEnter();
+          if(pendingEnter) setTimeout(()=>{
+            if(pendingEnter!==request) return;
+            pendingEnter=null;
+            if(deepActive()!==el || el.value!==request.query || !shown(request.menu)) return;
+            if(actionSearch && state.picker===p) {
+              const hit=Array.from(request.menu.querySelectorAll(p.trigger ? triggerResults : 'button.rm-btn-action'))
+                .find(b=>enabled(b) && normalize(b.dataset.name || b.textContent).includes(normalize(el.value)));
+              if(hit) focus(hit);
+            }
+          },3000);
+          return;
+        }
+      }
+      if((k==='ArrowDown' || k==='ArrowUp') && el.matches?.('.select2-drop input')) browsedChoices.add(el);
       if (!e.altKey && e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.code==='KeyK') {
         take();if (!e.repeat) arm();return;
       }
@@ -1653,8 +1787,8 @@
         if (!['Control','Meta','Shift','Alt','Tab'].includes(k) && !e.composedPath().includes(commands)) commands.hidden=true;
       }
       if (e.composedPath().includes(host)) return;
-      if(handleStageKey(e,el,take)) return;
       const finish=k==='Enter' && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey;
+      if(handleStageKey(e,el,take,finish)) return;
       if(finish && !state.picker && !state.choices && cardOf(el)===state.card && state.card &&
           !ancestor(el,n=>n.matches(pickers)) && stepButton(state.card,doneCommand)) {
         take();if(!e.repeat) runStep(doneCommand,state.card);return;
@@ -1814,14 +1948,56 @@
       }
     }
     const logicKeyups=new Set();
-    on(window,'keydown',key,true);
+    // Studio exposes both the Select2 caption and the bound record key. A clear
+    // can paint the placeholder before the reference directive publishes its key.
+    const clearedReferences=new WeakMap();
+    let pendingDone=null;
+    function rememberClear(e) {
+      if(state.binding || e.composedPath().includes(host)) return;
+      const target=e.composedPath()[0];
+      const box=target.closest?.('.select2-reference');
+      const input=box?.nextElementSibling;
+      if(!input?.matches('input[sn-atf-component-value]') || !/^(?:field_)?values_(?:assignment_group|assigned_to)_\d+$/.test(input.id)) return;
+      const card=cardOf(box);
+      if(!card) return;
+      if(!target.closest('.select2-search-choice-close')) {
+        clearedReferences.get(card)?.delete(input.id);return;
+      }
+      if(!clearedReferences.has(card)) clearedReferences.set(card,new Set());
+      clearedReferences.get(card).add(input.id);
+    }
+    function waitForClears(button,e) {
+      const card=cardOf(button), ids=clearedReferences.get(card);
+      if(!ids?.size) return;
+      e.preventDefault();e.stopImmediatePropagation();
+      const request={};pendingDone=request;
+      const until=performance.now()+1500;
+      function saveWhenReady() {
+        if(pendingDone!==request || abort.signal.aborted || !card.isConnected || !enabled(button)) return;
+        const inputs=Array.from(card.querySelectorAll('input[sn-atf-component-value]')).filter(input=>ids.has(input.id));
+        if(inputs.every(input=>!input.value && !input.getAttribute('sn-atf-component-value'))) {
+          pendingDone=null;clearedReferences.delete(card);button.click();
+        } else if(performance.now()<until) setTimeout(saveWhenReady,30);
+        else {pendingDone=null;focus(button);say(msg('referenceClearPending'));}
+      }
+      setTimeout(saveWhenReady,0);
+    }
+    on(window,'pointerdown',e=>{pendingDone=null;rememberClear(e);},true);
+    on(window,'mousedown',rememberClear,true);
+    on(window,'keydown',e=>{
+      pendingDone=null;
+      if(['Enter',' '].includes(e.key)) rememberClear(e);
+      key(e);
+    },true);
     on(window,'keyup',e=>{
       if(logicKeyups.delete(e.code)) {e.preventDefault();e.stopImmediatePropagation();}
     },true);
     on(document,'pointerdown',e=>{
+      pendingEnter=null;
       if(appearanceDialog.open) return;
       insertionReturn=null;closingForm=null;
       const el=e.composedPath()[0];
+      if(deletion?.confirmed && !deletion.dialog.contains(el)) {clearTimeout(deletion.timer);deletion=null;}
       if(stage && !el.closest?.('.stage-container,.select2-drop')) stage=null;
       if(!e.composedPath().includes(host) && !el.closest?.(pickers)) finderHistory.length=0;
       pendingFieldRow=null;
@@ -1832,7 +2008,7 @@
         if(!finder.hidden) hideFinder();
       }
     },true);
-    on(document,'input',e=>{if(e.isTrusted) pendingFieldRow=null;},true);
+    on(document,'input',e=>{pendingEnter=null;browsedChoices.delete(e.target);if(e.isTrusted) pendingFieldRow=null;},true);
     function userScroll() {
       releaseViewport();cancelFollow();
       if(state.picker) state.picker.searchUntil=0;
@@ -1856,6 +2032,18 @@
       const chosen=e.composedPath().find(n=>n instanceof Element && n.matches(categoryButtons));
       const p=state.picker;
       const raw=e.composedPath()[0];
+      if(!state.binding && raw.closest?.(doneCommand.selector)) {
+        waitForClears(raw.closest(doneCommand.selector),e);
+        if(e.defaultPrevented) return;
+      }
+      if(raw.closest?.(stepCommands.find(s=>s.id==='cancel').selector)) clearedReferences.delete(cardOf(raw));
+      if(deletion && raw.closest?.('#instanceDeleteModal_confirmButton')) {
+        const modal=deleteModal(deletion.card);
+        if(modal?.confirm.contains(raw)) {
+          Object.assign(deletion,modal,{confirmed:true});
+          clearTimeout(deletion.timer);
+        }
+      }
       const stageOpener=raw.closest?.(stageButton);
       if(stageOpener) {
         trackStage(stageOpener,false);
@@ -1948,13 +2136,16 @@
       const command=e.target.closest('[data-command]');
       if (command) {run(command.dataset.command);return;}
       if (e.target.id==='off') {stop(true);return;}
-      if (e.target.id==='guide') get('help').hidden=!get('help').hidden;
+      if (e.target.id==='guide') {
+        get('help').hidden=!get('help').hidden;
+        get('guide').setAttribute('aria-expanded',String(!get('help').hidden));
+      }
       if (e.target.dataset.bind) {commands.hidden=true;state.binding=e.target.dataset.bind;say(msg('chooseLink'));focus(state.card || document.body);}
     });
     const redraw=()=>{cancelAnimationFrame(repaint);repaint=requestAnimationFrame(draw);};
     const rowSize=new ResizeObserver(redraw);
     on(window,'scroll',redraw,true);on(window,'resize',redraw);
-    on(window,'pagehide',()=>stop(true));on(window,'popstate',invalidate);on(window,'hashchange',invalidate);
+    on(window,'pagehide',leaveEditor);on(window,'popstate',invalidate);on(window,'hashchange',invalidate);
     function arm() {
       if(appearanceDialog.open) return;
       if(deletion?.dialog && shown(deletion.dialog)) return;
@@ -1988,7 +2179,18 @@
     else if(insertionTargets().length) beginAdd(document.body);
     else arm();
   }
-  function stop(notify=false) {session?.end();session=null;if(notify) chrome.runtime?.sendMessage('flow-keys-off').catch(()=>{});}
+  function leaveEditor() {
+    let watched=false;
+    try {watched=window!==top && !!top.flowKeysStopWatching;} catch { /* Separate origin. */ }
+    stop(!watched);
+  }
+  function stop(notify=false) {
+    session?.end();session=null;
+    if(notify) {
+      try {top.flowKeysStopWatching?.();} catch { /* No same-origin Studio shell. */ }
+      chrome.runtime?.sendMessage('flow-keys-off').catch(()=>{});
+    }
+  }
   globalThis.flowKeysController={probe,invoke(){if(session) session.arm();else start();return true;}};
   return probe();
 })();

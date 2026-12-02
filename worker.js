@@ -1,6 +1,39 @@
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
 
+// Runs in the Studio shell. Its lifetime is the top document that owns the
+// user's activeTab grant. Execution details can replace the editor beneath it.
+function watchEditor(url) {
+  window.flowKeysStopWatching?.();
+  if(!url || new URL(url).origin!==location.origin) return;
+  let lastDocument, preparing=false;
+  const timer=setInterval(async()=>{
+    if(preparing || document.hidden) return;
+    let editor;
+    for(let i=0;i<frames.length;i++) {
+      try {
+        const child=frames[i];
+        if(child.location.href===url && child.frameElement?.checkVisibility()) {editor=child;break;}
+      } catch { /* Other origins are outside this editor. */ }
+    }
+    if(!editor) {lastDocument=null;return;}
+    const doc=editor.document;
+    if(lastDocument===doc && doc.querySelector('[data-flowkeys-panel]')) return;
+    if(!doc.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer')) return;
+    preparing=true;
+    try {
+      if(!editor.flowKeysController && !await chrome.runtime.sendMessage('flow-keys-prepare-editor')) return;
+      if(window.flowKeysStopWatching!==stop || editor.document!==doc || editor.location.href!==url || !editor.frameElement?.checkVisibility()) return;
+      const controller=editor.flowKeysController;
+      const state=controller?.probe();
+      if(state?.active || state?.score>=10 && controller.invoke()) lastDocument=doc;
+    } catch { /* The frame may have navigated while it was loading. */ }
+    finally {preparing=false;}
+  },500);
+  function stop() {clearInterval(timer);delete window.flowKeysStopWatching;}
+  window.flowKeysStopWatching=stop;
+}
+
 async function indicator(tabId, badge, title) {
   await Promise.all([
     chrome.action.setBadgeText({ tabId, text: badge }),
@@ -31,6 +64,9 @@ chrome.action.onClicked.addListener(async tab => {
       target: { tabId: tab.id, documentIds: [frame.documentId] },
       func: () => globalThis.flowKeysController.invoke()
     });
+    if(result.result && frame.frameId!==0 && frame.result.url && /workflow[-_]studio/i.test(tab.url)) {
+      await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},func:watchEditor,args:[frame.result.url]});
+    }
     await indicator(tab.id, result.result ? "ON" : "", result.result ? chrome.i18n.getMessage("activeTitle") : idleTitle);
   } catch {
     await indicator(tab.id, "!", chrome.i18n.getMessage("cannotRun")).catch(() => {});
@@ -60,7 +96,15 @@ function visibleAssigneeIds() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (message === "flow-keys-off" && sender.tab?.id) indicator(sender.tab.id, "", idleTitle).catch(() => {});
+  if (message === "flow-keys-off" && sender.tab?.id) {
+    indicator(sender.tab.id, "", idleTitle).catch(() => {});
+  }
+  if(message==='flow-keys-prepare-editor' && sender.tab?.id && sender.frameId===0 &&
+      /^https:\/\/[^/]+\.service-now\.com\/now\/workflow[-_]studio\//i.test(sender.url || '')) {
+    chrome.scripting.executeScript({target:{tabId:sender.tab.id,allFrames:true},files:['appearance.js','editor.js']})
+      .then(()=>respond(true),()=>respond(false));
+    return true;
+  }
   if (message !== 'flow-keys-assignee-ids' || !sender.tab?.id || !sender.documentId ||
       !/^https:\/\/[^/]+\.service-now\.com\//i.test(sender.url || '')) return;
   chrome.scripting.executeScript({target: {tabId: sender.tab.id, documentIds: [sender.documentId]},

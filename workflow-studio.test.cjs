@@ -96,6 +96,26 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await child.getByText(ui('No insertion point found.','삽입점을 찾지 못했습니다.'),{exact:false}).waitFor();
     assert.equal(await page.locator('[data-flowkeys-panel]').count(),0);
     console.log('PASS activeTab same-origin iframe selection and disabled insertion control');
+    const editorUrl=await child.locator('body').evaluate(el=>el.ownerDocument.URL);
+    const mountCanvas=async url=>{
+      const [frame]=await Promise.all([
+        page.waitForEvent('framenavigated',{predicate:frame=>frame.parentFrame() && frame.url()===url}),
+        page.locator('iframe').evaluate((el,url)=>{el.src=url;},url)
+      ]);
+      await frame.locator('body').evaluate(body=>{body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="one">Record Created</article><article data-step-id="two">Log</article></section></main>';});
+    };
+    await mountCanvas(editorUrl+'&view=execution');
+    assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
+    await mountCanvas(editorUrl);
+    await child.locator('[data-flowkeys-panel]').waitFor({timeout:5000});
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await child.locator('[data-flowkeys-card]').getAttribute('data-step-id'),'two');
+    await child.getByRole('button',{name:ui('Turn off','끄기')}).click();
+    await mountCanvas(editorUrl+'&view=execution');
+    await mountCanvas(editorUrl);
+    await page.waitForTimeout(650);
+    assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
+    console.log('PASS same-flow iframe return, single keyboard handler and explicit off');
     await page.goto(fixture);
     await page.evaluate(()=>{
       document.body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><button id="flow_trigger_add_toggle">+</button><a href="#" id="flow_trigger_text_toggle">Add a trigger</a></section><button id="flow_action_btnToggleAction">Add an Action, Flow Logic, or Subflow</button></main>';
@@ -179,6 +199,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await page.waitForSelector('.trigger-section .componentInstance[data-flowkeys-card]');
     await page.getByRole('button',{name:ui('Help','도움말')}).click();
+    assert.equal(await panel.locator('#guide').getAttribute('aria-expanded'),'true');
+    assert((await panel.locator('#help kbd').allTextContents()).includes(mac?'⌘+Enter':'Ctrl+Enter'));
     await page.getByRole('button',{name:ui('Link step','카드 연결'),exact:true}).click();
     await page.locator('#app-floweditor').evaluate(e=>{const label=document.createElement('span');label.textContent='Canvas margin';e.append(label);});
     await page.getByText('Canvas margin').click();
@@ -639,6 +661,17 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.matches('#between-test [data-isdroppable]'));
     assert.match(await caption.innerText(),ui(/After 6\. Update Record/,/6\. Update Record 뒤/));
     await page.keyboard.press('Escape');await page.waitForFunction(()=>document.activeElement.id==='flow_action_5_expand_form');
+    await page.keyboard.press('n');await page.keyboard.press('Enter');
+    await between.locator('#flow_action_newAction').press('Enter');
+    await between.locator('.rm-btn-action').evaluate(button=>{
+      button.textContent='Stale result';
+      button.onclick=()=>{button.dataset.clicks=String(Number(button.dataset.clicks || 0)+1);};
+      button.previousElementSibling.oninput=()=>setTimeout(()=>{button.textContent='Ask For Approval';},240);
+    });
+    const actionQuery=between.locator('#action-picker-search-input');
+    await actionQuery.fill('Ask For Approval');
+    await actionQuery.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#between-test .rm-btn-action')?.dataset.clicks==='1');
     await between.evaluate(el=>el.remove());
     console.log('PASS transparent insertion after selected step 6, visible preview and scoped Action search before existing step 7');
     await page.evaluate(()=>{
@@ -665,7 +698,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
               overlay.innerHTML='<div class="instanceDeleteModal" role="dialog" tabindex="-1"><button id="instanceDeleteModal_cancelButton">Cancel</button><button id="instanceDeleteModal_confirmButton">Delete</button></div>';
               const [cancel,confirm]=overlay.querySelectorAll('button');
               cancel.onclick=()=>{overlay.remove();b.focus();};
-              confirm.onclick=()=>{overlay.remove();card.remove();};
+              confirm.onclick=()=>{
+                overlay.remove();b.focus();
+                setTimeout(()=>{
+                  const previous=card.previousElementSibling;
+                  previous.replaceWith(previous.cloneNode(true));card.remove();
+                },220);
+              };
               document.body.append(overlay);overlay.firstChild.focus();
             },45);
           };
@@ -707,6 +746,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await command('x');await page.waitForFunction(()=>document.activeElement.id==='instanceDeleteModal_cancelButton');
     await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
     await subject.waitFor({state:'detached'});assert.equal(await page.locator('[data-step-id="7"]').count(),1);
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='7' && document.activeElement.hasAttribute('data-flowkeys-card'));
+    await page.keyboard.press('ArrowUp');
+    assert.notEqual(await page.evaluate(()=>document.activeElement.dataset.stepId),'7');
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='7');
     const other=page.locator('[data-step-id="7"]');
     await other.evaluate(card=>{
       const button=document.createElement('button');button.id='picker2col_opener_select_action';button.textContent='Choose Action';
@@ -728,6 +772,27 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('ArrowDown');assert(await other.locator('.module').evaluate(n=>n===document.activeElement));
     console.log('PASS native delete confirmation, Escape and arrow keys, scoped confirmation, delayed Action property caret, immediate typing and deliberate navigation');
     console.log('PASS automatic Action field finder, direct text edit, scoped duplicate/annotation/cancel/done/delete, disabled command and delete cancellation');
+    await page.goto(fixture);
+    await page.evaluate(()=>{
+      document.body.innerHTML='<main><article data-step-id="only"><a id="flow_action_0_expand_form">Update Record</a><button id="flow_action_btnDelete">Delete</button></article></main>';
+      const canvas=document.querySelector('main');
+      canvas.querySelector('button').onclick=()=>{
+        const modal=document.createElement('div');
+        modal.className='instanceDeleteModal';modal.setAttribute('role','dialog');
+        modal.innerHTML='<button id="instanceDeleteModal_cancelButton">Cancel</button><button id="instanceDeleteModal_confirmButton">Delete</button>';
+        modal.lastChild.onclick=()=>{
+          modal.remove();canvas.firstChild.remove();
+          setTimeout(()=>{canvas.innerHTML='<a id="flow_trigger_text_toggle" href="#">Add a trigger</a><button>Add an Action, Flow Logic, or Subflow</button>';},220);
+        };
+        document.body.append(modal);
+      };
+    });
+    await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});await marked.waitFor();
+    await page.getByRole('button',{name:'Delete',exact:true}).click();
+    await page.locator('#instanceDeleteModal_confirmButton').click();
+    await page.waitForFunction(()=>document.activeElement.textContent==='Add an Action, Flow Logic, or Subflow' && document.activeElement.hasAttribute('data-flowkeys-insertion-target'));
+    await page.keyboard.press('ArrowUp');await page.waitForFunction(()=>document.activeElement.id==='flow_trigger_text_toggle');
+    console.log('PASS confirmed Record deletion restores keyboard navigation after a delayed redraw or an empty canvas');
     await page.goto(fixture);
     await (await ctx.newCDPSession(page)).send('Emulation.setUserAgentOverride',{userAgent:await page.evaluate(()=>navigator.userAgent),platform:mac?'MacIntel':'Win32'});
     await page.evaluate(()=>{
@@ -811,6 +876,24 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await choiceQuery.fill('High');assert.equal(await panel.getByRole('option').count(),1);
     await choiceQuery.press('Enter');
     assert.equal(await page.locator('#condition').inputValue(),'2');
+    await page.waitForFunction(()=>!document.querySelector('.select2-drop') && document.activeElement?.closest('[data-flowkeys-panel],.componentInstance'));
+    await page.locator('#condition').evaluate(select=>{
+      const box=select.previousElementSibling;
+      box.classList.add('select2-dropdown-open');
+      box.insertAdjacentHTML('afterbegin','<input class="select2-focusser" id="choice-proxy">');
+      const menu=document.createElement('div');
+      menu.className='select2-drop select2-drop-active';
+      menu.innerHTML='<input id="choice-proxy_search"><ul><li class="select2-result-selectable"><span class="select2-result-label">1 - Critical</span></li></ul>';
+      const search=menu.firstChild,label=menu.querySelector('span');
+      select.value='1';
+      search.oninput=()=>setTimeout(()=>{label.textContent='2 - High';},180);
+      search.onkeydown=e=>{if(e.key==='Enter') select.value='1';};
+      label.onmouseup=()=>{select.value='2';menu.remove();box.classList.remove('select2-dropdown-open');};
+      document.body.append(menu);search.focus();
+    });
+    await page.locator('#choice-proxy_search').fill('High');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#condition').value==='2');
     console.log('PASS row-specific Choice operator → value search → native Select2 selection');
     await page.evaluate(()=>{
       const card=document.createElement('section');card.className='trigger-section';
@@ -951,15 +1034,33 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(()=>document.activeElement.id==='fixture-person');
     assert.equal(await dynamic.locator('.colrow[data-selected]').getAttribute('data-selected'),people[1]);
     console.log('PASS duplicate assignee identity, reference statuses, exact Enter commit, Escape and focus after replacement');
+    await dynamic.evaluate(card=>{
+      const form=document.createElement('div');
+      form.innerHTML='<div class="select2-reference"><abbr role="button" class="select2-search-choice-close">Clear group</abbr></div><input id="values_assignment_group_9" sn-atf-component-value="previous" value="previous"><button id="flow_action_btnDone" type="button">Save group</button>';
+      const clear=form.querySelector('abbr'),input=form.querySelector('input');
+      clear.onmousedown=()=>{input.value='';setTimeout(()=>input.setAttribute('sn-atf-component-value',''),180);};
+      form.lastChild.onclick=()=>{form.dataset.saved=input.getAttribute('sn-atf-component-value');};
+      card.append(form);
+    });
+    await dynamic.getByRole('button',{name:'Clear group'}).click();
+    await dynamic.getByRole('button',{name:'Save group'}).click();
+    await dynamic.locator('[data-saved=""]').waitFor();
+    await dynamic.locator('[data-saved]').evaluate(el=>el.remove());
+    console.log('PASS immediate Done waits for the cleared reference key');
     await page.goto(fixture);
     await page.evaluate(()=>{
       document.body.innerHTML='<main id="app-floweditor"><div class="instance-component-stage-container"><div class="stage-container"></div><article data-step-id="stage-action"><a id="flow_action_0_expand_form">Approval</a></article></div></main>';
       const area=document.querySelector('.stage-container');
+      const css=document.createElement('style');
+      css.textContent='.stage-container.isEmpty{visibility:hidden;opacity:0}';
+      document.head.append(css);
       let label='Add a Stage',version=0;
       function close() {
+        area.classList.toggle('isEmpty',label==='Add a Stage');
         area.innerHTML='<button id="addStageBtn-'+(++version)+'"></button>';
         const button=area.firstChild;button.textContent=label;
         button.onclick=()=>{
+          area.classList.remove('isEmpty');
           area.innerHTML='<button id="btn_StagesCreateNewPopover_qa" aria-expanded="false">New Stage</button>';
           const create=area.firstChild;
           create.onclick=()=>{
@@ -967,8 +1068,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
             create.setAttribute('aria-expanded',String(!open));
             if(open) {open.remove();return;}
             const form=document.createElement('div');form.className='stages-create-new-popover';
-            form.innerHTML='<input aria-label="Stage Name"><button type="button">Done</button>';area.append(form);
-            form.firstChild.focus();form.lastChild.onclick=()=>{label=form.firstChild.value;close();};
+            form.innerHTML='<button disabled>Done</button><input name="label" aria-label="Stage Name"><input name="value" aria-label="Value">';
+            area.append(form);
+            form.oninput=()=>{form.firstChild.disabled=!(form.children[1].value && form.children[2].value);};
+            form.firstChild.onclick=()=>{label=form.children[1].value;area.dataset.value=form.children[2].value;close();};
           };
         };
       }
@@ -982,6 +1085,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('ArrowUp');
     const stageSlot=page.locator('button[id^=addStageBtn-]');
     assert(await stageSlot.evaluate(el=>el===document.activeElement));
+    const appearanceButton=panel.getByRole('button',{name:ui('Settings','설정'),exact:true});
+    const appearanceModal=panel.getByRole('dialog',{name:ui('Settings','설정')});
+    await appearanceButton.click();await appearanceModal.getByRole('button',{name:'Stratosphere Light'}).click();
+    await appearanceModal.getByRole('button',{name:ui('Save','저장'),exact:true}).click();
+    await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
+    await page.waitForFunction(()=>document.activeElement.id.startsWith('addStageBtn-'));
+    assert(await stageSlot.evaluate(el=>el.checkVisibility({visibilityProperty:true,opacityProperty:true})));
     await page.keyboard.press('Enter');
     const newStage=page.getByRole('button',{name:'New Stage'});
     await page.waitForFunction(()=>document.activeElement.textContent==='New Stage');
@@ -990,10 +1100,22 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>document.activeElement.id.startsWith('addStageBtn-'));
     await page.keyboard.press('Enter');await newStage.press('Enter');
-    await page.getByRole('textbox',{name:'Stage Name'}).fill('QA Review');await page.getByRole('button',{name:'Done',exact:true}).click();
+    await page.waitForFunction(()=>document.activeElement.name==='label');
+    await page.keyboard.type('QA Review');
+    const finishStage=(mac?'Meta':'Control')+'+Enter';
+    await page.keyboard.press(finishStage);
+    assert.equal(await page.locator('.stages-create-new-popover').count(),1);
+    await page.keyboard.press('Enter');await page.keyboard.type('qa_review');
+    assert.equal(await page.getByRole('textbox',{name:'Value'}).inputValue(),'qa_review');
+    await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');
+    assert(await page.getByRole('textbox',{name:'Value'}).evaluate(el=>el===document.activeElement));
+    await page.keyboard.press(finishStage);
     await page.waitForFunction(()=>document.activeElement.textContent==='QA Review');
+    assert.equal(await page.locator('.stage-container').getAttribute('data-value'),'qa_review');
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'stage-action');
-    console.log('PASS Stage navigation, nested Escape, Done, replacement slot and next action');
+    console.log('PASS Stage label and value, keyboard Done, focus after theme reset, nested Escape and next action');
+    const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark']));
     // Model Studio's active header, opaque form and insertion row in a light canvas.
     await page.evaluate(()=>{
       const sample=document.createElement('div');sample.id='rail-fixture';
@@ -1001,8 +1123,6 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       sample.innerHTML='<article data-step-id="rail" data-flowkeys-card><header class="section-item" style="background:pink"><div class="sect-main" style="background:pink;height:32px"><a id="flow_action_rail_expand_form">Ask For Approval</a></div></header><form style="background:white;height:48px;margin:0"></form></article><div data-flowkeys-insertion-row><div style="background:white;height:32px">Add an Action</div></div>';
       document.body.append(sample);
     });
-    const appearanceButton=panel.getByRole('button',{name:ui('Settings','설정'),exact:true});
-    const appearanceModal=panel.getByRole('dialog',{name:ui('Settings','설정')});
     const font=appearanceModal.locator('#fk-font');
     const tile=name=>appearanceModal.getByRole('button',{name,exact:true});
     const selected=appearanceModal.locator('.fk-tile[aria-pressed=true]');
@@ -1113,7 +1233,6 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await tile('Quantum Lilac').click();await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
     }
     await appearanceModal.locator('#fk-cancel').click();
-    const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
     await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark','appearancePosition']));
     await setMode('dark');
     await extWorker.evaluate(()=>chrome.storage.local.set({appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
