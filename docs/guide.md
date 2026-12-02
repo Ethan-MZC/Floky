@@ -40,6 +40,7 @@ Field results show current values in bold beside their labels. If you set **Cond
 | In a single-line text field | Enter | Move to the next available field. At the last field, return to the field list. |
 | Adding a step | N, then Enter | Jump to an insertion point and show the step types. On **Add Trigger**, open trigger search. |
 | In the step type chooser | ← / →, then Enter | Choose Action, Flow Logic, or Subflow. Esc returns to the insertion point. |
+| Opening Flow Logic | Type, then Enter | Type a name such as `else if` immediately. Enter chooses the first matching enabled item. |
 | In a picker | Type, ↑ / ↓, Enter | Filter and select. The highlighted field result also outlines and reveals its control on the canvas. While browsing results, type to keep searching or press `/` to replace the query. |
 | In a field opened from search | Esc | Return to the previous field list with its query and selection. Esc again returns to the card. Reopen with F to resume searching. |
 | After choosing a dropdown value or data pill, or on a checkbox or radio button | F | Search the same step’s fields. Type to replace the previous query. |
