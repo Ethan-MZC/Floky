@@ -18,7 +18,7 @@ If you already use an unpacked copy of Flow Keys, update the files in the same f
 
 ## Navigate a flow
 
-With an action selected, click **Duplicate** or **Annotation** in the Floky panel, or press **D** or **A**. Both commands work with the action collapsed or expanded.
+Select a step to see its available commands and their assigned keys. **Duplicate** (**D**) and **Annotation** (**A**) work with the action collapsed or expanded. While searching fields, expand **Step commands** below the results to access the same buttons.
 
 When adding **Flow Logic**, type directly in Studio’s **Search Flow Logics** field. Use the arrow keys to select an enabled result and **Enter** to insert it.
 

@@ -449,10 +449,16 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await command('f');
     assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 20, 24)');
     assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(45, 114, 210)');
+    const includePills=panel.getByRole('checkbox',{name:ui('Include data pill pickers','데이터 필 선택기도 표시')});
+    await lookup.fill('');
+    assert(await includePills.isVisible());
+    const plainCount=await panel.getByRole('option').count();
+    await includePills.check();assert(await panel.getByRole('option').count()>plainCount);
+    await includePills.uncheck();assert.equal(await panel.getByRole('option').count(),plainCount);
     await lookup.fill('Select a field');
     if(process.env.FK_FIELD_PREVIEW) await panel.locator('section').screenshot({path:process.env.FK_FIELD_PREVIEW});
     assert.deepEqual(await page.locator('#fk-results [role=option]').allTextContents(),
-      ['Approval Field · Select a field','Journal Field · Select a field']);
+      ['Approval Field Select a field','Journal Field Select a field']);
     const previewed=page.locator('.dynamic-field_name [data-flowkeys-focus]');
     for(const [key,field] of [[null,'approval_field'],['ArrowDown','journal_field'],['ArrowUp','approval_field']]) {
       if(key) await lookup.press(key);
@@ -654,7 +660,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await between.locator('.instance-type-new').evaluate(el=>el.remove());
     await page.waitForFunction(()=>document.activeElement.matches('#between-test [data-isdroppable]'));
     await between.locator('article a').focus();
-    await panel.locator('#key-hint').filter({hasText:ui('N to add · F to find fields','N 추가 · F 필드 검색')}).waitFor();
+    await panel.locator('[data-card-action=add] kbd').filter({hasText:'N'}).waitFor();
+    assert.equal(await panel.locator('[data-card-action=field] kbd').innerText(),'F');
     const keyDialog=panel.locator('#fk-appearance');
     async function openKeys() {
       await panel.locator('#appearance').click();await keyDialog.locator('[data-view=keys]').click();
@@ -668,7 +675,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await recordKey(addKey,'j');assert.equal(await addKey.textContent(),'J');await keyDialog.locator('[type=submit]').click();
     await keyDialog.waitFor({state:'hidden'});
     await between.locator('article a').focus();
-    await panel.locator('#key-hint').filter({hasText:ui('J to add','J 추가')}).waitFor();
+    await panel.locator('[data-card-action=add] kbd').filter({hasText:'J'}).waitFor();
     assert.equal(await panel.locator('#help kbd[data-key=add]').textContent(),'J');
     await page.keyboard.press('n');assert(await between.locator('article a').evaluate(el=>el===document.activeElement));
     await page.keyboard.press('j');assert(await between.locator('[data-isdroppable]').evaluate(el=>document.activeElement===el));
@@ -731,6 +738,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         card.className='componentInstance instance-type-action';card.dataset.stepId=String(i);
         card.innerHTML='<a href="#" id="flow_action_'+i+'_expand_form">Action '+i+'</a><form class="inputFields" hidden><label>Message</label><textarea aria-label="Message"></textarea></form>';
         const form=card.querySelector('form');
+        if(i===8) card.firstChild.textContent='8. Ask For Approval';
         card.firstChild.onclick=e=>{e.preventDefault();form.hidden=!form.hidden;};
         for(const [op,id,parent] of [
           ['duplicate','flow_action_'+i+'_duplicate_component_instance_icon_'+i,card],
@@ -773,8 +781,14 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('Escape');
     await subject.locator('[aria-label="Action annotation text field"]').evaluate(el=>el.remove());
     assert(await subject.locator('form').isHidden());
-    await subject.locator('a').click();await lookup.waitFor();
+    await panel.locator('[data-card-action=field]').click();await lookup.waitFor();
+    const actionDetails=panel.locator('#card-actions');
+    assert.equal(await actionDetails.getAttribute('open'),null);
+    await actionDetails.locator('summary').click();assert(await panel.locator('[data-card-action=annotation]').isVisible());
+    await actionDetails.locator('summary').click();
     await lookup.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');
+    await panel.locator('[data-card-action=duplicate]').waitFor();
+    if(process.env.FK_CARD_PREVIEW) await panel.locator('section').screenshot({path:process.env.FK_CARD_PREVIEW});
     await page.keyboard.press('f');await lookup.waitFor();
     await lookup.pressSequentially('nf');assert.equal(await lookup.inputValue(),'nf');
     await lookup.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');
@@ -1212,7 +1226,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'stage-action');
     console.log('PASS Stage label and value, keyboard Done, focus after theme reset, nested Escape and next action');
     const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
-    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark']));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['floky.appearanceLight','floky.appearanceDark']));
     // Model Studio's active header, opaque form and insertion row in a light canvas.
     await page.evaluate(()=>{
       const sample=document.createElement('div');sample.id='rail-fixture';
@@ -1315,12 +1329,16 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await appearanceButton.click();assert.equal(await selected.textContent(),'Orbital Luminous');
     await chooseLight();await bodyRed.fill('175');
     const setHex=(label,color)=>appearanceModal.getByRole('textbox',{name:label+' HEX',exact:true}).fill(color);
+    const colorGroup=appearanceModal.locator('#fk-color-group');
+    assert.equal(await appearanceModal.locator('.fk-colors tbody tr:visible').count(),4);
     await setHex(ui('Header text','헤더 글자'),'#165432');
+    await colorGroup.selectOption('colorInputs');
     await setHex(ui('Input background','입력칸 배경'),'#123456');
     await setHex(ui('Control border','컨트롤 테두리'),'#345678');
+    await setHex(ui('Focus outline','포커스 테두리'),'#6789ab');
+    await colorGroup.selectOption('colorControls');
     await setHex(ui('Button text','버튼 글자'),'#456789');
     await setHex(ui('Data pill background','데이터 필 배경'),'#56789a');
-    await setHex(ui('Focus outline','포커스 테두리'),'#6789ab');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
     assert.equal(await page.locator('#rail-fixture header a').evaluate(n=>getComputedStyle(n).color),'rgb(22, 84, 50)');
     const styledForm=page.locator('#rail-fixture form');
@@ -1365,11 +1383,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await tile('Quantum Lilac').click();await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
     }
     await appearanceModal.locator('#fk-cancel').click();
-    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark','appearancePosition']));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['floky.appearanceLight','floky.appearanceDark','floky.appearancePosition']));
     await setMode('dark');
-    await extWorker.evaluate(()=>chrome.storage.local.set({appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
+    await extWorker.evaluate(()=>chrome.storage.local.set({'floky.appearance':{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
     await appearanceButton.click();assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');
-    await addPalette.click();assert.equal(await bodyRed.inputValue(),'16');assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
+    await addPalette.click();assert.equal(await bodyRed.inputValue(),'16');
+    await colorGroup.selectOption('colorAccents');
+    assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
     await appearanceModal.locator('#fk-cancel').click();
     await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
@@ -1407,7 +1427,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const rect=await appearanceModal.boundingBox();assert(rect.x>=0 && rect.y>=0 && rect.x+rect.width<=801 && rect.y+rect.height<=601);
     await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS global reset with legacy colors, draggable panel and dialog, reload and viewport resize');
-    const customCount=()=>extWorker.evaluate(async()=>(await chrome.storage.local.get('paletteLibrary')).paletteLibrary?.custom.length || 0);
+    const customCount=()=>extWorker.evaluate(async()=>(await chrome.storage.local.get('floky.paletteLibrary'))['floky.paletteLibrary']?.custom.length || 0);
     const existing=await customCount();
     await appearanceButton.click();await addPalette.click();
     await appearanceModal.locator('#fk-palette-name').fill('QA palette');
@@ -1428,12 +1448,38 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await save.click();await appearanceModal.waitFor({state:'hidden'});assert.equal(await customCount(),9);
     await appearanceButton.click();assert.equal(await tile('QA palette').count(),0);await addPalette.click();
     await extWorker.evaluate(async()=>{
-      const {paletteLibrary}=await chrome.storage.local.get('paletteLibrary');
-      await chrome.storage.local.set({paletteLibrary:{...paletteLibrary,revision:crypto.randomUUID()}});
+      const key='floky.paletteLibrary';
+      const current=await chrome.storage.local.get(key);
+      await chrome.storage.local.set({[key]:{...current[key],revision:crypto.randomUUID()}});
     });
     await save.click();await appearanceModal.getByRole('alert').filter({hasText:ui(/another tab/,/다른 탭/)}).waitFor();
     assert.equal(await customCount(),9);await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS direct custom palettes, editing, ten-slot limit, removal, cancellation and stale edits');
+    const legacySettings={
+      appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'},
+      appearancePosition:{panel:'top-left',modal:'center'},appearanceLight:{mode:'studio'},appearanceDark:{mode:'studio'},
+      panelPosition:'bottom-left',modalPosition:'top-right',shortcuts:{duplicate:'Q'},
+      paletteLibrary:{custom:[],hidden:['Quantum Lilac'],revision:'existing'}
+    };
+    await page.reload();
+    await extWorker.evaluate(async settings=>{
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({...settings,'floky.panelPosition':'top-left',unrelated:'keep'});
+    },legacySettings);
+    await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();await position.click();
+    assert.equal(await appearanceModal.locator('#fk-panel-position').inputValue(),'top-left');
+    const migrated=await extWorker.evaluate(()=>chrome.storage.local.get(null));
+    for(const [name,value] of Object.entries(legacySettings)) {
+      assert(!Object.hasOwn(migrated,name),name);
+      assert.deepEqual(migrated['floky.'+name],name==='panelPosition'?'top-left':value);
+    }
+    assert.equal(migrated.unrelated,'keep');assert.equal(migrated['floky.storageVersion'],1);
+    await extWorker.evaluate(()=>chrome.storage.local.set({shortcuts:'unrelated later value'}));
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    const reactivated=await extWorker.evaluate(()=>chrome.storage.local.get(['shortcuts','floky.shortcuts']));
+    assert.deepEqual(reactivated,{shortcuts:'unrelated later value','floky.shortcuts':legacySettings.shortcuts});
+    console.log('PASS one-time settings migration, prefixed values take precedence, unrelated keys survive');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB and HEX synchronization and validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);

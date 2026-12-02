@@ -1,7 +1,31 @@
-importScripts('shortcuts.js');
-const editorFiles=['shortcuts.js','appearance.js','editor.js'];
+importScripts('storage-keys.js','shortcuts.js');
+const editorFiles=['storage-keys.js','shortcuts.js','appearance.js','editor.js'];
+const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
+
+// Finish copying before removing old keys. After an interruption, the next
+// activation keeps any prefixed values already written and completes cleanup.
+function migrateSettings() {
+  return navigator.locks.request('flow-keys-settings',async()=>{
+    const versionKey='floky.storageVersion';
+    const storage=chrome.storage.local;
+    if((await storage.get(versionKey))[versionKey]>=1) return;
+    const names=Object.values(keys);
+    const oldNames=names.map(name=>name.slice('floky.'.length));
+    const state=await storage.get([...names,...oldNames]);
+    const copies={}, obsolete=[];
+    for(const [i,name] of names.entries()) {
+      const oldName=oldNames[i];
+      if(!Object.hasOwn(state,oldName)) continue;
+      if(!Object.hasOwn(state,name)) copies[name]=state[oldName];
+      obsolete.push(oldName);
+    }
+    if(Object.keys(copies).length) await storage.set(copies);
+    if(obsolete.length) await storage.remove(obsolete);
+    await storage.set({[versionKey]:1});
+  });
+}
 
 // Runs in the Studio shell. Its lifetime is the top document that owns the
 // user's activeTab grant. Execution details can replace the editor beneath it.
@@ -52,6 +76,7 @@ chrome.action.onClicked.addListener(async tab => {
       await indicator(tab.id, "PDI", chrome.i18n.getMessage("needPdi"));
       return;
     }
+    await migrateSettings();
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true }, files: editorFiles
     });
@@ -102,17 +127,18 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     // The extension worker shares a lock across Studio tabs and instance origins.
     navigator.locks.request('flow-keys-settings',async()=>{
       const value=message.value;
-      const current=await chrome.storage.local.get(['paletteLibrary','shortcuts']);
-      if(value.paletteLibrary) {
-        if((current.paletteLibrary?.revision ?? null)!==message.previousRevision) return 'paletteConflict';
-        if(!Array.isArray(value.paletteLibrary.custom) || value.paletteLibrary.custom.length>10) return 'error';
+      const current=await chrome.storage.local.get([keys.library,keys.shortcuts]);
+      const library=value[keys.library], shortcuts=value[keys.shortcuts];
+      if(library) {
+        if((current[keys.library]?.revision ?? null)!==message.previousRevision) return 'paletteConflict';
+        if(!Array.isArray(library.custom) || library.custom.length>10) return 'error';
       }
-      if(value.shortcuts) {
-        if(!flowKeysShortcuts.valid(value.shortcuts)) return 'error';
-        const saved=flowKeysShortcuts.read(current.shortcuts);
+      if(shortcuts) {
+        if(!flowKeysShortcuts.valid(shortcuts)) return 'error';
+        const saved=flowKeysShortcuts.read(current[keys.shortcuts]);
         if(Object.keys(saved).some(id=>saved[id]!==message.initialShortcuts?.[id])) return 'shortcutConflict';
       }
-      if(Object.keys(value).some(k=>!['paletteLibrary','appearanceLight','appearanceDark','panelPosition','modalPosition','shortcuts'].includes(k))) return 'error';
+      if(Object.keys(value).some(k=>![keys.library,keys.light,keys.dark,keys.panel,keys.modal,keys.shortcuts].includes(k))) return 'error';
       await chrome.storage.local.set(value);
       return 'saved';
     }).then(respond,()=>respond('error'));

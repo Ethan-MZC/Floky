@@ -234,10 +234,10 @@
     "message": "Search for “$1” in a new field"
   },
   "resultsFound": {
-    "message": "Matches: $1 · ↑↓ to move · Enter to select · Esc to go back"
+    "message": "Matches: $1"
   },
   "noMatches": {
-    "message": "No matches · Esc to go back"
+    "message": "No matches"
   },
   "findConditions": {
     "message": "Find conditions and buttons"
@@ -435,8 +435,22 @@
     "message": "Step selected"
   },
   "cardKeys": {
-    "message": "↑↓ for steps and insertion points · Enter to edit · $1 to add · $2 to find fields · $3 Done · $4 Cancel · $5 Delete"
+    "message": "↑↓ to move · Enter to edit"
   },
+  "stepActions": {
+    "message": "Step commands"
+  },
+  "finderKeys": {
+    "message": "↑↓ to move · Enter to select · Esc to go back"
+  },
+  "includePills": {
+    "message": "Include data pill pickers"
+  },
+  "colorGroup": {"message":"Color group"},
+  "colorSurfaces": {"message":"Body and header"},
+  "colorAccents": {"message":"Labels and accents"},
+  "colorInputs": {"message":"Inputs and focus"},
+  "colorControls": {"message":"Buttons and data pills"},
   "inputKeys": {
     "message": "Enter a value · Esc to return to the step"
   },

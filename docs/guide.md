@@ -30,6 +30,8 @@ git pull --ff-only
 
 For a ZIP installation, extract the updated files into the original extension folder. In either case, open `chrome://extensions`, click **Reload** on the existing extension, then refresh the Workflow Studio tab and activate Floky. Updating the same unpacked installation preserves its local shortcut and palette settings.
 
+Starting in 0.25.1, Floky stores settings under the `floky.` prefix in `chrome.storage.local`, including `floky.shortcuts` and `floky.paletteLibrary`. On first activation after updating, it moves its previous settings to the new keys. If both keys exist, the prefixed value takes precedence.
+
 ## Edit several fields in one action
 
 1. With Floky active, focus **Ask For Approval** and press **F**. Type `approval field` and use ↑ or ↓ to highlight the selector. The matching control is outlined on the canvas. Press **Enter** to open it.
@@ -38,9 +40,9 @@ For a ZIP installation, extract the updated files into the original extension fo
 
 To revisit the list you came from, press **Esc**. Floky restores the query and highlights the previous result. In an **If** step, you can search by position as well as name. For example, `group 1 condition 2 OR` finds the OR control on that row.
 
-Field results show current values in bold beside their labels. If you set **Condition Label** to `something`, you can find it by typing `something`. The panel updates as you edit the text.
+Field results show the field name on the left and its current value on the right. Hover over a shortened value to read it in full. If you set **Condition Label** to `something`, you can find it by typing `something`. With an empty search, select **Include data pill pickers** to see pickers alongside their fields. Typing a query also searches these pickers.
 
-With an action selected, **Annotation** opens its Studio comment editor. Type the note and press **Enter** to save. **Duplicate** asks Studio to copy the selected action. Both controls appear in the panel for collapsed and expanded actions when Studio offers the corresponding command.
+With an action selected, choose **Annotation** to open its Studio comment editor, or **Duplicate** to copy the action. Press **Enter** to save an annotation. Both commands appear alongside the other available step commands, with the assigned shortcut on each button. During field search, expand **Step commands** beneath the results to reach them.
 
 ## Appearance
 
@@ -53,7 +55,7 @@ Open the panel’s gear and choose **Appearance**. Start with **+ Custom**, or u
 | Fields | Input background, input text, control border, focus outline |
 | Buttons and data pills | Separate background and text colors for each |
 
-Type RGB values or a three- or six-digit HEX value. The preview reflects edits before you save. The **Font** selector applies to the canvas palette. Floky uses its bundled AnonymicePro Nerd Font Propo in its own panel and settings, with system fallback for missing glyphs.
+Choose a **Color group**, then enter RGB values or a three- or six-digit HEX value. You can switch groups and preview the combined changes before saving. The **Font** selector applies to the canvas palette. Floky uses its bundled AnonymicePro Nerd Font Propo in its own panel and settings, with system fallback for missing glyphs.
 
 ## Keyboard guide
 

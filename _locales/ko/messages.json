@@ -231,10 +231,10 @@
     "message": "필드명 또는 현재 값 검색"
   },
   "resultsFound": {
-    "message": "검색 결과 $1개 · ↑↓ 이동 · Enter 선택 · Esc 돌아가기"
+    "message": "검색 결과 $1개"
   },
   "noMatches": {
-    "message": "검색 결과 없음 · Esc 돌아가기"
+    "message": "검색 결과 없음"
   },
   "findConditions": {
     "message": "조건 및 버튼 검색"
@@ -417,8 +417,22 @@
     "message": "단계 선택됨"
   },
   "cardKeys": {
-    "message": "↑↓ 단계·삽입 위치 이동 · Enter 편집 · $1 추가 · $2 필드 검색 · $3 완료 · $4 취소 · $5 삭제"
+    "message": "↑↓ 이동 · Enter 편집"
   },
+  "stepActions": {
+    "message": "단계 명령"
+  },
+  "finderKeys": {
+    "message": "↑↓ 이동 · Enter 선택 · Esc 돌아가기"
+  },
+  "includePills": {
+    "message": "데이터 필 선택기도 표시"
+  },
+  "colorGroup": {"message":"색상 그룹"},
+  "colorSurfaces": {"message":"본문과 헤더"},
+  "colorAccents": {"message":"레이블과 강조선"},
+  "colorInputs": {"message":"입력칸과 포커스"},
+  "colorControls": {"message":"버튼과 데이터 필"},
   "inputKeys": {
     "message": "값 입력 · Esc 단계로"
   },
