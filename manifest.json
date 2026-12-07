@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Floky",
-  "version": "0.26.1",
+  "version": "0.26.2",
   "default_locale": "en",
   "minimum_chrome_version": "125",
   "description": "__MSG_description__",
