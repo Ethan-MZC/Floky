@@ -37,8 +37,8 @@ jobs:
             if (!res.ok) throw new Error(path + ' returned ' + res.status + ': ' + await res.text());
             return res.json();
           }
-          const manifest = await api('/contents/manifest.json?ref=' + GITHUB_SHA);
-          const { version } = JSON.parse(Buffer.from(manifest.content, 'base64').toString('utf8'));
+          const file = await api('/contents/manifest.json?ref=' + GITHUB_SHA);
+          const { name, version } = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
           if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Invalid manifest version: ' + version);
           const tag = 'v' + version;
           const release = await api('/releases/tags/' + tag, { optional: true });
@@ -50,7 +50,7 @@ jobs:
             if (ref && (await api('/commits/' + tag)).sha !== GITHUB_SHA) throw new Error(tag + ' points to another commit');
             const notes = await api('/contents/docs/releases/' + version + '.md?ref=' + GITHUB_SHA, { optional: true });
             const created = await api('/releases', { body: {
-              tag_name: tag, target_commitish: GITHUB_SHA, name: manifest.name + ' ' + version,
+              tag_name: tag, target_commitish: GITHUB_SHA, name: name + ' ' + version,
               body: notes ? Buffer.from(notes.content, 'base64').toString('utf8').trim() : undefined,
               generate_release_notes: true, draft: false, prerelease: false
             } });
