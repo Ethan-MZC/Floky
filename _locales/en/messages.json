@@ -23,6 +23,7 @@
   "workspaceWaiting": { "message": "Waiting for flow" },
   "workspaceChat": { "message": "Chat" },
   "stepInputs": { "message": "Step inputs" },
+  "diagramConditions": { "message": "Conditions" },
   "chatSend": { "message": "Send" },
   "chatPlaceholder": { "message": "Ask about this flow…" },
   "chatSummary": { "message": "Flow summary" },

@@ -23,6 +23,7 @@
   "workspaceWaiting": { "message": "Flow 연결 대기 중" },
   "workspaceChat": { "message": "대화" },
   "stepInputs": { "message": "단계 입력값" },
+  "diagramConditions": { "message": "조건" },
   "chatSend": { "message": "보내기" },
   "chatPlaceholder": { "message": "이 Flow에 대해 물어보세요…" },
   "chatSummary": { "message": "Flow 요약" },
