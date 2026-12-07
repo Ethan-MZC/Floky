@@ -11,6 +11,8 @@ Floky targets the editable Workflow Studio flow canvas on HTTPS `*.service-now.c
 
 During the Australia check, Studio briefly reopened the draft read-only. Reloading and choosing **Edit flow** restored editing. Activation and runtime execution were outside this check.
 
+On December 7, 2026, the **Floky QA - Diagram card annotations** PDI draft verified the native side panel. Clicking step 37 on the board selected the matching notification under **false**. A new annotation appeared below its diagram title after pressing **Done** and remained after refreshing Studio. The adjacent Else and End Flow cards had no annotation row.
+
 Use the [release QA checklist](../QA.md) to repeat these checks and record editing, persistence, and execution results for another build.
 
 ## Get started
@@ -59,10 +61,24 @@ Choose a **Color group**, then enter RGB values or a three- or six-digit HEX val
 
 ## Keyboard guide
 
+The **Flow diagram** button in the sidebar shows the trigger, stages, steps, branches and condition summaries available in the current editor. It includes collapsed steps when Studio keeps them loaded. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
+
+The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Titles, annotations, the legend and zoom controls use the bundled AnonymicePro Nerd Font Propo with system fallback for missing glyphs.
+
+Drag empty map space or scroll horizontally and vertically to follow a branch. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom at the pointer from 25% to 300%. The lower-left minimap outlines the visible area. Use its **−** and **+** buttons to change scale or click the percentage to return to 100%. The selected-step control at the top brings the current step back into view.
+
+Follow **true** into the body of an If and **false** into its Else If, Else, or continuation. An **End Flow** card ends its path. Select the arrow in the corner of a card to open its Studio properties and see the available fields, values, and conditions underneath the diagram card. Select the arrow again to fold the diagram details. Selecting the card body centers the step in Studio. Scrolling follows your system’s reduced-motion preference.
+
+![The selected Log error card with its annotation, Level and Message. Its true path reaches End Flow while the false path continues through Else If.](images/diagram-properties.png)
+
+When opening the sidebar from field search, continue typing in its search box. When editing a Studio field, click an empty part of the canvas to resume at your selection. You can also use Chrome’s pane navigation to return to Studio with **Ctrl+F6** on Windows or **⌘+Option+↓** to cycle panes on macOS. Once in Studio, the diagram shortcut keeps the caret in the editor.
+
 The table shows the defaults. In **Settings → Keyboard shortcuts**, click the current key. When **Press a key** appears, press its replacement. The seven letter commands accept A–Z regardless of case and display uppercase. Each needs a different letter. Field search while typing accepts F1–F12. Finish accepts Ctrl+Enter on Windows or ⌘+Enter on macOS, optionally with Shift. **Esc** cancels recording. **Save** applies the keys across Studio tabs in this Chrome profile. To reassign the shortcut that opens Floky itself, use `chrome://extensions/shortcuts`.
 
 | When | Keys | What happens |
 | --- | --- | --- |
+| In Studio or the open Floky sidebar | ⌘+Shift+K / Ctrl+Shift+K | With the sidebar open, turn off Floky. Press again to reopen it. |
+| With the sidebar open | Option+Shift+G / Alt+Shift+G | Show or hide the live flow diagram. |
 | On the canvas | ↑ / ↓ | Move between steps, stage positions, and insertion points, including empty branches. |
 | On a step | Enter / F | Open the step or search its fields and controls. |
 | On a collapsed or expanded action | D / A | Duplicate the action or edit its annotation. Both commands also appear as buttons in the Floky panel when Studio offers them. |
@@ -101,6 +117,6 @@ node workflow-studio.test.cjs
 
 Set the release version in `manifest.json` in the PR. Use a patch bump for fixes, a minor bump for new features, and a major bump for breaking changes. Use a version higher than previous releases and distributed test builds.
 
-After a version change merges to `main`, the [release workflow](https://github.com/Ethan-MZC/Floky/actions/workflows/release.yml) publishes `vX.Y.Z` at the merge commit with GitHub-generated release notes. Published versions are skipped on retries. Maintainers can rerun the workflow on `main` from the Actions tab.
+Add a changelog entry and write user-facing release notes in `docs/releases/X.Y.Z.md`. After a version change merges to `main`, the workflow publishes `vX.Y.Z` at the merge commit and includes those notes with GitHub’s generated changes. Published versions are skipped on retries. [Release workflow](https://github.com/Ethan-MZC/Floky/actions/workflows/release.yml)
 
 [MIT license](../LICENSE)
