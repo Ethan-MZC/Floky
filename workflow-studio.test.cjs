@@ -113,7 +113,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         page.waitForEvent('framenavigated',{predicate:frame=>frame.parentFrame() && frame.url()===url}),
         page.locator('iframe').evaluate((el,url)=>{el.src=url;},url)
       ]);
-      await frame.locator('body').evaluate(body=>{body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="one">Record Created</article><article data-step-id="two">Log</article></section></main>';});
+      await frame.locator('body').evaluate(body=>{
+        document.title=location.pathname.split('/').pop();
+        body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="one">Record Created</article><article data-step-id="two">Log</article></section></main>';
+      });
     };
     await mountCanvas(editorUrl+'&view=execution');
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
@@ -121,12 +124,40 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await child.locator('[data-flowkeys-panel]').waitFor({timeout:5000});
     await page.keyboard.press('ArrowDown');
     assert.equal(await child.locator('[data-flowkeys-card]').getAttribute('data-step-id'),'two');
+    await child.locator('#layout').click();
+    await child.locator('[data-native-panel]').waitFor({state:'attached'});
+    const flowPanel="document.querySelector('main').shadowRoot";
+    await inSidePanel(flowPanel+".getElementById('diagram').click()");
+    const waitForFlow=url=>inSidePanel(`new Promise(resolve=>{
+      const panel=${flowPanel};const poll=()=>{if(panel.querySelector('.fk-node') && panel.querySelector('.fk-diagram-heading')?.textContent===${JSON.stringify(new URL(url).pathname.split('/').pop())}) resolve(true);else requestAnimationFrame(poll);};poll();
+    })`);
+    await waitForFlow(editorUrl);
+    const nextUrl=editorUrl.replace('/example','/another-flow');
+    await mountCanvas(nextUrl);
+    await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
+    await waitForFlow(nextUrl);
+    assert(await inSidePanel(`${flowPanel}.querySelector('header #appearance + #fk-chat svg')!==null && ${flowPanel}.querySelector('header').getBoundingClientRect().top===0`));
+    await inSidePanel(`(()=>{const panel=${flowPanel};panel.getElementById('fk-chat').click();
+      panel.querySelector('.chat-prompts button').click();
+      const draft=panel.querySelector('textarea');draft.value='Follow up';draft.dispatchEvent(new Event('input'));})()`);
+    await mountCanvas(editorUrl);
+    await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
+    await waitForFlow(editorUrl);
+    assert.deepEqual(await inSidePanel(`[${flowPanel}.querySelectorAll('.chat-message').length,${flowPanel}.querySelector('textarea').value]`),[0,'']);
+    await mountCanvas(nextUrl);
+    await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
+    await waitForFlow(nextUrl);
+    assert.deepEqual(await inSidePanel(`[${flowPanel}.querySelectorAll('.chat-message').length,${flowPanel}.querySelector('textarea').value]`),[2,'Follow up']);
+    await inSidePanel(flowPanel+".getElementById('diagram').click()");
+    assert(await inSidePanel(`${flowPanel}.querySelector('#fk-chat-view').hidden && ${flowPanel}.querySelector('.fk-diagram-heading').getBoundingClientRect().height>0`));
+    await inSidePanel(flowPanel+".querySelector('#layout').click()");
+    await child.locator('[data-native-panel]').waitFor({state:'detached'});
     await child.getByRole('button',{name:ui('Turn off','끄기')}).click();
     await mountCanvas(editorUrl+'&view=execution');
     await mountCanvas(editorUrl);
     await page.waitForTimeout(650);
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
-    console.log('PASS same-flow iframe return, single keyboard handler and explicit off');
+    console.log('PASS native diagram reconnects across Flow switches, per-flow chat and draft restore, execution return and explicit off');
     await page.goto(fixture);
     await page.evaluate(()=>{
       document.body.innerHTML=`<main id="app-floweditor"><section class="trigger-section"><article class="componentInstance"><a id="flow_trigger_expand_form">Record Created</a></article></section>
@@ -450,11 +481,26 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.locator('#instancegroup_true0').evaluate(a=>a.click());
     await page.waitForFunction(()=>!document.querySelector('[data-step-id="branch-test-3"]'));
     assert(await hiddenCard());
-    await whenDiagram(g=>{const open=g.querySelector('.fk-false .fk-action')?.parentElement.querySelector('.fk-open');if(open) {open.click();return true;}});
+    await whenDiagram(g=>{
+      const card=g.querySelector('.fk-false button.fk-action');
+      if(!card) return;
+      card.focus();card.click();
+      card.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      return true;
+    });
     await page.waitForFunction(()=>document.querySelector('[data-step-id="branch-test-5"] form'));
     assert.equal(await page.locator('#instancegroup_false0').count(),1);
     assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('Message 5')));
-    console.log('PASS initially unmounted branches, nested reveal, refolded annotations and exact duplicate-title properties');
+    const messages=await inSidePanel(`(()=>{
+      const root=${nativeUi};root.getElementById('fk-chat').click();
+      root.querySelector('.chat-prompts button:first-child').click();
+      const input=root.querySelector('.chat-compose textarea');input.value='#5';
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const replies=[...root.querySelectorAll('.chat-message.reply')].map(el=>el.textContent);
+      root.getElementById('fk-chat').click();return replies;
+    })()`);
+    assert.match(messages[0],/Action/);assert.match(messages[1],/false/);assert.match(messages[1],/Branch note 5/);
+    console.log('PASS initially unmounted branches, immediate card click and Enter during reveal, exact properties and local chat lookup');
     await inSidePanel(nativeUi+".querySelector('#diagram').click()");
     await whenDiagram(g=>g.hidden);
     await page.evaluate(()=>{

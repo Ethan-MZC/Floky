@@ -2413,7 +2413,7 @@
   function leaveEditor() {
     let watched=false;
     try {watched=window!==top && !!top.flowKeysStopWatching;} catch { /* Separate origin. */ }
-    stop(!watched);
+    stop(!watched && !session?.docked());
   }
   function stop(notify=false) {
     session?.end();session=null;
@@ -2422,7 +2422,7 @@
       chrome.runtime?.sendMessage('flow-keys-off').catch(()=>{});
     }
   }
-  globalThis.flowKeysController={probe,invoke(toggleSidebar=false){
+  globalThis.flowKeysController={probe,suspend:()=>stop(false),invoke(toggleSidebar=false){
     if(toggleSidebar && session?.docked()) {stop(true);return false;}
     if(session) session.arm();else start();
     return true;

@@ -404,24 +404,35 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const layout=block('fk-diagram-layout');layout.append(legend,notice,scroll);
   const overview=block('fk-overview');
   layout.append(overview);
-  view.addEventListener('click',async event=>{
+  view.addEventListener('click',event=>{
     const control=event.target.closest('button');
     if(!control) return;
     const open=control.classList.contains('fk-open'),id=open?control.id.slice(0,-5):control.id;
+    pick(id,open);
+  });
+  async function pick(id,open,openOnly=false) {
+    if(openOnly && jump?.step===id) {jump.openDetails=true;return;}
     let target=targets.get(id);
-    if(!target || scan) return;
+    if(!target || scan || view.hidden) return;
     jump?.abort();
-    if(open && detailTarget && detailTarget.el===target.el) {detailTarget=null;refresh();return;}
+    jump=null;
+    if(open && detailTarget && detailTarget.el===target.el) {
+      if(!openOnly) {detailTarget=null;refresh();}
+      return;
+    }
     if(detailTarget?.el!==target.el) detailTarget=null;
-    const request=new AbortController();jump=request;
+    const request=new AbortController();jump=request;request.step=id;request.openDetails=open;
     if(target.path?.length) target=await revealStep(id,target.path,request.signal);
     if(request.signal.aborted) return;
-    const selected=target?.el?.isConnected && await goTo(target.el,open?target.opener:target.header,request.signal,open);
+    const details=request.openDetails;
+    let selected=target?.el?.isConnected && await goTo(target.el,details?target.opener:target.header,request.signal,details);
+    if(selected && !details && request.openDetails && !request.signal.aborted)
+      selected=await goTo(target.el,target.opener,request.signal,true);
     if(request.signal.aborted) return;
-    if(open && selected) {detailTarget=target;detailWasVisible=false;}
+    if(request.openDetails && selected) {detailTarget=target;detailWasVisible=false;}
     jump=null;notice.textContent=selected ? '' : msg('diagramExpandBranch');
     schedule();
-  });
+  }
   function lane(title,nodes,kind='') {
     const el=block('fk-lane '+kind),path=sequence(nodes);
     el.classList.toggle('fk-stops',path.classList.contains('fk-stops'));
@@ -568,6 +579,6 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     if(view.hidden) return null;
     return path.find(el=>targets.has(keys.get(el)));
   }
-  return {refresh,input,selection,close,follow,stepAt,get graph(){return space.firstElementChild;},
+  return {refresh,input,selection,close,follow,stepAt,openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
     get selectedId(){return selected?.id;},get revision(){return followRevision;}};
 };

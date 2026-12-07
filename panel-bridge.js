@@ -64,6 +64,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     if(port.name!=='floky-panel' || port.sender?.url?.split('?')[0]!==chrome.runtime.getURL('sidepanel.html')) return;
     disconnectActive?.();
     disconnectActive=disconnect;
+    const flowUrl=location.href;
     let focusOnOpen=openingFocus || captureFocus();openingFocus=null;
     // Chrome owns pane focus. A click on empty canvas can resume the old field
     // without letting the canvas background discard its caret on mousedown.
@@ -93,6 +94,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     const ids=new WeakMap();
     let controls=new Map(), sequence=0, acknowledged=0, pending=0, lastGraph=null;
     const changedCards=new Set();
+    let title='';
     function snapshot(node) {
       if(node.nodeType===Node.TEXT_NODE) return node.textContent;
       const tag=node.localName;
@@ -111,7 +113,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
       }
       if(tag==='input') {view.value=node.value;view.checked=node.checked;}
       // The graph is sent separately. Its buttons use stable step IDs.
-      if(!node.hidden && !node.classList.contains('fk-map-space')) view.children=Array.from(node.childNodes,snapshot);
+      if(node.classList.contains('fk-diagram-heading') && title) {
+        view.attrs.title=title;view.children=[title];
+      } else if(!node.hidden && !node.classList.contains('fk-map-space')) view.children=Array.from(node.childNodes,snapshot);
       return view;
     }
     function send() {
@@ -119,7 +123,8 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
       const graph=diagram.graph;
       const fullGraph=graph && graph!==lastGraph ? snapshot(graph) : null;
       const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
-      port.postMessage({section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,
+      title=document.querySelector('#header-title-input')?.value || document.title;
+      port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,
         scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
       lastGraph=graph;changedCards.clear();
     }
@@ -141,6 +146,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     ui.host.addEventListener('floky-diagram-follow',schedule);
     ui.host.addEventListener('floky-diagram-picked',rememberCanvas);
     port.onMessage.addListener(event=>{
+      if(location.href!==flowUrl || (event.flowUrl && event.flowUrl!==flowUrl)) return;
       if(event.type==='ready') {
         if(focusOnOpen && !focusOnOpen.finder) restoreFocus(focusOnOpen);
         focusOnOpen=null;return;
@@ -148,7 +154,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
       const target=typeof event.control==='string' && /^fk-step-\d+(?:-open)?$/.test(event.control)
         ? ui.getElementById(event.control) : controls.get(event.control);
       if(!target || !section.contains(target) || target.closest('[hidden],:disabled') || target.id!=='off' && ui.querySelector('dialog[open]')) return;
-      if(event.type==='input' && target.matches('input[role=combobox]')) {
+      if(event.type==='open-step' && target.matches('button.fk-node') && ui.getElementById(target.id+'-open')) {
+        diagram.openStep(target.id);
+      } else if(event.type==='input' && target.matches('input[role=combobox]')) {
         target.value=event.value;acknowledged=event.revision;
         target.dispatchEvent(new Event('input',{bubbles:true}));
       } else if(event.type==='key' && target.matches('input[role=combobox]') &&

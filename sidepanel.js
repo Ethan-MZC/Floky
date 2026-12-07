@@ -11,22 +11,33 @@ style.textContent=globalThis.flokyPanelStyle+`
   #resume-hint{margin:0;padding:5px 12px;font:12px/1.45 var(--fk-ui-font);background:var(--muted);border-top:1px solid var(--line)}
 `;
 ui.append(style);
-const diagramStyle=document.createElement('link');
-diagramStyle.rel='stylesheet';diagramStyle.href='diagram.css';ui.append(diagramStyle);
+for(const href of ['diagram.css','sidebar-workspace.css']) {
+  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=href;ui.append(sheet);
+}
 const content=document.createElement('div');
 content.id='panel-content';
+const toolbar=document.createElement('header');
 const resumeHint=document.createElement('div');
 resumeHint.id='resume-hint';resumeHint.hidden=true;
-resumeHint.textContent=chrome.i18n.getMessage('resumeStudio',/mac/i.test(navigator.platform)?'⌘+Option+↓':'Ctrl+F6');
-ui.append(content,resumeHint);
+const resumeText=chrome.i18n.getMessage('resumeStudio',/mac/i.test(navigator.platform)?'⌘+Option+↓':'Ctrl+F6');
+ui.append(toolbar,content,resumeHint);
 document.documentElement.lang=chrome.i18n.getMessage('languageTag');
 const params=new URLSearchParams(location.search);
+const tabId=Number(params.get('tab')),bindingKey='floky.editor.'+tabId;
 const allowedTags=new Set('section header strong button svg path circle span output small div details summary label input kbd dl dt dd b'.split(' '));
 const svgTags=new Set(['svg','path','circle']);
 const viewportLayers=new Set(['fk-wires','fk-overview','fk-map-space']);
 let port,revision=0,stopped=false,retry,lastSelected,lastStep,lastReveal,panelGraph;
+let flowUrl='',armedStep=null,boundDocument=null,connection=0,restoreDiagram=false;
+function requestDiagram() {
+  const control=ui.getElementById('diagram')?.flokyControl;
+  if(control) port?.postMessage({type:'click',control,flowUrl});
+}
+const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram);
 function updateHint() {
-  resumeHint.hidden=!port || !content.querySelector('header') || !document.hasFocus() ||
+  resumeHint.textContent=armedStep && ui.activeElement?.id===armedStep && ui.getElementById(armedStep+'-open')
+    ? chrome.i18n.getMessage('diagramEnterHint') : resumeText;
+  resumeHint.hidden=!port || content.hidden || !ui.getElementById('layout') || !document.hasFocus() ||
     !!ui.activeElement?.matches('input[role=combobox]');
 }
 window.addEventListener('focus',updateHint);
@@ -70,21 +81,32 @@ function render(parent,old,view,acknowledged) {
   view.children.forEach((child,index)=>render(node,node.childNodes[index],child,acknowledged));
   while(node.childNodes.length>view.children.length) node.lastChild.remove();
 }
-function connect() {
-  const tabId=Number(params.get('tab')),frameId=Number(params.get('frame'));
-  if(!tabId || !Number.isInteger(frameId)) return;
+async function connect() {
+  const turn=++connection;
+  clearTimeout(retry);
+  if(!tabId || stopped) return;
+  const doc=(await chrome.storage.session.get(bindingKey))[bindingKey];
+  if(turn!==connection || stopped) return;
+  if(doc && port && boundDocument===doc) return;
+  const previous=port;port=null;previous?.disconnect();
+  waiting();
+  if(!doc) {recover();return;}
   revision=0;
-  port=chrome.tabs.connect(tabId,{frameId,name:'floky-panel'});
-  port.onMessage.addListener(message=>{
+  const channel=chrome.tabs.connect(tabId,{documentId:doc,name:'floky-panel'});
+  port=channel;boundDocument=doc;
+  let first=true;
+  channel.onMessage.addListener(message=>{
+    if(port!==channel) return;
     if(message.opening) {
       if(document.hidden) return;
       const finder=message.finder && ui.querySelector('#finder:not([hidden]) input[role=combobox]');
-      if(finder && !ui.activeElement) {
+      if(finder && !content.hidden && !ui.activeElement) {
         finder.focus({preventScroll:true});
         if(message.selection) finder.setSelectionRange(...message.selection);
       }
       port?.postMessage({type:'ready'});return;
     }
+    flowUrl=message.flowUrl;
     const scheme=message.palette?.scheme || message.scheme;
     const themeChanged=host.dataset.diagramScheme!==scheme;
     host.dataset.scheme=message.scheme;
@@ -94,7 +116,20 @@ function connect() {
       if(/^#[a-f\d]{6}$/i.test(color)) host.style.setProperty('--diagram-'+name,color);
       else host.style.removeProperty('--diagram-'+name);
     }
+    const focusedCard=armedStep && ui.activeElement?.id===armedStep;
+    const header=message.section.children.find(child=>child.tag==='header');
+    if(header) {
+      message.section.children=message.section.children.filter(child=>child!==header);
+      const settings=header.children.findIndex(child=>child.attrs?.id==='appearance');
+      header.children.splice(settings+1,0,workspace.chatControl);
+      render(ui,toolbar,header,message.acknowledged);
+    }
     render(content,content.firstChild,message.section,message.acknowledged);
+    workspace.bind(flowUrl,message.title);
+    const showDiagram=!!ui.querySelector('#fk-diagram:not([hidden])');
+    if(first && restoreDiagram && !showDiagram) requestDiagram();
+    else restoreDiagram=showDiagram;
+    first=false;
     const space=ui.querySelector('.fk-map-space');
     if(space) {
       if(message.graph) {
@@ -106,6 +141,7 @@ function connect() {
         if(old) render(old.parentElement,old,card,message.acknowledged);
       }
     } else panelGraph=null;
+    if(focusedCard && ui.activeElement?.id!==armedStep) ui.getElementById(armedStep)?.focus({preventScroll:true});
     updateHint();
     const current=message.selected && ui.getElementById(message.selected);
     if(lastStep && lastStep!==message.selected) ui.getElementById(lastStep)?.removeAttribute('aria-current');
@@ -120,6 +156,7 @@ function connect() {
     }
     lastPane=pane;
     lastStep=current?.id;lastReveal=message.reveal;
+    workspace.refresh();
     const selected=ui.querySelector('[role=option][aria-selected=true]');
     if(selected && selected!==lastSelected) {
       const list=selected.parentElement, row=selected.getBoundingClientRect(), box=list.getBoundingClientRect();
@@ -128,17 +165,28 @@ function connect() {
     }
     lastSelected=selected;
   });
-  port.onDisconnect.addListener(()=>{
+  channel.onDisconnect.addListener(()=>{
     void chrome.runtime.lastError;
-    port=null;waiting();
-    if(!stopped) retry=setTimeout(connect,500);
+    if(port!==channel) return;
+    port=null;waiting();recover();
   });
 }
+function recover() {
+  if(stopped) return;
+  chrome.runtime.sendMessage({type:'floky-reconnect',tabId}).catch(()=>{});
+  clearTimeout(retry);retry=setTimeout(connect,1000);
+}
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='session' && changes[bindingKey]) connect();
+});
 function waiting() {
   viewport.update(null);
-  lastStep=null;panelGraph=null;
+  lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
+  workspace.bind('', '');
   resumeHint.hidden=true;
-  const note=document.createElement('p');note.textContent=chrome.i18n.getMessage('panelWaiting');
+  if(content.firstElementChild?.getAttribute('role')==='status') return;
+  const brand=document.createElement('strong');brand.textContent='Floky';toolbar.replaceChildren(brand);
+  const note=document.createElement('p');note.setAttribute('role','status');note.textContent=chrome.i18n.getMessage('panelWaiting');
   content.replaceChildren(note);
 }
 let lastPane,pan;
@@ -169,16 +217,25 @@ ui.addEventListener('click',event=>{
   }
   const control=event.composedPath().find(node=>node.flokyControl);
   if(control && !control.matches('input[role=combobox]')) {
+    armedStep=control.matches('.fk-node') ? control.id : null;
+    updateHint();
     if(control.matches('summary')) event.preventDefault();
     const finder=control.id==='layout' && ui.querySelector('#finder:not([hidden]) input[role=combobox]');
     const selection=finder ? [finder.selectionStart,finder.selectionEnd,finder.selectionDirection] : null;
-    port?.postMessage({type:'click',control:control.flokyControl,selection});
+    port?.postMessage({type:'click',control:control.flokyControl,selection,flowUrl});
   }
 });
 ui.addEventListener('input',event=>{
   if(event.target.matches('input[role=combobox]')) port?.postMessage({type:'input',control:event.target.flokyControl,value:event.target.value,revision:++revision});
 });
 ui.addEventListener('keydown',event=>{
+  const card=event.target.closest('.fk-node');
+  if(event.key==='Enter' && !event.isComposing && event.keyCode!==229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      card && armedStep===card.id && !content.hidden && ui.getElementById(card.id+'-open')) {
+    event.preventDefault();
+    if(!event.repeat) port?.postMessage({type:'open-step',control:card.id,flowUrl});
+    return;
+  }
   if(event.isComposing || !event.target.matches('input[role=combobox]') || !['ArrowUp','ArrowDown','Escape','Enter'].includes(event.key)) return;
   event.preventDefault();port?.postMessage({type:'key',control:event.target.flokyControl,key:event.key});
 });
