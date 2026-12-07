@@ -4,9 +4,16 @@ Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow
 
 [Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.1 release notes](docs/releases/0.26.1.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
-| Find a field in the current step | Try it |
+## New in 0.26.1
+
+Use the view icon in the Floky header to open Chrome’s side panel alongside Workflow Studio. The sidebar follows the active Flow when you switch Studio tabs.
+
+| Inspect a step’s inputs | Ask about the current Flow |
 | --- | --- |
-| <img src="docs/images/field-search.png" alt="Floky searching for Select a field, with Approval Field highlighted above Journal Field" width="348"> | Press **F** on a step. Type part of a field name, use **↑ / ↓** to highlight its control on the canvas, and press **Enter** to open it. **Esc** brings back the same results. |
+| <img src="docs/images/sidebar-inputs.png" alt="Step inputs for Ask For Approval in a narrow sidebar, with each field name above its current value" width="260"> | <img src="docs/images/sidebar-chat.png" alt="Floky chat showing the active Flow, summary and selected-step prompts, and a message box" width="260"> |
+| Open a step’s properties in Studio to see **Step inputs** update as you edit. Widen the sidebar to compare names and values in two columns. Press **F** on the step to search by name or value. | Click the **Chat** bubble beside **Settings**. Choose **Flow summary** or **Selected step**, or enter a number such as **#37** to read the step’s branch and annotation. Each Flow keeps its own conversation and draft during the sidebar session. |
+
+In **Flow diagram**, select a step inside a folded branch to reveal its path on the board. Press **Enter** to open its properties. Selecting a step on the board also brings its card into view. [Diagram and keyboard guide](docs/guide.md)
 
 ## Install and activate
 
@@ -26,13 +33,13 @@ For example, in the PDI test flow, step **37** is an approval notification under
 
 Click a diagram card, then press **Enter** to open that step’s Studio properties. The sidebar forwards Enter to the selected step, including while Studio unfolds its path. The corner arrow opens the same properties in one click.
 
-The diagram title below the Floky toolbar follows the active Flow. Click the **Chat** bubble beside **Settings** to switch to the conversation. Choose **Flow summary** or **Selected step**, or enter **#37** to read that step’s title, branch, and annotation. Floky answers locally. Each Flow keeps its own conversation and unfinished message during the sidebar session. Click the diagram icon to return to the map.
+The active Flow’s name appears below the Floky header. Chat answers locally using the current diagram. Click the diagram icon to return to the map.
 
 <img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
 
 Select a step to see its available commands and their assigned keys. **Duplicate** (**D**) and **Annotation** (**A**) work with the action collapsed or expanded. While searching fields, expand **Step commands** below the results to access the same buttons.
 
-With a step’s properties open in Studio, the sidebar shows **Step inputs** and updates the values as you edit. Widen the sidebar to compare names and values in columns, or narrow it to stack each value under its name. **Find fields** uses the available panel height and keeps long values readable.
+**Find fields** uses the available panel height and wraps long values. Use **↑ / ↓** to highlight a result on the board, **Enter** to open the field, and **Esc** to return to the same results. [Field search example](docs/images/field-search.png)
 
 When adding **Flow Logic**, type directly in Studio’s **Search Flow Logics** field. Use the arrow keys to select an enabled result and **Enter** to insert it.
 
@@ -55,7 +62,7 @@ The palette editor has 15 color settings, including independent header text, inp
 | --- | --- |
 | ![Light settings with the Orbital Luminous palette and selected action preview](docs/images/appearance-light.png) | ![Dark settings with the matching Orbital Luminous palette and selected action preview](docs/images/appearance-dark.png) |
 
-Open the **gear** and choose **+ Custom** under **Appearance** to create a named palette. You can save up to ten custom palettes on this device. Each palette has a small gear and × in its upper-right corner. The gear edits a custom palette or makes an editable copy of a built-in one. Enter RGB channels or a HEX code such as `#abc` or `#aabbcc`, then **Save** to resume editing the flow.
+Open **Settings** using the sliders icon and choose **+ Custom** under **Appearance** to create a named palette. You can save up to ten custom palettes on this device. Use the copy icon on a built-in palette or the pencil on a custom palette to edit its colors. Enter RGB channels or a HEX code such as `#abc` or `#aabbcc`, then **Save** to resume editing the flow.
 
 Under **Keyboard shortcuts**, click a command’s current key and press its replacement. Letters appear in uppercase. Press **Esc** to cancel recording, or **Save** to apply your changes across Studio tabs on this device. The command menu, Help, and canvas hints show your saved keys. To change the shortcut that activates the extension, use `chrome://extensions/shortcuts`.
 

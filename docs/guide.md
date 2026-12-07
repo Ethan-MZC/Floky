@@ -48,7 +48,7 @@ With an action selected, choose **Annotation** to open its Studio comment editor
 
 ## Appearance
 
-Open the panel’s gear and choose **Appearance**. Start with **+ Custom**, or use the small gear in a palette card’s upper-right corner. Editing a built-in palette creates a named custom copy. The × hides a built-in palette or removes a custom palette when you save. The library holds up to ten custom palettes.
+Open **Settings** using the sliders icon and choose **Appearance**. Use **+ Custom** to create a palette, the copy icon to start from a built-in palette, or the pencil to edit a custom palette. The × hides a built-in palette or removes a custom palette when you save. The library holds up to ten custom palettes.
 
 | Canvas element | Colors you can edit |
 | --- | --- |
