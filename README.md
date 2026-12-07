@@ -22,6 +22,10 @@ Use the view icon beside **Settings** to switch between the floating window and 
 
 Step annotations appear directly below their card titles. Clearing an annotation removes its row. **True** and **false** paths sit side by side, and **End Flow** marks where a path stops. Drag the background to pan in any direction. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom around the pointer. The lower-left minimap shows the visible area.
 
+For example, in the PDI test flow, step **37** is an approval notification under the **false** branch. Clicking its card opens the enclosing **28** and **36** branches and centers step **37** on the board. The **true** branch at **31** stays folded. The sidebar shows **false · #37** so you can distinguish the selected notification from the ones on the other path.
+
+The native Chrome sidebar can keep keyboard focus after a card click. On Windows, press **Ctrl+F6** to return to Studio, then **Enter** to open the selected step’s properties. The arrow on the diagram card opens the same properties directly.
+
 <img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
 
 Select a step to see its available commands and their assigned keys. **Duplicate** (**D**) and **Annotation** (**A**) work with the action collapsed or expanded. While searching fields, expand **Step commands** below the results to access the same buttons.
