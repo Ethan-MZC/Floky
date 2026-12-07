@@ -2,9 +2,15 @@
 
 Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Navigate the draft from a live diagram beside the board, insert steps with the keyboard, and find fields by name or current value.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.1 release notes](docs/releases/0.26.1.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
+[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.2 release notes](docs/releases/0.26.2.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
-## New in 0.26.1
+## New in 0.26.2
+
+The diagram opens with the first or selected card horizontally centered. Select a step on the Studio board to center its card, even in an outer branch. Resizing the sidebar also recenters the selection.
+
+Open a card’s corner arrow to inspect its inputs. **Table** shows the display name and table identifier, such as `Task SLA [task_sla]`. **Conditions** shows the field, operator and value, such as `Has breached is true`. A condition that uses a data pill shows its available path. **Create Record** lists each mapped field with its value.
+
+## Use the sidebar
 
 Use the view icon in the Floky header to open Chrome’s side panel alongside Workflow Studio. The sidebar follows the active Flow when you switch Studio tabs.
 

@@ -6,7 +6,15 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const kindNames={action:'Action',trigger:'Trigger',stage:'Stage',subflow:'Subflow'};
   let signature='',frame=0,openingFrame=0,selected=null;
   const annotationFields=':is(input,textarea):is([aria-label*="annotation text field" i],[aria-label*="주석 텍스트"])';
-  const conditionFields='[id="condition_name"],[data-condition-summary],.condition-summary,.condition-row,[data-condition-row]';
+  const conditionRow='.condition-row,[data-condition-row],[aria-label*="individual predicate row" i]';
+  const conditionSummary='[data-condition-summary],.condition-summary';
+  const conditionFields='[id="condition_name"],'+conditionSummary+','+conditionRow;
+  const propertyField='input,select,textarea,[contenteditable=true],[contenteditable=plaintext-only],.select2-container,.data-pill,.data_pill,.form-control-static,[data-property-value],[role=combobox],[role=checkbox],[role=switch],[id^="picker2col_opener_select_"]';
+  const omitted='input:is([type=password],[type=file],[type=hidden],[type=button],[type=reset],[type=image],[type=submit]),.select2-focusser,.select2-offscreen,.select2-hidden-accessible,.select2-drop,.select2-dropdown,[role=listbox]';
+  const mappingRow='.template_picker .colrow,[id$="_template_fields"] .colrow';
+  const pillActionName=/^(?:Delete pill:\s*|Open transform function picker for\s+)(.+)$/i;
+  const pillActions=['aria-label','title','data-original-title'].flatMap(attr=>
+    ['Delete pill:','Open transform function picker for '].map(start=>'['+attr+'^="'+start+'" i]')).join(',');
   const displayedAnnotations=new Map();
   const keys=new WeakMap();
   const stableIds=new Map();
@@ -20,30 +28,125 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     el?.setAttribute('data-floky-diagram-selected','');
   }
 
-  function properties(surfaces,el,ownerOf,{shown,groupLabel,fieldValue}) {
+  // Studio's predicate editor nests its field, operator and value in web components.
+  function within(surface,selector,context) {
+    const nodes=Array.from(surface.querySelectorAll(selector));
+    for(const root of context.roots) {
+      if(root.host && context.ancestor(root.host,n=>n===surface)) nodes.push(...root.querySelectorAll(selector));
+    }
+    return nodes.sort(context.canvasOrder);
+  }
+  function displayValue(control,context) {
+    if(control.type==='checkbox') return String(control.checked);
+    if(control.hasAttribute('aria-checked')) return control.getAttribute('aria-checked');
+    if(control.type==='radio') return control.labels?.[0]?.textContent.trim() || control.value;
+    if(control.matches('.select2-container')) {
+      if(control.querySelector('.select2-default,.select2-selection__placeholder')) return '';
+      return Array.from(control.querySelectorAll('.select2-chosen,.select2-search-choice > div,.select2-selection__choice,.select2-selection--single .select2-selection__rendered'),
+        n=>clean(n.title || n.textContent)).filter(Boolean).join(', ');
+    }
+    if(control.matches('.data-pill,.data_pill')) return pillPath(control.querySelector(pillActions)) || clean(control.textContent);
+    if(control.matches('input,select,textarea,[contenteditable]')) return context.fieldValue(control);
+    return clean(control.getAttribute('aria-valuetext') || control.innerText || control.getAttribute('data-property-value'));
+  }
+  function pillPath(action) {
+    if(!action) return '';
+    for(const attr of ['aria-label','title','data-original-title']) {
+      const match=pillActionName.exec(clean(action.getAttribute(attr)));
+      if(match) return match[1];
+    }
+    return '';
+  }
+  function mappedValue(box,context) {
+    function text(node) {
+      if(node.nodeType===Node.TEXT_NODE) return node.textContent;
+      if(node.nodeType!==Node.ELEMENT_NODE || node.matches(omitted+',script,style,[hidden],[aria-hidden=true]')) return '';
+      if(!context.shown(node) && getComputedStyle(node).display!=='contents') return '';
+      if(node.matches('.data-pill,.data_pill,input,select,textarea,.select2-container')) return displayValue(node,context);
+      if(node.matches('button,svg,[role=button]')) return '';
+      return Array.from(node.childNodes,text).join('');
+    }
+    return clean(text(box));
+  }
+  function conditionValue(row,context) {
+    // The accessible name of the predicate's remove button contains Studio's own
+    // formatted expression, including read-only choices and full data-pill paths.
+    const parts=[],collapsed=!context.shown(row);
+    let summary='';
+    for(const control of within(row,propertyField+',button,[aria-label],[data-condition-field],[data-condition-operator],[data-condition-value]',context)) {
+      if(!collapsed && !context.shown(control) || context.ancestor(control,n=>n.matches(omitted))) continue;
+      const label=control.getAttribute('aria-label') || '';
+      const remove=/^Remove\s+(.+)$/i.exec(label);
+      if(remove && !/^(?:condition|predicate)(?:\s+(?:set\b.*|\d+))?$/i.test(remove[1])) summary=clean(remove[1]);
+      const field=/^Field has (.+) value$/i.exec(label);
+      if(!field && !control.matches(propertyField+',[data-condition-field],[data-condition-operator],[data-condition-value]')) continue;
+      if(context.ancestor(context.parent(control),n=>n!==row && n.matches('.select2-container,.data-pill,.data_pill,[contenteditable=true]'))) continue;
+      const value=field?.[1] || displayValue(control,context);
+      if(value) parts.push(value);
+    }
+    const expression=summary || parts.join(' ') || mappedValue(row,context),tokens=[...new Set(expression.match(/\{\{[^{}]+\}\}/g))];
+    if(!tokens.length) return expression;
+    // A predicate's value editor can live in light DOM projected into its shadow row.
+    const actions=within(row,pillActions,context);
+    for(const slot of within(row,'slot',context)) for(const node of slot.assignedElements({flatten:true})) {
+      if(node.matches(pillActions)) actions.push(node);
+      actions.push(...within(node,pillActions,context));
+    }
+    if(!actions.length) {
+      const group=context.ancestor(row,n=>n.matches('.form-group,fieldset'));
+      if(group && within(group,conditionRow,context).length===1) actions.push(...within(group,pillActions,context));
+    }
+    const paths=[...new Set(actions.map(pillPath).filter(Boolean))];
+    if(tokens.length!==paths.length) return expression;
+    const labels=new Map(tokens.map((token,i)=>[token,paths[i]]));
+    return expression.replace(/\{\{[^{}]+\}\}/g,token=>labels.get(token));
+  }
+  function scriptLabel(control,surface) {
+    for(let box=control.parentElement;box && box!==surface;box=box.parentElement) {
+      const buttons=box.querySelectorAll('[id$="-script"][aria-label]');
+      if(buttons.length) return buttons.length===1 && /^Toggle scripting (?:on|off) for (.+)$/i.exec(buttons[0].getAttribute('aria-label'))?.[1] || '';
+    }
+    return '';
+  }
+  function properties(surfaces,el,ownerOf,context) {
+    const {shown,groupLabel,parent,ancestor}=context;
     const rows=[],seen=new Set();
     for(const surface of surfaces) {
       const local=el.contains(surface);
-      const controls=surface.querySelectorAll('input,select,textarea,[contenteditable=true],[contenteditable=plaintext-only],.select2-container,.data-pill,.data_pill,.form-control-static,[data-property-value],[id^="picker2col_opener_select_"]');
+      const controls=within(surface,propertyField+','+conditionRow+','+conditionSummary+','+mappingRow,context);
       for(const control of controls) {
-        if(!shown(control) || local && ownerOf(control)!==el ||
-            control.matches('input:is([type=password],[type=file],[type=hidden],[type=button],[type=reset],[type=image],[type=submit]),.select2-focusser,.select2-offscreen') ||
-            control.parentElement?.closest('.select2-container,.select2-drop,[contenteditable=true],.data-pill,.data_pill') ||
-            control.closest('.condition-row,[data-condition-row]') || control.id==='condition_name') continue;
+        if(!shown(control) || local && ownerOf(control)!==el || ancestor(control,n=>n.matches(omitted)) ||
+            ancestor(parent(control),n=>n.matches(conditionRow+','+mappingRow+',.select2-container,[contenteditable=true],.data-pill,.data_pill')) ||
+            control.id==='condition_name') continue;
+        if(control.matches(mappingRow)) {
+          const box=control.querySelector('.colfield,[id$="_colfield"]');
+          const field=control.querySelector('.colselect .select2-container,.colselect select,.select2-container,select');
+          const fieldName=field && displayValue(field,context);
+          if(box && fieldName) {
+            const section=control.closest('.template_picker,[id$="_template_fields"]');
+            const label=groupLabel(section) || msg('fieldValues');
+            rows.push({label:label+' · '+fieldName,value:mappedValue(box,context) || '—',meta:false});
+          }
+          continue;
+        }
+        if(control.matches(conditionRow+','+conditionSummary)) {
+          const value=control.matches(conditionRow) ? conditionValue(control,context) : clean(control.dataset.conditionSummary || control.textContent);
+          if(value) {
+            const group=ancestor(control,n=>n.matches('.form-group,fieldset'));
+            const label=(group && groupLabel(group.querySelector('label,legend') || group)) || msg('diagramConditions');
+            rows.push({label,value,condition:true});
+          }
+          continue;
+        }
         if(control.type==='radio' && !control.checked) continue;
-        const pill=control.matches('.data-pill,.data_pill'),group=control.closest('.form-group,.colrow,fieldset,[role=group]');
+        const pill=control.matches('.data-pill,.data_pill');
         const pickerType=control.id.match(/^picker2col_opener_select_(action|trigger|subflow)$/i)?.[1];
         const labelledBy=(control.getAttribute('aria-labelledby') || '').split(/\s+/)
           .map(id=>control.getRootNode().getElementById(id)?.textContent).filter(Boolean).join(' ');
-        const label=groupLabel(control) || clean(labelledBy || control.getAttribute('aria-label') ||
-          control.querySelector('.select2-focusser[aria-label]')?.getAttribute('aria-label') || pickerType || control.name || group?.querySelector('label')?.textContent);
+        const label=groupLabel(control) || (pickerType && (kindNames[pickerType] || pickerType)) || clean(labelledBy || control.getAttribute('aria-label') ||
+          control.querySelector('.select2-focusser[aria-label]')?.getAttribute('aria-label') || control.name || scriptLabel(control,surface));
         if(!label) continue;
-        let value;
-        if(control.type==='checkbox') value=String(control.checked);
-        else if(control.type==='radio') value=control.value;
-        else if(control.matches('.select2-container')) value=Array.from(control.querySelectorAll('.select2-chosen,.select2-search-choice > div')).map(n=>clean(n.textContent)).join(', ');
-        else if(pickerType || pill || control.matches('.form-control-static,[data-property-value]')) value=clean(control.textContent);
-        else value=fieldValue(control);
+        const value=displayValue(control,context);
         const key=JSON.stringify([label,value]);
         if(seen.has(key)) continue;
         const meta=!!pickerType || /^(?:annotations?|annotation text field|주석|action|trigger|subflow)$/i.test(label);
@@ -137,15 +240,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       if(['if','elseif','loop','logic'].includes(kind)) {
         for(const field of conditions.get(el) || []) {
           let text;
-          if(field.matches('.condition-row,[data-condition-row]')) {
-            const parts=[];
-            for(const control of field.querySelectorAll('.select2-chosen,select,input:not([type]),input[type=text],input[type=number],.data-pill,.data_pill,[contenteditable=true]')) {
-              if(control.matches('.select2-focusser,.select2-offscreen') || control.closest('.select2-drop')) continue;
-              const value=clean(control.matches('select') ? control.selectedOptions[0]?.label : control.value ?? control.textContent);
-              if(value && parts.at(-1)!==value) parts.push(value);
-            }
-            text=parts.join(' ');
-          } else text=clean(field.value || field.getAttribute('data-condition-summary') || field.textContent);
+          if(field.matches(conditionRow)) text=conditionValue(field,context);
+          else text=clean(field.value || field.getAttribute('data-condition-summary') || field.textContent);
           if(text && !notes.includes(text)) notes.push(text);
         }
       }
@@ -379,9 +475,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         info.setAttribute('role','group');info.setAttribute('aria-label',title);info.append(block('fk-prop-heading',title));
         const meta=node.details.filter(row=>row.meta),inputs=node.details.filter(row=>!row.meta);
         if(meta.length) info.append(fieldList(meta));
-        if(node.notes.length) {
+        const notes=node.notes.filter(note=>!inputs.some(row=>row.condition && row.value===note));
+        if(notes.length) {
           info.append(block('fk-prop-section','Conditions'));
-          for(const note of node.notes) info.append(block('fk-prop-condition',note));
+          for(const note of notes) info.append(block('fk-prop-condition',note));
         }
         if(inputs.length) info.append(block('fk-prop-section','Inputs'),fieldList(inputs));
         if(!node.details.length && !node.notes.length) info.append(block('fk-prop-empty',msg('diagramNoDetails')));

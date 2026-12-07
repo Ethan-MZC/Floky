@@ -240,9 +240,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const layout=await whenDiagram((g,width)=>{
         g.getRootNode().host.style.width=width+'px';
         const lanes=g.querySelectorAll('.fk-split > .fk-lane'),pane=g.querySelector('.fk-diagram-scroll');
-        return [lanes[0].offsetTop===lanes[1].offsetTop,pane.scrollWidth<=pane.clientWidth+1,getComputedStyle(g.querySelector('.fk-legend')).flexDirection];
+        return [lanes[0].offsetTop===lanes[1].offsetTop,getComputedStyle(g.querySelector('.fk-legend')).flexDirection];
       },width);
-      assert.deepEqual(layout,[true,width>=650,'row']);
+      assert.deepEqual(layout,[true,'row']);
+      await whenDiagram(g=>{
+        const pane=g.querySelector('.fk-diagram-scroll'),node=g.querySelector('.fk-node[aria-current=step]') || g.querySelector('.fk-node');
+        const r=node.getBoundingClientRect();return Math.abs(r.left+r.width/2-pane.getBoundingClientRect().left-pane.clientWidth/2)<2;
+      });
     }
     await inSidePanel("document.querySelector('main').style.removeProperty('width')");
     // Studio renders annotations as text controls, including in collapsed/read-only steps.
@@ -320,6 +324,28 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.deepEqual(await inspect.locator('dd').allTextContents(),['Error','Provisioning incomplete']);
     await page.locator('#log-message').fill('Group has no members');
     assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('Group has no members')));
+    await page.evaluate(()=>{
+      const form=document.querySelector('#log-message').form;
+      form.insertAdjacentHTML('beforeend',`<div class="form-group"><label>Record</label><span class="data-pill" contenteditable="false">Trigger➛Task SLA Record</span></div>
+        <div class="form-group"><label>Table</label><div class="select2-container"><span class="select2-chosen">Task SLA [task_sla]</span></div>
+        <select aria-hidden="true" class="select2-offscreen"><option>task_sla</option></select></div>
+        <div class="form-group"><label>Conditions</label><test-filter></test-filter></div>
+        <label for="timeout">Enable timeout</label><input type="checkbox" id="timeout" disabled>
+        <div><input readonly value="a to z"><button id="sort-script" aria-label="Toggle scripting on for Sort Type"></button></div>
+        <div class="form-group"><label>Fields</label><div class="template_picker"><div class="colrow"><div class="colselect"><select disabled><option>Parm1</option></select></div>
+        <div class="colfield">Manager of <span class="data-pill" role="button" contenteditable="false">Trigger➛...➛Assigned to<button aria-label="Delete pill: Trigger➛Task➛Assigned to"></button></span></div></div></div></div>`);
+      const filter=form.querySelector('test-filter'),root=filter.attachShadow({mode:'closed'});
+      filter.innerHTML='<span slot="record"><span title="Delete pill: Trigger➛Task SLA Record➛Sys ID"></span></span>';
+      root.innerHTML='<div role="group" aria-label="Entering individual predicate row"><input readonly value="Has breached"><input readonly value="is"><input readonly value="true"><button disabled aria-label="Remove Has breached is true"></button></div>'+
+        '<div role="group" aria-label="Entering individual predicate row"><slot name="record"></slot><button disabled aria-label="Remove Sys ID is {{SLA Task_1.task_sla_record.sys_id}}"></button></div>';
+    });
+    const readSla=g=>{
+      const rows=g.querySelectorAll('.fk-properties dt');return Object.fromEntries([...rows].map(n=>[n.textContent,n.nextElementSibling.textContent]));
+    };
+    await whenDiagram(g=>[...g.querySelectorAll('.fk-properties dd')].some(n=>n.textContent==='Has breached is true'));
+    const sla=await whenDiagram(readSla);
+    assert.deepEqual([sla.Record,sla.Table,sla.Conditions,sla['Enable timeout'],sla['Sort Type'],sla['Fields · Parm1']],
+      ['Trigger➛Task SLA Record','Task SLA [task_sla]','Sys ID is Trigger➛Task SLA Record➛Sys ID','false','a to z','Manager of Trigger➛Task➛Assigned to']);
     await toggleLog();await inspect.waitFor({state:'detached'});
     await toggleLog();await inspect.waitFor({state:'attached'});
     assert.equal(await page.locator('[data-step-id=log]').getAttribute('data-opens'),'1');
@@ -411,7 +437,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const r=node.getBoundingClientRect(),p=pane.getBoundingClientRect();
       const aligned=(delta,offset,max)=>Math.abs(Math.min(max,Math.max(0,offset+delta))-offset)<3;
       return pane.scrollWidth>pane.clientWidth && pane.scrollLeft>0 &&
-        aligned(r.left-p.left+(r.width-pane.clientWidth)/2,pane.scrollLeft,pane.scrollWidth-pane.clientWidth) &&
+        Math.abs(r.left-p.left+(r.width-pane.clientWidth)/2)<2 &&
         aligned(r.top-p.top+(r.height-pane.clientHeight)/2,pane.scrollTop,pane.scrollHeight-pane.clientHeight);
     }));
     const zoomResult=await whenDiagram(g=>{
@@ -432,7 +458,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const pane=g.querySelector('.fk-diagram-scroll'),mini=g.querySelector('.fk-overview');
       const scale=new DOMMatrix(getComputedStyle(g.querySelector('.fk-graph')).transform).a;
       const rect=mini.querySelector('.fk-mini-window');
-      return scale>1 && Math.abs(Number(rect.getAttribute('x'))*scale-pane.scrollLeft)<2 &&
+      return scale>1 && Math.abs((Number(rect.getAttribute('x'))-mini.querySelector('svg').viewBox.baseVal.x)*scale-pane.scrollLeft)<2 &&
         Math.abs(Number(rect.getAttribute('height'))*scale-pane.clientHeight)<2 &&
         mini.querySelectorAll('g rect').length===g.querySelectorAll('.fk-node').length &&
         mini.querySelector('path').getAttribute('d')===g.querySelector('.fk-wires path').getAttribute('d');

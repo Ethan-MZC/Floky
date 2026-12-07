@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.2
+
+- Center the first or selected diagram card horizontally when opening or resizing the sidebar. Selecting an outer branch on the board can now bring its card to the middle of the map.
+- Show the selected table and Studio condition rows in diagram properties and **Step inputs**, including read-only conditions and data-pill paths.
+- Show each **Create Record** field mapping with its value and include labeled inputs such as **Sort Type** in lookup actions.
+
+[0.26.2 release notes](docs/releases/0.26.2.md)
+
 ## 0.26.1
 
 - Show a loading status while opening the flow diagram.

@@ -20,7 +20,7 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   for(const [el,path] of [[minus,'M4 12h16'],[plus,'M4 12h16m-8-8v16']]) {
     el.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
   }
-  let pane=null,graph=null,frame=0,scale=1;
+  let pane=null,graph=null,frame=0,scale=1,inset=0,drawnWidth=0;
   const resize=new ResizeObserver(schedule);
 
   function zoomAt(value,x,y) {
@@ -46,8 +46,8 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   function showWindow() {
     if(!pane || !graph) return;
     const w=pane.scrollWidth/scale,h=pane.scrollHeight/scale;
-    mini.setAttribute('viewBox',`0 0 ${w} ${h}`);
-    windowRect.setAttribute('x',pane.scrollLeft/scale);windowRect.setAttribute('y',pane.scrollTop/scale);
+    mini.setAttribute('viewBox',`${-inset/scale} 0 ${w} ${h}`);
+    windowRect.setAttribute('x',(pane.scrollLeft-inset)/scale);windowRect.setAttribute('y',pane.scrollTop/scale);
     windowRect.setAttribute('width',pane.clientWidth/scale);windowRect.setAttribute('height',pane.clientHeight/scale);
   }
   function updateZoomControls() {
@@ -55,15 +55,27 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   }
   function schedule() {if(pane && !frame) frame=requestAnimationFrame(draw);}
   function sizeWorld() {
-    host.style.setProperty('--fk-map-min',pane.clientWidth+'px');
     host.style.setProperty('--fk-map-card',pane.clientWidth*.48+'px');
-    host.style.setProperty('--fk-world-width',Math.ceil(graph.offsetWidth*scale)+'px');
+    // Give the outermost lane enough room to reach the middle of the viewport.
+    const width=graph.offsetWidth,card=graph.querySelector('.fk-card-box');
+    const edgeCenter=card ? parseFloat(getComputedStyle(graph).paddingLeft)+card.offsetWidth/2 : width/2;
+    inset=Math.max(0,pane.clientWidth/2-Math.min(width/2,edgeCenter)*scale);
+    host.style.setProperty('--fk-map-inset',inset+'px');
+    host.style.setProperty('--fk-world-width',Math.ceil(width*scale+2*inset)+'px');
     host.style.setProperty('--fk-world-height',Math.ceil(graph.offsetHeight*scale)+'px');
   }
   function draw() {
     frame=0;
     if(!graph?.isConnected || !pane.clientWidth) return;
     sizeWorld();
+    if(drawnWidth!==pane.clientWidth) {
+      drawnWidth=pane.clientWidth;
+      const anchor=graph.querySelector('.fk-node[aria-current=step]') || graph.querySelector('.fk-node');
+      if(anchor) {
+        const node=anchor.getBoundingClientRect(),area=pane.getBoundingClientRect();
+        pane.scrollBy({left:node.left-area.left+(node.width-pane.clientWidth)/2,behavior:'instant'});
+      }
+    }
     const origin=graph.getBoundingClientRect(),segments=[],rectangles=document.createDocumentFragment();
     function box(el) {
       const r=el.getBoundingClientRect(),w=r.width/scale,h=r.height/scale;
@@ -131,6 +143,7 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     if(nextPane!==pane || graph!==nextGraph) {
       resize.disconnect();cancelAnimationFrame(frame);frame=0;
       pane?.removeEventListener('wheel',wheel);pane?.removeEventListener('scroll',showWindow);
+      if(pane!==nextPane || !graph) drawnWidth=0;
       pane=nextPane;graph=nextGraph;
       if(!pane || !graph) return;
       pane.addEventListener('wheel',wheel,{passive:false});pane.addEventListener('scroll',showWindow,{passive:true});
