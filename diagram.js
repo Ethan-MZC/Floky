@@ -9,6 +9,9 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const conditionFields='[id="condition_name"],[data-condition-summary],.condition-summary,.condition-row,[data-condition-row]';
   const displayedAnnotations=new Map();
   const keys=new WeakMap();
+  const stableIds=new Map();
+  let history=new Map(),activeEditor,activeUrl,scan=null;
+  const failedFolds=new Set();
   let serial=0,targets=new Map(),highlight=null,followRevision=0,jump=null,detailTarget=null,detailWasVisible=false;
   const notice=document.createElement('div');notice.className='fk-diagram-notice';notice.setAttribute('role','status');
   function highlightBoard(el) {
@@ -56,6 +59,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       pickers,parent,ancestor,canvasOrder,diagramPropertySurfaces}=context;
     const editors=roots.flatMap(root=>Array.from(root.querySelectorAll('#app-floweditor')));
     const editor=ancestor(current,el=>editors.includes(el)) || editors.find(el=>el.getClientRects().length);
+    if(activeEditor!==editor || activeUrl!==location.href) {
+      scan?.abort();jump?.abort();jump=null;
+      activeEditor=editor;activeUrl=location.href;stableIds.clear();history.clear();failedFolds.clear();
+    }
     const items=new Set(navigable);
     for(const root of roots) for(const el of root.querySelectorAll(cards+','+stageButton)) items.add(el);
     const candidates=[...items].filter(el=>
@@ -65,7 +72,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       !(el.matches(triggerCard) && el.querySelector(addTrigger) && !el.querySelector(studioHeader))
     ).sort(canvasOrder);
     const all=new Set(candidates),ownerOf=el=>ancestor(el,n=>all.has(n));
-    const headers=new Map(),conditions=new Map(),annotations=new Map();
+    const headers=new Map(),conditions=new Map(),annotationFieldsByOwner=new Map(),folds=new Map();
     // Studio keeps a step's annotation in a text control even on a read-only board.
     for(const root of roots) {
       for(const header of root.querySelectorAll(studioHeader)) {
@@ -74,7 +81,15 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       }
       for(const field of root.querySelectorAll(annotationFields)) {
         const owner=ownerOf(field),value=field.value.trim();
-        if(owner && value) annotations.set(owner,value);
+        if(owner && value) annotationFieldsByOwner.set(owner,value);
+      }
+      for(const control of root.querySelectorAll('a[id^="instancegroup_"]')) {
+        const match=/^instancegroup_(true|false)(\d+)$/.exec(control.id);
+        if(match && (!editor || ancestor(control,n=>n===editor))) {
+          const header=root.getElementById('flow_action_'+match[2]+'_expand_form');
+          const owner=(header && ownerOf(header)) || ownerOf(control);
+          if(owner) folds.set(owner,{control,root,owner,editor,url:activeUrl,index:match[2],expanded:match[1]==='true'});
+        }
       }
       for(const field of root.querySelectorAll(conditionFields)) {
         const owner=ownerOf(field);
@@ -134,8 +149,17 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
           if(text && !notes.includes(text)) notes.push(text);
         }
       }
-      if(!keys.has(el)) keys.set(el,'fk-step-'+(++serial));
+      const drag=el.querySelector('[id$="ActionDragSource"]');
+      const instance=el.dataset.stepId || el.dataset.actionInstanceId ||
+        (drag && ownerOf(drag)===el && drag.id.match(/_([\w-]+)ActionDragSource$/)?.[1]) || el.id;
+      const identity=instance || (header?.id && header.id+' '+label);
+      const stable=identity && kind+'|'+identity+'|'+el.matches('.sandwich-bottom');
+      if(!keys.has(el)) {
+        const old=stable && stableIds.get(stable);
+        keys.set(el,old && !targets.has(old) ? old : 'fk-step-'+(++serial));
+      }
       const id=keys.get(el);
+      if(stable) stableIds.set(stable,id);
       const key=el.dataset.stepId || el.dataset.actionInstanceId || header?.id || el.id;
       const root=el.getRootNode();
       const opener=header || Array.from(el.querySelectorAll('summary,[aria-controls][aria-expanded]')).find(control=>{
@@ -144,7 +168,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         return region && (region.matches('form,.inputFields,.action-properties,[data-step-properties]') ||
           region.querySelector('form.inputFields,.action-properties,[data-step-properties]'));
       });
-      targets.set(id,{el,header,opener,key,root});
+      targets.set(id,{el,header,opener,key,root,fold:folds.get(el)});
       let hasDetails=detailTarget && (detailTarget.el===el ||
         key && !detailTarget.el.isConnected && key===detailTarget.key && detailTarget.root===el.getRootNode());
       const surfaces=hasDetails || !opener ? diagramPropertySurfaces(el,opener) : [];
@@ -196,7 +220,123 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       else track.push(node);
     }
     if(detailTarget && !models.has(detailTarget.el)) detailTarget=null;
-    return {forest,errors,annotations};
+    const next=new Map(),annotations=new Map(),missing=[];
+    function remember(node,path) {
+      const old=history.get(node.id);
+      let target=targets.get(node.id);
+      const mounted=!!target?.el;
+      if(!mounted) {target={};targets.set(node.id,target);node.details=null;}
+      target.path=path;
+      const fold=target.fold;
+      let complete=mounted ? !!fold?.expanded && node.children.length>0 : old?.complete;
+      if(fold && !fold.expanded) {
+        complete=old?.complete;
+        if(complete) {
+          const live=new Map(node.children.map(child=>[child.id,child]));
+          const remembered=[];
+          for(const child of old.node.children) {
+            if(live.has(child.id)) {remembered.push(live.get(child.id));live.delete(child.id);}
+            else if(!targets.has(child.id)) remembered.push(child);
+          }
+          node.children=remembered.concat([...live.values()]);
+        } else if(!failedFolds.has(node.id)) missing.push(fold);
+      }
+      const note=mounted ? annotationFieldsByOwner.get(target.el) : old?.note;
+      if(note) annotations.set(node.id,note);
+      next.set(node.id,{node,note,complete});
+      const childPath=fold || !mounted && old?.complete ? [...path,node.id] : path;
+      for(const child of node.children) remember(child,childPath);
+    }
+    for(const node of [...forest,...errors]) remember(node,[]);
+    history=next;
+    return {forest,errors,annotations,missing};
+  }
+
+  // Studio's numbered gutter link toggles the branch. The title opens a properties form.
+  function foldControl(fold,expanded) {
+    if(fold.url!==location.href || fold.editor!==activeEditor) return null;
+    fold=targets.get(keys.get(fold.owner))?.fold || fold;
+    if(!fold.owner.isConnected) return null;
+    const id='instancegroup_'+expanded+fold.index;
+    if(fold.control.isConnected && fold.control.id===id) return fold.control;
+    const el=fold.root.getElementById(id);
+    if(!el || !fold.owner.contains(el) &&
+        !fold.owner.contains(fold.root.getElementById('flow_action_'+fold.index+'_expand_form'))) return null;
+    return el;
+  }
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function waitUntil(check,signal) {
+    const deadline=performance.now()+1400;
+    while(!signal?.aborted) {
+      if(check()) return true;
+      if(performance.now()>=deadline) break;
+      await pause(35);
+    }
+    return false;
+  }
+  // Re-index a large board only after Studio changes the rows or their fold state.
+  async function waitForRows(folds,ready,signal) {
+    let dirty=true;
+    const observer=new MutationObserver(()=>{dirty=true;});
+    for(const root of new Set(folds.map(fold=>fold.root)))
+      observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['id','class','hidden']});
+    try {
+      return await waitUntil(()=>{
+        if(dirty) {dirty=false;read();}
+        return ready();
+      },signal);
+    } finally {observer.disconnect();}
+  }
+  async function discover(missing) {
+    const request=new AbortController(),opened=[],attempted=new Set();
+    scan=request;view.setAttribute('aria-busy','true');
+    try {
+      while(missing.length && !request.signal.aborted) {
+        const batch=[];
+        for(const fold of missing) {
+          const id=keys.get(fold.owner),control=foldControl(fold,false);
+          if(attempted.has(id) || !control) {failedFolds.add(id);continue;}
+          attempted.add(id);opened.push(fold);batch.push(fold);control.click();
+        }
+        if(!batch.length) break;
+        // The acknowledgement and the children's DOM can arrive in separate renders.
+        const loaded=fold=>foldControl(fold,true) && history.get(keys.get(fold.owner))?.node.children.length;
+        await waitForRows(batch,()=>batch.every(loaded),request.signal);
+        if(request.signal.aborted) break;
+        for(const fold of batch) if(!loaded(fold)) failedFolds.add(keys.get(fold.owner));
+        missing=read().missing;
+      }
+    } catch(error) {
+      for(const id of attempted) failedFolds.add(id);
+      console.error('Floky could not read the collapsed branches',error);
+    } finally {
+      // Wait for delayed acknowledgements even if the user closes the diagram.
+      // Restore the deepest batch first while its parent rows are still mounted.
+      if(request.signal.aborted && opened.length)
+        await waitUntil(()=>opened.every(fold=>!fold.owner.isConnected || foldControl(fold,true)));
+      for(const fold of opened.reverse()) {
+        const control=foldControl(fold,true);
+        if(control) {
+          control.click();
+          await waitUntil(()=>!control.isConnected || foldControl(fold,false));
+        }
+      }
+      scan=null;
+      if(!view.hidden) {view.removeAttribute('aria-busy');schedule();}
+    }
+  }
+  async function revealStep(id,path,signal) {
+    for(let i=0;i<path.length;i++) {
+      const fold=targets.get(path[i])?.fold;
+      if(!fold) return null;
+      const control=foldControl(fold,false);
+      const next=path[i+1] || id;
+      if(!control && foldControl(fold,true) && targets.get(next)?.el?.isConnected) continue;
+      control?.click();
+      const mounted=await waitForRows([fold],()=>foldControl(fold,true) && targets.get(next)?.el?.isConnected,signal);
+      if(!mounted) return null;
+    }
+    return targets.get(id);
   }
 
   function block(className,text) {
@@ -267,13 +407,16 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   view.addEventListener('click',async event=>{
     const control=event.target.closest('button');
     if(!control) return;
-    const open=control.classList.contains('fk-open'),target=targets.get(open?control.id.slice(0,-5):control.id);
-    if(!target) return;
+    const open=control.classList.contains('fk-open'),id=open?control.id.slice(0,-5):control.id;
+    let target=targets.get(id);
+    if(!target || scan) return;
     jump?.abort();
-    if(open && detailTarget?.el===target.el) {detailTarget=null;refresh();return;}
+    if(open && detailTarget && detailTarget.el===target.el) {detailTarget=null;refresh();return;}
     if(detailTarget?.el!==target.el) detailTarget=null;
     const request=new AbortController();jump=request;
-    const selected=await goTo(target.el,open?target.opener:target.header,request.signal,open);
+    if(target.path?.length) target=await revealStep(id,target.path,request.signal);
+    if(request.signal.aborted) return;
+    const selected=target?.el?.isConnected && await goTo(target.el,open?target.opener:target.header,request.signal,open);
     if(request.signal.aborted) return;
     if(open && selected) {detailTarget=target;detailWasVisible=false;}
     jump=null;notice.textContent=selected ? '' : msg('diagramExpandBranch');
@@ -336,21 +479,29 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     locate.disabled=!current;
     locate.lastElementChild.textContent=number ? [laneName,'#'+number].filter(Boolean).join(' · ') : msg('diagramSelection');
   }
-  function setAnnotation(el,value) {
-    if(value===(displayedAnnotations.get(el) || '')) return;
-    const card=ui.getElementById(keys.get(el));
+  function setAnnotation(id,value) {
+    if(value===(displayedAnnotations.get(id) || '')) return;
+    const card=ui.getElementById(id);
     if(!card) return;
     let note=card.querySelector('.fk-node-annotation');
-    if(!value) {note?.remove();displayedAnnotations.delete(el);return;}
+    if(!value) {note?.remove();displayedAnnotations.delete(id);return;}
     if(!note) {
       note=document.createElement('span');note.className='fk-node-annotation';
       card.querySelector('.fk-node-title').after(note);
     }
-    note.textContent=value;displayedAnnotations.set(el,value);
+    note.textContent=value;displayedAnnotations.set(id,value);
   }
   function refresh() {
-    if(view.hidden || openingFrame) return;
-    const {forest,errors,annotations}=read(),next=JSON.stringify([forest,errors]);
+    if(view.hidden || openingFrame || scan || jump) return;
+    const {forest,errors,annotations,missing}=read();
+    if(missing.length) {
+      void discover(missing);return;
+    }
+    for(const id of failedFolds) if(!history.has(id) || targets.get(id)?.fold?.expanded) failedFolds.delete(id);
+    const incomplete=msg('diagramIncomplete');
+    if(failedFolds.size && !notice.textContent) notice.textContent=incomplete;
+    else if(!failedFolds.size && notice.textContent===incomplete) notice.textContent='';
+    const next=JSON.stringify([forest,errors]);
     if(next!==signature) {
       signature=next;
       const graph=block('fk-graph');
@@ -361,8 +512,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       displayedAnnotations.clear();
       if(!view.contains(layout)) view.replaceChildren(layout);
     }
-    for(const el of displayedAnnotations.keys()) if(!annotations.has(el)) setAnnotation(el,'');
-    for(const [el,value] of annotations) setAnnotation(el,value);
+    for(const id of displayedAnnotations.keys()) if(!annotations.has(id)) setAnnotation(id,'');
+    for(const [id,value] of annotations) setAnnotation(id,value);
     selection();
   }
   function input(event) {
@@ -370,14 +521,19 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const path=event.composedPath(),field=path[0];
     if(path.includes(ui.host)) return;
     const owner=field.matches?.(annotationFields) && stepAt(path);
-    if(owner && !detailTarget) setAnnotation(owner,field.value.trim());
+    if(owner && !detailTarget) {
+      const id=keys.get(owner),value=field.value.trim();
+      if(history.has(id)) history.get(id).note=value;
+      setAnnotation(id,value);
+    }
     else if(detailTarget || path.some(el=>el.matches?.(conditionFields))) schedule();
   }
   function schedule() {
     if(!view.hidden && !openingFrame && !frame) frame=requestAnimationFrame(()=>{frame=0;refresh();});
   }
   function close() {
-    jump?.abort();jump=null;
+    jump?.abort();jump=null;scan?.abort();
+    history.clear();failedFolds.clear();stableIds.clear();
     cancelAnimationFrame(frame);cancelAnimationFrame(openingFrame);frame=openingFrame=0;view.hidden=true;
     view.removeAttribute('aria-busy');displayedAnnotations.clear();selected=null;
     button.setAttribute('aria-pressed','false');signature='';view.replaceChildren();space.replaceChildren();
@@ -398,7 +554,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       catch(error) {
         signature='';loading.textContent=msg('diagramReadFailed');loading.className='fk-empty';view.replaceChildren(loading);
         console.error('Floky could not read the Studio diagram',error);
-      } finally {view.removeAttribute('aria-busy');}
+      } finally {if(!scan) view.removeAttribute('aria-busy');}
     });});
   };
   function follow() {

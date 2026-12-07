@@ -3,6 +3,7 @@
 ## 0.26.1
 
 - Show a loading status while opening the flow diagram.
+- Include steps inside folded Studio branches and expand the selected card’s path on the main board.
 - Reuse the current cards and connections when selecting a step, send just the edited card for inline annotation changes, and reuse map geometry while zooming.
 
 [0.26.1 release notes](docs/releases/0.26.1.md)

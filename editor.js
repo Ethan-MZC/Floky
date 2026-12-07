@@ -1765,6 +1765,7 @@
       if (e.composedPath().includes(host) || state.binding) return;
       const el=e.composedPath().find(v=>v instanceof Element);
       if (!el) return;
+      if(!e.isTrusted && el.matches('a[id^="instancegroup_"]')) return;
       if(e.type==='focusin') lastCanvasFocus=el;
       if(e.type==='focusin' && editingField && el!==editingField.el) say(stepTitle(state.card));
       if(state.position && e.type==='focusin') {

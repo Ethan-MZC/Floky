@@ -15,6 +15,7 @@
   "diagramNoDetails": { "message": "이 단계에서 표시할 속성이 없습니다." },
   "diagramEmpty": { "message": "현재 편집 화면에서 플로우 단계를 찾을 수 없습니다." },
   "diagramLoading": { "message": "Flow를 읽는 중…" },
+  "diagramIncomplete": { "message": "일부 접힌 분기의 내용을 확인하지 못했습니다. 다이어그램을 다시 열어 주세요." },
   "diagramReadFailed": { "message": "Flow를 읽지 못했습니다. 다이어그램을 닫았다가 다시 열어 주세요." },
   "panelOpenFailed": { "message": "Chrome 사이드 패널을 열 수 없습니다. 사이드바 아이콘을 눌러 다시 시도하세요." },
   "panelWaiting": { "message": "이 탭에서 편집할 플로우를 열고 Floky를 실행하세요." },

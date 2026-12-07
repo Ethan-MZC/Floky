@@ -18,7 +18,7 @@ If you already use an unpacked copy of Flow Keys, update the files in the same f
 
 ## Navigate a flow
 
-Use the view icon beside **Settings** to switch between the floating window and Chrome’s side panel. In the sidebar, open **Flow diagram**. Select a step on either board to bring the matching step into view on the other. The arrow on a card opens its Studio properties and shows the available details in the diagram.
+Use the view icon beside **Settings** to switch between the floating window and Chrome’s side panel. In the sidebar, open **Flow diagram**. The diagram includes steps inside folded branches. Select one to unfold its path and center it on the Studio board. Selecting a step in Studio also brings its diagram card into view. The arrow on a card opens its Studio properties and shows the available details in the diagram.
 
 Step annotations appear directly below their card titles. Clearing an annotation removes its row. **True** and **false** paths sit side by side, and **End Flow** marks where a path stops. Drag the background to pan in any direction. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom around the pointer. The lower-left minimap shows the visible area.
 

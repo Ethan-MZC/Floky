@@ -392,6 +392,92 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }));
     await inSidePanel(nativeGraph+".querySelector('.fk-zoom button:nth-child(2)').click()");
     console.log('PASS Studio branches and terminals, pointer-anchored zoom, minimap bounds and shared rails');
+    // Studio can unmount every descendant and recreate its rows after acknowledging a fold.
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await whenDiagram(g=>g.hidden);
+    await page.evaluate(()=>{
+      const list=document.querySelector('.actionContainer');
+      list.replaceChildren();
+      const steps=[
+        [1,0,'If outer',true],[2,1,'If inner',true],[3,2,'Send notification',false],
+        [4,0,'Else',true],[5,4,'Send notification',false]
+      ];
+      function mount(parentId) {
+        for(const [num,parent,title,group] of steps.filter(step=>step[1]===parentId)) {
+          const row=document.createElement('article'),header=document.createElement('a');
+          row.className='componentInstance instance-type-'+(group?'flowlogic':'action');
+          row.dataset.stepId='branch-test-'+num;
+          if(parent) row.dataset.parentStepId='branch-test-'+parent;
+          header.id='flow_action_'+(num-1)+'_expand_form';header.href='#';header.textContent=title;
+          header.setAttribute('aria-label','Expand Action '+num+' - '+title);
+          const host=parent ? list.querySelector('[data-step-id="branch-test-'+parent+'"]') : list;
+          host.append(row);row.append(header);
+          if(group) {
+            const toggle=document.createElement('a');
+            toggle.href='#';toggle.id='instancegroup_false'+(num-1);row.prepend(toggle);
+            toggle.onclick=e=>{
+              e.preventDefault();
+              const expand=toggle.id.includes('false');
+              toggle.id='instancegroup_'+expand+(num-1);
+              if(expand) setTimeout(()=>{if(row.isConnected && toggle.id.includes('true')) mount(num);},60);
+              else row.querySelectorAll('article').forEach(child=>child.remove());
+            };
+          } else {
+            const note=document.createElement('textarea');note.setAttribute('aria-label','Annotation text field');
+            note.value='Branch note '+num;row.append(note);
+            header.onclick=e=>{
+              e.preventDefault();
+              const form=document.createElement('form');form.className='inputFields';
+              form.innerHTML='<input aria-label="Message" value="Message '+num+'">';row.append(form);
+              header.setAttribute('aria-expanded','true');
+            };
+          }
+        }
+      }
+      mount(0);
+    });
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    const hiddenCard=()=>whenDiagram(g=>{
+      const card=[...g.querySelectorAll('.fk-false .fk-node')].find(n=>n.querySelector('.fk-step-number')?.textContent==='5');
+      return card?.querySelector('.fk-node-annotation')?.textContent==='Branch note 5' &&
+        g.querySelector('.fk-true .fk-true .fk-node-annotation')?.textContent==='Branch note 3';
+    });
+    assert(await hiddenCard());
+    assert.deepEqual(await page.locator('a[id^=instancegroup_]').evaluateAll(links=>links.map(a=>a.id)),['instancegroup_false0','instancegroup_false3']);
+    await nativeStep(3);
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='branch-test-3');
+    assert.deepEqual(await page.locator('a[id^=instancegroup_]').evaluateAll(links=>links.map(a=>a.id)),['instancegroup_true0','instancegroup_true1','instancegroup_false3']);
+    await page.locator('#instancegroup_true0').evaluate(a=>a.click());
+    await page.waitForFunction(()=>!document.querySelector('[data-step-id="branch-test-3"]'));
+    assert(await hiddenCard());
+    await whenDiagram(g=>{const open=g.querySelector('.fk-false .fk-action')?.parentElement.querySelector('.fk-open');if(open) {open.click();return true;}});
+    await page.waitForFunction(()=>document.querySelector('[data-step-id="branch-test-5"] form'));
+    assert.equal(await page.locator('#instancegroup_false0').count(),1);
+    assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('Message 5')));
+    console.log('PASS initially unmounted branches, nested reveal, refolded annotations and exact duplicate-title properties');
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await whenDiagram(g=>g.hidden);
+    await page.evaluate(()=>{
+      const list=document.querySelector('.actionContainer');
+      list.innerHTML='<article data-step-id="delayed"><a href="#" id="instancegroup_false0">Toggle</a><a id="flow_action_0_expand_form">If delayed</a></article>';
+      const toggle=list.querySelector('a'),button=document.querySelector('[data-flowkeys-panel]').shadowRoot.getElementById('diagram');
+      toggle.onclick=e=>{
+        e.preventDefault();
+        if(toggle.id==='instancegroup_true0') {
+          toggle.id='instancegroup_false0';toggle.dataset.restored='true';return;
+        }
+        if(!toggle.dataset.restored) {
+          setTimeout(()=>{toggle.id='instancegroup_true0';},90);
+          queueMicrotask(()=>button.click());
+        }
+      };
+    });
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await page.waitForFunction(()=>document.querySelector('#instancegroup_false0')?.dataset.restored==='true');
+    await whenDiagram(g=>g.hidden);
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    assert(await whenDiagram(g=>g.querySelector('.fk-diagram-notice')?.textContent && g.querySelector('.fk-if')?.textContent.includes('If delayed')));
+    console.log('PASS closing during discovery restores a delayed fold; an unresponsive toggle reports a partial diagram');
     // Identical labels must still select the exact step, in both directions.
     await page.evaluate(()=>{
       const list=document.querySelector('.actionContainer');

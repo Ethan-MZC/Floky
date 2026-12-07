@@ -61,9 +61,9 @@ Choose a **Color group**, then enter RGB values or a three- or six-digit HEX val
 
 ## Keyboard guide
 
-The **Flow diagram** button in the sidebar shows the trigger, stages, steps, branches and condition summaries available in the current editor. It includes collapsed steps when Studio keeps them loaded. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
+The **Flow diagram** button in the sidebar shows the current draft’s trigger, stages, steps, branches and available condition summaries. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
 
-On opening, the sidebar shows **Reading the flow…** while Floky reads the elements Studio has mounted in the editor, including its accessible shadow roots. Step IDs, row numbers, nesting and branch markers determine the tree. Floky lays out the cards in the side panel and measures them to draw the SVG connections and minimap. Changing the selection or typing an inline annotation keeps the other cards in place.
+On opening, the sidebar shows **Reading the flow…** while Floky reads the Studio editor. To discover steps inside a folded branch, Floky temporarily opens its gutter arrow, reads the child rows and restores the original folds. While the diagram is open, it remembers those steps and their annotations. Select a hidden step to expand its ancestors and center it on the main board. The corner arrow also opens its properties. If Studio cannot expand a branch, the diagram displays a retry message.
 
 The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Titles, annotations, the legend and zoom controls use the bundled AnonymicePro Nerd Font Propo with system fallback for missing glyphs.
 
