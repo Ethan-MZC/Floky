@@ -1,8 +1,8 @@
 # Floky
 
-Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Use the keyboard to insert a step, find a field by name or current value, or duplicate the selected action.
+Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Navigate the draft from a live diagram beside the board, insert steps with the keyboard, and find fields by name or current value.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md) · [Release notes](https://github.com/Ethan-MZC/Floky/releases)
+[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.0 release notes](docs/releases/0.26.0.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
 | Find a field in the current step | Try it |
 | --- | --- |
@@ -18,7 +18,13 @@ If you already use an unpacked copy of Flow Keys, update the files in the same f
 
 ## Navigate a flow
 
-With an action selected, click **Duplicate** or **Annotation** in the Floky panel, or press **D** or **A**. Both commands work with the action collapsed or expanded.
+Use the view icon beside **Settings** to switch between the floating window and Chrome’s side panel. In the sidebar, open **Flow diagram**. Select a step on either board to bring the matching step into view on the other. The arrow on a card opens its Studio properties and shows the available details in the diagram.
+
+Step annotations appear directly below their card titles. Clearing an annotation removes its row. **True** and **false** paths sit side by side, and **End Flow** marks where a path stops. Drag the background to pan in any direction. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom around the pointer. The lower-left minimap shows the visible area.
+
+<img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
+
+Select a step to see its available commands and their assigned keys. **Duplicate** (**D**) and **Annotation** (**A**) work with the action collapsed or expanded. While searching fields, expand **Step commands** below the results to access the same buttons.
 
 When adding **Flow Logic**, type directly in Studio’s **Search Flow Logics** field. Use the arrow keys to select an enabled result and **Enter** to insert it.
 
@@ -45,6 +51,8 @@ Open the **gear** and choose **+ Custom** under **Appearance** to create a named
 
 Under **Keyboard shortcuts**, click a command’s current key and press its replacement. Letters appear in uppercase. Press **Esc** to cancel recording, or **Save** to apply your changes across Studio tabs on this device. The command menu, Help, and canvas hints show your saved keys. To change the shortcut that activates the extension, use `chrome://extensions/shortcuts`.
 
-Floky starts with Studio’s own styling. **Reset both themes** restores that styling and any hidden built-in palettes. Drag the **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
+Floky remembers the sidebar or floating layout in this Chrome profile. The question mark opens Help, and the power icon turns Floky off. With the sidebar open, **⌘+Shift+K** (macOS) or **Ctrl+Shift+K** (Windows) also turns it off. Use **Option+Shift+G** or **Alt+Shift+G** to toggle the diagram while typing in Studio.
+
+Floky starts with Studio’s own styling. **Reset both themes** restores that styling and any hidden built-in palettes. Drag the floating **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
 
 [Full guide and tested environments](docs/guide.md) · [Release QA checklist](QA.md) · [MIT license](LICENSE)

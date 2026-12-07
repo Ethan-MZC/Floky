@@ -1,0 +1,141 @@
+// Layout is measured in the side panel, where card wrapping and branch widths are final.
+globalThis.flokyDiagramViewport=(host,ui)=>{
+  const svgNS='http://www.w3.org/2000/svg';
+  const svg=tag=>document.createElementNS(svgNS,tag);
+  const wires=svg('svg'),mainPath=svg('path');
+  wires.setAttribute('aria-hidden','true');wires.append(mainPath);
+  const mini=svg('svg'),miniPath=svg('path'),nodes=svg('g'),windowRect=svg('rect');
+  mini.setAttribute('role','img');mini.setAttribute('aria-label',chrome.i18n.getMessage('diagramOverview'));
+  miniPath.classList.add('fk-mini-lines');windowRect.classList.add('fk-mini-window');
+  mini.append(miniPath,nodes,windowRect);
+  const controls=document.createElement('div');controls.className='fk-zoom';
+  function button(symbol,key,action) {
+    const el=document.createElement('button');el.type='button';el.textContent=symbol;
+    el.title=chrome.i18n.getMessage(key);el.setAttribute('aria-label',el.title);
+    el.onclick=action;controls.append(el);return el;
+  }
+  const minus=button('−','diagramZoomOut',()=>zoomAt(scale/1.25));
+  const reset=button('100%','diagramZoomReset',()=>zoomAt(1));
+  const plus=button('+','diagramZoomIn',()=>zoomAt(scale*1.25));
+  let pane=null,graph=null,frame=0,scale=1;
+  const resize=new ResizeObserver(schedule);
+
+  function zoomAt(value,x,y) {
+    if(!graph) return;
+    const next=Math.max(.25,Math.min(3,value));
+    if(next===scale) return;
+    const area=pane.getBoundingClientRect(),before=graph.getBoundingClientRect();
+    x??=area.left+pane.clientWidth/2;y??=area.top+pane.clientHeight/2;
+    const worldX=(x-before.left)/scale,worldY=(y-before.top)/scale;
+    scale=next;host.style.setProperty('--fk-map-zoom',String(scale));
+    sizeWorld();
+    const after=graph.getBoundingClientRect();
+    pane.scrollBy({left:after.left+worldX*scale-x,top:after.top+worldY*scale-y,behavior:'instant'});
+    schedule();
+  }
+  function wheel(event) {
+    if(!(event.metaKey || event.ctrlKey) || !event.deltaY) return;
+    event.preventDefault();
+    const unit=event.deltaMode===1?16:event.deltaMode===2?pane.clientHeight:1;
+    zoomAt(scale*Math.exp(-Math.max(-240,Math.min(240,event.deltaY*unit))*.002),event.clientX,event.clientY);
+  }
+  function showWindow() {
+    if(!pane || !graph) return;
+    const w=pane.scrollWidth/scale,h=pane.scrollHeight/scale;
+    mini.setAttribute('viewBox',`0 0 ${w} ${h}`);
+    windowRect.setAttribute('x',pane.scrollLeft/scale);windowRect.setAttribute('y',pane.scrollTop/scale);
+    windowRect.setAttribute('width',pane.clientWidth/scale);windowRect.setAttribute('height',pane.clientHeight/scale);
+  }
+  function schedule() {if(pane && !frame) frame=requestAnimationFrame(draw);}
+  function sizeWorld() {
+    host.style.setProperty('--fk-map-min',pane.clientWidth+'px');
+    host.style.setProperty('--fk-map-card',pane.clientWidth*.48+'px');
+    host.style.setProperty('--fk-world-width',Math.ceil(graph.offsetWidth*scale)+'px');
+    host.style.setProperty('--fk-world-height',Math.ceil(graph.offsetHeight*scale)+'px');
+  }
+  function draw() {
+    frame=0;
+    if(!graph?.isConnected || !pane.clientWidth) return;
+    sizeWorld();
+    const origin=graph.getBoundingClientRect(),segments=[],rectangles=document.createDocumentFragment();
+    function box(el) {
+      const r=el.getBoundingClientRect(),w=r.width/scale,h=r.height/scale;
+      const left=(r.left-origin.left)/scale,top=(r.top-origin.top)/scale;
+      return {left,top,w,h,x:left+w/2,bottom:top+h};
+    }
+    function line(x1,y1,x2,y2) {segments.push(`M${x1} ${y1}L${x2} ${y2}`);}
+    function connect(from,to) {
+      if(!from) return;
+      const elbow=(from.y+to.top)/2;
+      segments.push(`M${from.x} ${from.y}V${elbow}H${to.x}V${to.top}`);
+    }
+    function sequence(stack,tail) {
+      for(const unit of stack.children) {
+        const card=unit.querySelector(':scope > .fk-card-box'),entry=box(card);
+        const node=card.firstElementChild,mark=svg('rect');
+        const shape=box(node);
+        for(const [key,value] of Object.entries({x:shape.left,y:shape.top,width:shape.w,height:shape.h,rx:6}))
+          mark.setAttribute(key,value);
+        mark.setAttribute('fill',getComputedStyle(node).getPropertyValue('--type').trim() || 'currentColor');
+        rectangles.append(mark);
+        connect(tail,entry);tail={x:entry.x,y:entry.bottom};
+        const split=unit.querySelector(':scope > .fk-split'),body=unit.querySelector(':scope > .fk-children');
+        if(split) {
+          const exits=[],labels=[],bounds=box(split);
+          for(const lane of split.children) {
+            const tag=box(lane.firstElementChild);
+            labels.push(tag);
+            const out=sequence(lane.lastElementChild,{x:tag.x,y:tag.bottom});
+            if(out && !lane.classList.contains('fk-stops')) exits.push(out);
+          }
+          // A shared rail must reach the parent even when the surviving lane
+          // is narrow and its sibling spans several nested branches.
+          const forkY=bounds.top+10,joinY=bounds.bottom-10;
+          line(tail.x,tail.y,tail.x,forkY);
+          const forks=[tail.x,...labels.map(p=>p.x)];
+          line(Math.min(...forks),forkY,Math.max(...forks),forkY);
+          for(const tag of labels) line(tag.x,forkY,tag.x,tag.top);
+          for(const out of exits) line(out.x,out.y,out.x,joinY);
+          if(exits.length) {
+            const joins=[entry.x,...exits.map(p=>p.x)];
+            line(Math.min(...joins),joinY,Math.max(...joins),joinY);
+            tail={x:entry.x,y:joinY};
+          } else tail=null;
+        } else if(body) {
+          const tag=body.querySelector(':scope > .fk-lane-label');
+          if(tag) {const r=box(tag);connect(tail,r);tail={x:r.x,y:r.bottom};}
+          tail=sequence(body.lastElementChild,tail);
+          if(!tail && node.classList.contains('fk-loop')) {
+            const r=box(body);tail={x:r.x,y:r.bottom};
+          }
+        }
+        if(unit.classList.contains('fk-stops')) tail=null;
+      }
+      return tail;
+    }
+    for(const stack of graph.querySelectorAll(':scope > .fk-sequence')) sequence(stack,null);
+    const d=segments.join('');
+    mainPath.setAttribute('d',d);miniPath.setAttribute('d',d);nodes.replaceChildren(rectangles);
+    reset.textContent=Math.round(scale*100)+'%';minus.disabled=scale<=.25;plus.disabled=scale>=3;
+    showWindow();
+  }
+  function update(nextPane) {
+    const nextGraph=nextPane?.querySelector('.fk-graph') || null;
+    if(nextPane!==pane || graph!==nextGraph) {
+      resize.disconnect();cancelAnimationFrame(frame);frame=0;
+      pane?.removeEventListener('wheel',wheel);pane?.removeEventListener('scroll',showWindow);
+      pane=nextPane;graph=nextGraph;
+      if(!pane || !graph) return;
+      pane.addEventListener('wheel',wheel,{passive:false});pane.addEventListener('scroll',showWindow,{passive:true});
+      resize.observe(pane);resize.observe(graph);
+    }
+    if(!graph) return;
+    sizeWorld();
+    const overlay=graph.querySelector(':scope > .fk-wires');
+    if(overlay && wires.parentNode!==overlay) overlay.append(wires);
+    const overview=pane.parentElement.querySelector('.fk-overview');
+    if(overview && mini.parentNode!==overview) overview.append(mini,controls);
+    schedule();
+  }
+  return {update};
+};

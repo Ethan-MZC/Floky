@@ -1,4 +1,27 @@
 {
+  "flowDiagram": { "message": "Flow 다이어그램" },
+  "diagramOverview": { "message": "전체 Flow와 현재 보고 있는 영역" },
+  "diagramZoomIn": { "message": "지도 확대" },
+  "diagramZoomOut": { "message": "지도 축소" },
+  "diagramZoomReset": { "message": "지도 배율 100%로 복귀" },
+  "diagramLocate": { "message": "선택한 단계로 이동" },
+  "diagramSelection": { "message": "현재 선택" },
+  "diagramPan": { "message": "Flow 캔버스. 배경을 드래그하거나 방향키로 이동하세요." },
+  "diagramLegend": { "message": "단계 유형" },
+  "diagramExpandBranch": { "message": "Studio에서 이 단계가 속한 분기를 펼친 뒤 다시 선택하세요." },
+  "resumeStudio": { "message": "$1로 Studio로 이동하거나 캔버스의 빈 곳을 클릭해 편집을 이어가세요." },
+  "diagramOpenDetails": { "message": "$1 세부 정보 열기" },
+  "diagramHideDetails": { "message": "$1 다이어그램 세부 정보 접기" },
+  "diagramNoDetails": { "message": "이 단계에서 표시할 속성이 없습니다." },
+  "diagramEmpty": { "message": "현재 편집 화면에서 플로우 단계를 찾을 수 없습니다." },
+  "panelOpenFailed": { "message": "Chrome 사이드 패널을 열 수 없습니다. 사이드바 아이콘을 눌러 다시 시도하세요." },
+  "panelWaiting": { "message": "이 탭에서 편집할 플로우를 열고 Floky를 실행하세요." },
+  "switchToFloating": {
+    "message": "플로팅 창으로 전환"
+  },
+  "switchToSidebar": {
+    "message": "오른쪽 사이드바로 전환"
+  },
   "appearanceBodyText": {
     "message": "본문 글자"
   },
@@ -90,7 +113,7 @@
     "message": "창 위치 설정"
   },
   "panelPosition": {
-    "message": "Floky 패널 위치"
+    "message": "플로팅 창 위치"
   },
   "dialogPosition": {
     "message": "설정 모달 위치"
@@ -231,10 +254,10 @@
     "message": "필드명 또는 현재 값 검색"
   },
   "resultsFound": {
-    "message": "검색 결과 $1개 · ↑↓ 이동 · Enter 선택 · Esc 돌아가기"
+    "message": "검색 결과 $1개"
   },
   "noMatches": {
-    "message": "검색 결과 없음 · Esc 돌아가기"
+    "message": "검색 결과 없음"
   },
   "findConditions": {
     "message": "조건 및 버튼 검색"
@@ -417,8 +440,22 @@
     "message": "단계 선택됨"
   },
   "cardKeys": {
-    "message": "↑↓ 단계·삽입 위치 이동 · Enter 편집 · $1 추가 · $2 필드 검색 · $3 완료 · $4 취소 · $5 삭제"
+    "message": "↑↓ 이동 · Enter 편집"
   },
+  "stepActions": {
+    "message": "단계 명령"
+  },
+  "finderKeys": {
+    "message": "↑↓ 이동 · Enter 선택 · Esc 돌아가기"
+  },
+  "includePills": {
+    "message": "데이터 필 선택기도 표시"
+  },
+  "colorGroup": {"message":"색상 그룹"},
+  "colorSurfaces": {"message":"본문과 헤더"},
+  "colorAccents": {"message":"레이블과 강조선"},
+  "colorInputs": {"message":"입력칸과 포커스"},
+  "colorControls": {"message":"버튼과 데이터 필"},
   "inputKeys": {
     "message": "값 입력 · Esc 단계로"
   },

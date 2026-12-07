@@ -1,7 +1,42 @@
-importScripts('shortcuts.js');
-const editorFiles=['shortcuts.js','appearance.js','editor.js'];
+importScripts('storage-keys.js','shortcuts.js');
+const editorFiles=['storage-keys.js','shortcuts.js','panel-style.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
+const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
+const panelPath=(tabId,frameId)=>'sidepanel.html?tab='+tabId+'&frame='+frameId;
+
+async function closePanel(tabId) {
+  if(chrome.sidePanel.close) {
+    await chrome.sidePanel.close({tabId}).catch(()=>{});
+  } else {
+    const options=await chrome.sidePanel.getOptions({tabId});
+    await chrome.sidePanel.setOptions({tabId,enabled:false});
+    if(options.path) await chrome.sidePanel.setOptions({tabId,path:options.path,enabled:true});
+  }
+}
+
+// Finish copying before removing old keys. After an interruption, the next
+// activation keeps any prefixed values already written and completes cleanup.
+function migrateSettings() {
+  return navigator.locks.request('flow-keys-settings',async()=>{
+    const versionKey='floky.storageVersion';
+    const storage=chrome.storage.local;
+    if((await storage.get(versionKey))[versionKey]>=1) return;
+    const names=Object.values(keys).filter(name=>name!==keys.panelLayout);
+    const oldNames=names.map(name=>name.slice('floky.'.length));
+    const state=await storage.get([...names,...oldNames]);
+    const copies={}, obsolete=[];
+    for(const [i,name] of names.entries()) {
+      const oldName=oldNames[i];
+      if(!Object.hasOwn(state,oldName)) continue;
+      if(!Object.hasOwn(state,name)) copies[name]=state[oldName];
+      obsolete.push(oldName);
+    }
+    if(Object.keys(copies).length) await storage.set(copies);
+    if(obsolete.length) await storage.remove(obsolete);
+    await storage.set({[versionKey]:1});
+  });
+}
 
 // Runs in the Studio shell. Its lifetime is the top document that owns the
 // user's activeTab grant. Execution details can replace the editor beneath it.
@@ -44,14 +79,35 @@ async function indicator(tabId, badge, title) {
   ]);
 }
 
-chrome.action.onClicked.addListener(async tab => {
-  if (!tab.id || busy.has(tab.id)) return;
+chrome.action.onClicked.addListener(tab=>{
+  if(!tab.id || busy.has(tab.id)) return;
   busy.add(tab.id);
+  // Chrome requires a user gesture to open its panel. Request it before the
+  // asynchronous frame probes and script injection consume the toolbar click.
+  let panels,settings;
+  function invokeAction() {
+    if(!panels || !settings) return;
+    const prefix=chrome.runtime.getURL('sidepanel.html?tab='+tab.id+'&');
+    if(panels.some(panel=>panel.documentUrl?.startsWith(prefix))) {
+      activate(tab,true);
+      return;
+    }
+    if(settings[keys.panelLayout]==='sidebar' && /^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url || '')) {
+      chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id,0),enabled:true}).catch(()=>{});
+      chrome.sidePanel.open({tabId:tab.id}).catch(()=>{});
+    }
+    activate(tab,false);
+  }
+  chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']},value=>{panels=value;invokeAction();});
+  chrome.storage.local.get(keys.panelLayout,value=>{settings=value;invokeAction();});
+});
+async function activate(tab,toggleSidebar) {
   try {
     if (!tab.url || !/^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url)) {
       await indicator(tab.id, "PDI", chrome.i18n.getMessage("needPdi"));
       return;
     }
+    await migrateSettings();
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true }, files: editorFiles
     });
@@ -59,12 +115,14 @@ chrome.action.onClicked.addListener(async tab => {
     const frame = active || results.filter(f => f.result?.score > 0)
       .sort((a, b) => b.result.score - a.result.score)[0];
     if (!frame) {
+      await chrome.sidePanel.setOptions({tabId:tab.id,enabled:false});
       await indicator(tab.id, "FLOW", chrome.i18n.getMessage("needFlow"));
       return;
     }
+    if(active) await chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id,frame.frameId),enabled:true});
     const [result] = await chrome.scripting.executeScript({
       target: { tabId: tab.id, documentIds: [frame.documentId] },
-      func: () => globalThis.flowKeysController.invoke()
+      func: toggle=>globalThis.flowKeysController.invoke(toggle),args:[toggleSidebar]
     });
     if(result.result && frame.frameId!==0 && frame.result.url && /workflow[-_]studio/i.test(tab.url)) {
       await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},func:watchEditor,args:[frame.result.url]});
@@ -75,7 +133,7 @@ chrome.action.onClicked.addListener(async tab => {
   } finally {
     busy.delete(tab.id);
   }
-});
+}
 
 // Classic Select2 keeps the record key on the result node in page-world jQuery.
 // Return only identifiers for the displayed rows of the active assignee picker.
@@ -98,27 +156,42 @@ function visibleAssigneeIds() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if(sender.tab?.id && message==='floky-editor-ready') {
+    chrome.sidePanel.setOptions({tabId:sender.tab.id,path:panelPath(sender.tab.id,sender.frameId),enabled:true})
+      .then(()=>respond(true),()=>respond(false));
+    return true;
+  }
+  if(sender.tab?.id && message==='floky-open-panel') {
+    chrome.sidePanel.open({tabId:sender.tab.id}).then(()=>respond(true),()=>respond(false));
+    return true;
+  }
+  if(sender.tab?.id && message==='floky-close-panel') {
+    closePanel(sender.tab.id).then(()=>respond(true),()=>respond(false));
+    return true;
+  }
   if(message?.type==='save-settings' && sender.tab?.id) {
     // The extension worker shares a lock across Studio tabs and instance origins.
     navigator.locks.request('flow-keys-settings',async()=>{
       const value=message.value;
-      const current=await chrome.storage.local.get(['paletteLibrary','shortcuts']);
-      if(value.paletteLibrary) {
-        if((current.paletteLibrary?.revision ?? null)!==message.previousRevision) return 'paletteConflict';
-        if(!Array.isArray(value.paletteLibrary.custom) || value.paletteLibrary.custom.length>10) return 'error';
+      const current=await chrome.storage.local.get([keys.library,keys.shortcuts]);
+      const library=value[keys.library], shortcuts=value[keys.shortcuts];
+      if(library) {
+        if((current[keys.library]?.revision ?? null)!==message.previousRevision) return 'paletteConflict';
+        if(!Array.isArray(library.custom) || library.custom.length>10) return 'error';
       }
-      if(value.shortcuts) {
-        if(!flowKeysShortcuts.valid(value.shortcuts)) return 'error';
-        const saved=flowKeysShortcuts.read(current.shortcuts);
+      if(shortcuts) {
+        if(!flowKeysShortcuts.valid(shortcuts)) return 'error';
+        const saved=flowKeysShortcuts.read(current[keys.shortcuts]);
         if(Object.keys(saved).some(id=>saved[id]!==message.initialShortcuts?.[id])) return 'shortcutConflict';
       }
-      if(Object.keys(value).some(k=>!['paletteLibrary','appearanceLight','appearanceDark','panelPosition','modalPosition','shortcuts'].includes(k))) return 'error';
+      if(Object.keys(value).some(k=>![keys.library,keys.light,keys.dark,keys.panel,keys.modal,keys.panelLayout,keys.shortcuts].includes(k))) return 'error';
       await chrome.storage.local.set(value);
       return 'saved';
     }).then(respond,()=>respond('error'));
     return true;
   }
   if (message === "flow-keys-off" && sender.tab?.id) {
+    chrome.sidePanel.setOptions({tabId:sender.tab.id,enabled:false}).catch(()=>{});
     indicator(sender.tab.id, "", idleTitle).catch(() => {});
   }
   if(message==='flow-keys-prepare-editor' && sender.tab?.id && sender.frameId===0 &&

@@ -1,4 +1,27 @@
 {
+  "flowDiagram": { "message": "Flow diagram" },
+  "diagramOverview": { "message": "Overview of the flow and the current viewport" },
+  "diagramZoomIn": { "message": "Zoom in" },
+  "diagramZoomOut": { "message": "Zoom out" },
+  "diagramZoomReset": { "message": "Reset zoom to 100%" },
+  "diagramLocate": { "message": "Center selected step" },
+  "diagramSelection": { "message": "Selection" },
+  "diagramPan": { "message": "Flow canvas. Drag the background or use the arrow keys to pan." },
+  "diagramLegend": { "message": "Step types" },
+  "diagramExpandBranch": { "message": "Expand this step’s branch in Studio, then select it again." },
+  "resumeStudio": { "message": "Return to Studio with $1 or click empty canvas space to resume editing." },
+  "diagramOpenDetails": { "message": "Open details for $1" },
+  "diagramHideDetails": { "message": "Hide diagram details for $1" },
+  "diagramNoDetails": { "message": "No properties are visible for this step." },
+  "diagramEmpty": { "message": "No flow steps found in this editor." },
+  "panelOpenFailed": { "message": "Chrome could not open the side panel. Click the sidebar icon to try again." },
+  "panelWaiting": { "message": "Open an editable flow in this tab and activate Floky." },
+  "switchToFloating": {
+    "message": "Switch to floating window"
+  },
+  "switchToSidebar": {
+    "message": "Switch to right sidebar"
+  },
   "appearanceBodyText": {
     "message": "Body text"
   },
@@ -90,7 +113,7 @@
     "message": "Window positions"
   },
   "panelPosition": {
-    "message": "Floky panel"
+    "message": "Floating panel position"
   },
   "dialogPosition": {
     "message": "Settings dialog"
@@ -234,10 +257,10 @@
     "message": "Search for “$1” in a new field"
   },
   "resultsFound": {
-    "message": "Matches: $1 · ↑↓ to move · Enter to select · Esc to go back"
+    "message": "Matches: $1"
   },
   "noMatches": {
-    "message": "No matches · Esc to go back"
+    "message": "No matches"
   },
   "findConditions": {
     "message": "Find conditions and buttons"
@@ -435,8 +458,22 @@
     "message": "Step selected"
   },
   "cardKeys": {
-    "message": "↑↓ for steps and insertion points · Enter to edit · $1 to add · $2 to find fields · $3 Done · $4 Cancel · $5 Delete"
+    "message": "↑↓ to move · Enter to edit"
   },
+  "stepActions": {
+    "message": "Step commands"
+  },
+  "finderKeys": {
+    "message": "↑↓ to move · Enter to select · Esc to go back"
+  },
+  "includePills": {
+    "message": "Include data pill pickers"
+  },
+  "colorGroup": {"message":"Color group"},
+  "colorSurfaces": {"message":"Body and header"},
+  "colorAccents": {"message":"Labels and accents"},
+  "colorInputs": {"message":"Inputs and focus"},
+  "colorControls": {"message":"Buttons and data pills"},
   "inputKeys": {
     "message": "Enter a value · Esc to return to the step"
   },

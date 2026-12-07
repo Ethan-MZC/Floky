@@ -1,6 +1,6 @@
 // Injected before editor.js in the extension's isolated world.
 globalThis.flowKeysAppearance = (() => {
-  const storageKey = 'appearance';
+  const keys = globalThis.flokyStorageKeys;
   const fonts = {
     floky: ['AnonymicePro Nerd Font Propo', '"Floky UI",system-ui,sans-serif'],
     apple: ['Apple System (SF Pro)', '-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro","Segoe UI",sans-serif'],
@@ -15,8 +15,13 @@ globalThis.flowKeysAppearance = (() => {
     courier: ['Courier New', '"Courier New",Courier,monospace']
   };
   const baseRoles = ['body','primary','header','secondary','accent'];
-  const roles = ['body','bodyText','header','headerText','primary','secondary','accent',
-    'inputBackground','inputText','inputBorder','buttonBackground','buttonText','pillBackground','pillText','focusRing'];
+  const colorGroups = {
+    colorSurfaces:['body','bodyText','header','headerText'],
+    colorAccents:['primary','secondary','accent'],
+    colorInputs:['inputBackground','inputText','inputBorder','focusRing'],
+    colorControls:['buttonBackground','buttonText','pillBackground','pillText']
+  };
+  const roles = Object.values(colorGroups).flat();
   const paletteLimit=10;
   const presets = [
     ['Orbital Luminous','apple','#0b0e14','#3b6fd9','#232a36','#f4f7fa','#64d2ff'],
@@ -263,9 +268,11 @@ function locationValue(value,fallback) {
         <div class="fk-pane"><p id="fk-edit-mode"></p>
           <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
           <div id="fk-color-editor" hidden><label class="fk-field">${msg('paletteName')}<input id="fk-palette-name" maxlength="60"></label>
+          <label class="fk-field">${msg('colorGroup')}<select id="fk-color-group"></select></label>
           <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th><th>HEX</th></tr></thead><tbody></tbody></table></div>
           <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
-          <div data-page="position"><h3>${msg('positionSettings')}</h3><label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
+          <div data-page="position"><h3>${msg('positionSettings')}</h3>
+          <label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
           <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
           <div data-page="keys"><h3>${msg('shortcutSettings')}</h3><div id="fk-key-rows"></div></div>
           <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
@@ -279,13 +286,15 @@ function locationValue(value,fallback) {
     const sample = form.querySelector('.fk-sample'), alert = form.querySelector('[role=alert]');
     const gallery=form.querySelector('.fk-gallery');
     const editor=form.querySelector('#fk-color-editor'), paletteName=form.querySelector('#fk-palette-name');
+    const groupSelect=form.querySelector('#fk-color-group');
+    for(const group of Object.keys(colorGroups)) groupSelect.add(new Option(msg(group),group));
     let library, initialLibrary, libraryRevision, buttons=[];
     function paletteColors(p) {return p.id ? p : variant(p,editMode);}
     function selectPalette(p,edit=false) {
       editor.hidden=!edit;
       paletteName.value=p.name || '';
       fill({...paletteColors(p),paletteId:p.id,panel:draft.panel,modal:draft.modal});
-      if(edit) paletteName.focus();
+      if(edit) {showColorGroup('colorSurfaces');paletteName.focus();}
     }
     function createPalette(base) {
       if(library.custom.length>=paletteLimit) return;
@@ -406,8 +415,21 @@ function locationValue(value,fallback) {
       hex.type='text';hex.required=true;hex.pattern='#?(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})';
       hex.placeholder='#RRGGBB';hex.spellcheck=false;hex.setAttribute('aria-label',label+' HEX');
       row.insertCell().append(hex);
-      return {role,inputs,hex,swatch};
+      return {role,row,inputs,hex,swatch};
     });
+    function showColorGroup(group) {
+      groupSelect.value=group;
+      for(const {role,row} of rows) row.hidden=!colorGroups[group].includes(role);
+    }
+    groupSelect.onchange=()=>{
+      const invalid=editor.querySelector('tr:not([hidden]) input:invalid');
+      if(invalid) {
+        const current=rows.find(({row})=>row.contains(invalid));
+        showColorGroup(Object.keys(colorGroups).find(group=>colorGroups[group].includes(current.role)));
+        invalid.reportValidity();return;
+      }
+      showColorGroup(groupSelect.value);
+    };
     let editMode, draft, saving=false;
     function render(edited=false) {
       const t=tokens(draft);
@@ -443,11 +465,10 @@ function locationValue(value,fallback) {
       }
       render();
     }
-    const keys={light:'appearanceLight',dark:'appearanceDark',position:'appearancePosition',panel:'panelPosition',modal:'modalPosition',library:'paletteLibrary'};
     const stored={}, revisions=new Map();
     let activeMode;
     function saved(mode) {
-      const legacy=settings(stored[storageKey]);
+      const legacy=settings(stored[keys.appearance]);
       const positions=stored[keys.position] || legacy;
       let value=stored[keys[mode]];
       if(value?.paletteId) {
@@ -473,13 +494,14 @@ function locationValue(value,fallback) {
     function applyCurrent() {
       const pref=saved(activeMode);
       apply(pref.mode==='studio' ? null : tokens(pref),activeMode);
-      place(ui.host,pref.panel);place(dialog,pref.modal);
+      place(ui.host,pref.panel);
+      place(dialog,pref.modal);
       dialog.dataset.scheme=activeMode;
     }
     const refreshMode=watchMode(mode=>{
       if(mode!==activeMode) {activeMode=mode;applyCurrent();}
     },signal);
-    const names=[storageKey,...Object.values(keys),'shortcuts'];
+    const names=Object.values(keys);
     function changed(changes,area) {
       if(area!=='local') return;
       const changedKeys=names.filter(k=>Object.hasOwn(changes,k));
@@ -488,7 +510,7 @@ function locationValue(value,fallback) {
         stored[key]=changes[key].newValue;
       }
       if(changedKeys.length) applyCurrent();
-      if(changedKeys.includes('shortcuts')) applyShortcuts(shortcuts.read(stored.shortcuts));
+      if(changedKeys.includes(keys.shortcuts)) applyShortcuts(shortcuts.read(stored[keys.shortcuts]));
     }
     chrome.storage.onChanged.addListener(changed);
     signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(changed),{once:true});
@@ -496,13 +518,14 @@ function locationValue(value,fallback) {
     chrome.storage.local.get(names).then(data=>{
       if(signal.aborted) return;
       for(const key of names) if(!revisions.has(key)) stored[key]=data[key];
-      applyShortcuts(shortcuts.read(stored.shortcuts));
+      applyShortcuts(shortcuts.read(stored[keys.shortcuts]));
       applyCurrent();
     }).catch(()=>{}).finally(()=>{opener.disabled=false;});
     let initial;
     opener.onclick=()=>{
       refreshMode();
       editMode=activeMode;initial=saved(editMode);
+      panel.disabled=ui.host.hasAttribute('data-native-panel');
       form.querySelector('#fk-edit-mode').textContent=msg(editMode==='light'?'lightAppearance':'darkAppearance');
       const savedLibrary=stored[keys.library];
       libraryRevision=savedLibrary?.revision ?? null;
@@ -512,7 +535,7 @@ function locationValue(value,fallback) {
       }),
         hidden:presets.map(p=>p.name).filter(name=>savedLibrary?.hidden?.includes(name))};
       initialLibrary=JSON.stringify(library);
-      initialShortcuts=shortcuts.read(stored.shortcuts);fillKeys(initialShortcuts);
+      initialShortcuts=shortcuts.read(stored[keys.shortcuts]);fillKeys(initialShortcuts);
       buildGallery();editor.hidden=true;
       fill(initial);showView('look');alert.textContent='';dialog.showModal();form.querySelector('[data-view=look]').focus();
     };
@@ -551,7 +574,7 @@ function locationValue(value,fallback) {
     }
     async function persist(value) {
       const before=new Map(revisions);
-      if(value[keys.library] || value.shortcuts) {
+      if(value[keys.library] || value[keys.shortcuts]) {
         const result=await chrome.runtime.sendMessage({type:'save-settings',previousRevision:libraryRevision,initialShortcuts,value});
         if(result!=='saved') throw new Error(result);
       } else await chrome.storage.local.set(value);
@@ -560,7 +583,7 @@ function locationValue(value,fallback) {
         if(revisions.get(key)===before.get(key)) stored[key]=entry;
       }
       applyCurrent();
-      if(value.shortcuts) applyShortcuts(shortcuts.read(stored.shortcuts));
+      if(value[keys.shortcuts]) applyShortcuts(shortcuts.read(stored[keys.shortcuts]));
     }
     function attachDrag(el,handle,key,select) {
       draggable(el,handle,signal,async point=>{
@@ -582,7 +605,9 @@ function locationValue(value,fallback) {
         await persist(value);
         if(!signal.aborted) {dialog.close();afterClose?.();}
       }
-      catch(error) {alert.textContent=msg(['paletteConflict','shortcutConflict'].includes(error.message)?error.message:'appearanceSaveFailed');}
+      catch(error) {
+        alert.textContent=msg(['paletteConflict','shortcutConflict'].includes(error.message)?error.message:'appearanceSaveFailed');
+      }
       finally {form.inert=false;saving=false;}
     }
     // Explicit defaults in both slots also override legacy and paired palettes.
@@ -611,7 +636,7 @@ function locationValue(value,fallback) {
         showView('keys');alert.textContent=msg('shortcutDuplicate');
         form.querySelector('[data-shortcut][aria-invalid=true]').focus();return;
       }
-      if(JSON.stringify(draftKeys)!==JSON.stringify(initialShortcuts)) value.shortcuts={...draftKeys};
+      if(JSON.stringify(draftKeys)!==JSON.stringify(initialShortcuts)) value[keys.shortcuts]={...draftKeys};
       if(JSON.stringify(library)!==initialLibrary) value[keys.library]={...library,revision:crypto.randomUUID()};
       if(JSON.stringify(theme)!==JSON.stringify(oldTheme)) value[keys[editMode]]=theme;
       if(JSON.stringify(panel)!==JSON.stringify(oldPanel)) value[keys.panel]=panel;

@@ -21,7 +21,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Publish the merged version with GitHub-generated notes
+      - name: Publish the merged version with its release notes
         shell: bash
         run: |
           node --input-type=module <<'JS'
@@ -48,8 +48,10 @@ jobs:
           } else {
             const ref = await api('/git/ref/tags/' + tag, { optional: true });
             if (ref && (await api('/commits/' + tag)).sha !== GITHUB_SHA) throw new Error(tag + ' points to another commit');
+            const notes = await api('/contents/docs/releases/' + version + '.md?ref=' + GITHUB_SHA, { optional: true });
             const created = await api('/releases', { body: {
               tag_name: tag, target_commitish: GITHUB_SHA, name: manifest.name + ' ' + version,
+              body: notes ? Buffer.from(notes.content, 'base64').toString('utf8').trim() : undefined,
               generate_release_notes: true, draft: false, prerelease: false
             } });
             console.log('Published: ' + created.html_url);

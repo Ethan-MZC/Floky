@@ -11,6 +11,8 @@ Floky targets the editable Workflow Studio flow canvas on HTTPS `*.service-now.c
 
 During the Australia check, Studio briefly reopened the draft read-only. Reloading and choosing **Edit flow** restored editing. Activation and runtime execution were outside this check.
 
+On December 7, 2026, the **Floky QA - Diagram card annotations** PDI draft verified the native side panel. Clicking step 37 on the board selected the matching notification under **false**. A new annotation appeared below its diagram title after pressing **Done** and remained after refreshing Studio. The adjacent Else and End Flow cards had no annotation row.
+
 Use the [release QA checklist](../QA.md) to repeat these checks and record editing, persistence, and execution results for another build.
 
 ## Get started
@@ -30,6 +32,8 @@ git pull --ff-only
 
 For a ZIP installation, extract the updated files into the original extension folder. In either case, open `chrome://extensions`, click **Reload** on the existing extension, then refresh the Workflow Studio tab and activate Floky. Updating the same unpacked installation preserves its local shortcut and palette settings.
 
+Starting in 0.25.1, Floky stores settings under the `floky.` prefix in `chrome.storage.local`, including `floky.shortcuts` and `floky.paletteLibrary`. On first activation after updating, it moves its previous settings to the new keys. If both keys exist, the prefixed value takes precedence.
+
 ## Edit several fields in one action
 
 1. With Floky active, focus **Ask For Approval** and press **F**. Type `approval field` and use ↑ or ↓ to highlight the selector. The matching control is outlined on the canvas. Press **Enter** to open it.
@@ -38,9 +42,9 @@ For a ZIP installation, extract the updated files into the original extension fo
 
 To revisit the list you came from, press **Esc**. Floky restores the query and highlights the previous result. In an **If** step, you can search by position as well as name. For example, `group 1 condition 2 OR` finds the OR control on that row.
 
-Field results show current values in bold beside their labels. If you set **Condition Label** to `something`, you can find it by typing `something`. The panel updates as you edit the text.
+Field results show the field name on the left and its current value on the right. Hover over a shortened value to read it in full. If you set **Condition Label** to `something`, you can find it by typing `something`. With an empty search, select **Include data pill pickers** to see pickers alongside their fields. Typing a query also searches these pickers.
 
-With an action selected, **Annotation** opens its Studio comment editor. Type the note and press **Enter** to save. **Duplicate** asks Studio to copy the selected action. Both controls appear in the panel for collapsed and expanded actions when Studio offers the corresponding command.
+With an action selected, choose **Annotation** to open its Studio comment editor, or **Duplicate** to copy the action. Press **Enter** to save an annotation. Both commands appear alongside the other available step commands, with the assigned shortcut on each button. During field search, expand **Step commands** beneath the results to reach them.
 
 ## Appearance
 
@@ -53,14 +57,28 @@ Open the panel’s gear and choose **Appearance**. Start with **+ Custom**, or u
 | Fields | Input background, input text, control border, focus outline |
 | Buttons and data pills | Separate background and text colors for each |
 
-Type RGB values or a three- or six-digit HEX value. The preview reflects edits before you save. The **Font** selector applies to the canvas palette. Floky uses its bundled AnonymicePro Nerd Font Propo in its own panel and settings, with system fallback for missing glyphs.
+Choose a **Color group**, then enter RGB values or a three- or six-digit HEX value. You can switch groups and preview the combined changes before saving. The **Font** selector applies to the canvas palette. Floky uses its bundled AnonymicePro Nerd Font Propo in its own panel and settings, with system fallback for missing glyphs.
 
 ## Keyboard guide
+
+The **Flow diagram** button in the sidebar shows the trigger, stages, steps, branches and condition summaries available in the current editor. It includes collapsed steps when Studio keeps them loaded. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
+
+The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Titles, annotations, the legend and zoom controls use the bundled AnonymicePro Nerd Font Propo with system fallback for missing glyphs.
+
+Drag empty map space or scroll horizontally and vertically to follow a branch. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom at the pointer from 25% to 300%. The lower-left minimap outlines the visible area. Use its **−** and **+** buttons to change scale or click the percentage to return to 100%. The selected-step control at the top brings the current step back into view.
+
+Follow **true** into the body of an If and **false** into its Else If, Else, or continuation. An **End Flow** card ends its path. Select the arrow in the corner of a card to open its Studio properties and see the available fields, values, and conditions underneath the diagram card. Select the arrow again to fold the diagram details. Selecting the card body centers the step in Studio. Scrolling follows your system’s reduced-motion preference.
+
+![The selected Log error card with its annotation, Level and Message. Its true path reaches End Flow while the false path continues through Else If.](images/diagram-properties.png)
+
+When opening the sidebar from field search, continue typing in its search box. When editing a Studio field, click an empty part of the canvas to resume at your selection. You can also use Chrome’s pane navigation to return to Studio with **Ctrl+F6** on Windows or **⌘+Option+↓** to cycle panes on macOS. Once in Studio, the diagram shortcut keeps the caret in the editor.
 
 The table shows the defaults. In **Settings → Keyboard shortcuts**, click the current key. When **Press a key** appears, press its replacement. The seven letter commands accept A–Z regardless of case and display uppercase. Each needs a different letter. Field search while typing accepts F1–F12. Finish accepts Ctrl+Enter on Windows or ⌘+Enter on macOS, optionally with Shift. **Esc** cancels recording. **Save** applies the keys across Studio tabs in this Chrome profile. To reassign the shortcut that opens Floky itself, use `chrome://extensions/shortcuts`.
 
 | When | Keys | What happens |
 | --- | --- | --- |
+| In Studio or the open Floky sidebar | ⌘+Shift+K / Ctrl+Shift+K | With the sidebar open, turn off Floky. Press again to reopen it. |
+| With the sidebar open | Option+Shift+G / Alt+Shift+G | Show or hide the live flow diagram. |
 | On the canvas | ↑ / ↓ | Move between steps, stage positions, and insertion points, including empty branches. |
 | On a step | Enter / F | Open the step or search its fields and controls. |
 | On a collapsed or expanded action | D / A | Duplicate the action or edit its annotation. Both commands also appear as buttons in the Floky panel when Studio offers them. |
@@ -99,6 +117,6 @@ node workflow-studio.test.cjs
 
 Set the release version in `manifest.json` in the PR. Use a patch bump for fixes, a minor bump for new features, and a major bump for breaking changes. Use a version higher than previous releases and distributed test builds.
 
-After a version change merges to `main`, the [release workflow](https://github.com/Ethan-MZC/Floky/actions/workflows/release.yml) publishes `vX.Y.Z` at the merge commit with GitHub-generated release notes. Published versions are skipped on retries. Maintainers can rerun the workflow on `main` from the Actions tab.
+Add a changelog entry and write user-facing release notes in `docs/releases/X.Y.Z.md`. After a version change merges to `main`, the workflow publishes `vX.Y.Z` at the merge commit and includes those notes with GitHub’s generated changes. Published versions are skipped on retries. [Release workflow](https://github.com/Ethan-MZC/Floky/actions/workflows/release.yml)
 
 [MIT license](../LICENSE)

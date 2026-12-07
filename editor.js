@@ -69,6 +69,11 @@
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
   `;
   const selectionSheet = (t,mode) => navigationSheet + `
+    [data-floky-diagram-selected]{outline:2px solid ${t?.focusRing || (mode==='dark'?'#96bcff':'#315fc2')}!important;outline-offset:2px!important;border-radius:4px}
+    @media(prefers-reduced-motion:no-preference){
+      [data-floky-diagram-selected]{animation:floky-step-arrive .38s ease-out}
+      @keyframes floky-step-arrive{from{box-shadow:0 0 0 6px color-mix(in srgb,${t?.focusRing || (mode==='dark'?'#96bcff':'#315fc2')} 35%,transparent)}}
+    }
     [data-flowkeys-insertion-row],[data-flowkeys-insertion-target]{--fk-insertion-ink:${t?.link || (mode==='dark'?'#a5d2ff':'#205a9e')}}
     [data-flowkeys-insertion-row]{outline:2px dashed var(--fk-insertion-ink)!important;outline-offset:-2px!important}
     :is(${addTrigger},[data-flowkeys-insertion-target])[data-flowkeys-insertion-target]{
@@ -189,64 +194,25 @@
     host.setAttribute('data-flowkeys-panel','');
     document.documentElement.append(host);
     const ui=host.attachShadow({mode:'open'});
+    function headerButton(id,key,icon,attributes='') {
+      const label=msg(key);
+      return `<button type="button" id="${id}" aria-label="${label}" title="${label}" ${attributes}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`;
+    }
     ui.innerHTML=`
-      <style>
-        :host{all:initial;--fk-ui-font:"Floky UI",system-ui,sans-serif;--blue:#2d72d2;--ink:#1c2127;--line:#c5cbd3;--muted:#f6f7f9;
-          position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
-          font:14px/1.45 var(--fk-ui-font,system-ui,sans-serif);color:var(--ink)}
-        :host([data-scheme=dark]){color-scheme:dark;--ink:#edf1f6;--line:#647182;--muted:#29323d;--blue:#315f9d}
-        :host([data-scheme=dark]) :is(section,button,input){background:#202833}
-        :host([data-scheme=dark]) #commands button,:host([data-scheme=dark]) #key-hint{color:#b8d8ff}
-        :host([data-scheme=dark]) #fk-results [aria-selected=true]{background:var(--blue);color:white}
-        :host([data-position=dragged]){inset:var(--fk-y) auto auto var(--fk-x);margin:0;translate:calc(0% - var(--fk-x)) calc(0% - var(--fk-y))}
-        header{cursor:grab;touch-action:none;user-select:none}header:active{cursor:grabbing}
-        :host([data-position^=top]){top:12px;bottom:auto}
-        :host([data-position$=left]){left:12px;right:auto}
-        #appearance{display:grid;place-items:center;width:32px;padding:0}
-        #appearance svg{width:18px;height:18px}
-        *,*::before,*::after{box-sizing:border-box}
-        [hidden]{display:none!important}
-        section{width:min(416px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
-          border:1px solid #abb3bf;border-radius:4px;background:#fff;box-shadow:0 0 0 1px #0002,0 0 5px #0001}
-        header{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#111418;color:white}
-        strong{margin-right:auto;font-size:18px;line-height:1.2;font-weight:600}
-        button{font:inherit;font-weight:600;background:#fff;border:1px solid var(--line);border-radius:4px;min-height:30px;
-          padding:4px 12px;color:var(--ink);cursor:pointer;transition:background-color .25s cubic-bezier(.4,0,.2,1)}
-        button:hover{background:var(--muted)}
-        header button{color:white;background:transparent;border-color:#777;font-size:12px}
-        header button:hover{background:#333}
-        :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-        header :focus-visible{outline-color:#8abbff}
-        output{display:block;padding:8px 12px;background:var(--muted);overflow-wrap:anywhere;font-size:13px}
-        #key-hint{display:block;padding:5px 12px;color:#5f6b7c;font-size:12px}
-        #commands,#help,#finder{padding:10px 12px}
-        #commands{display:flex;gap:8px;flex-wrap:wrap}
-        #commands button{display:flex;align-items:center;gap:7px;color:#215db0}
-        kbd{font:700 12px/18px var(--fk-ui-font,system-ui,sans-serif);text-align:center;min-width:20px;background:var(--blue);color:white;border-radius:4px}
-        #help dl{display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:5px 10px;margin:0 0 10px}
-        #help dd{margin:0;font-size:13px}
-        #help small{display:block;border-top:1px solid var(--line);padding-top:8px;margin-bottom:6px}
-        #help kbd,#key-hint kbd{display:inline-block;padding:0 4px;background:var(--muted);color:var(--ink);border:1px solid var(--line);border-bottom-width:2px}
-        #help button{margin:2px;font-size:13px}
-        input{width:100%;padding:8px 10px;border:1px solid #777;border-radius:4px;background:#fff;color:var(--ink);font:inherit}
-        input:focus{border-color:var(--blue);caret-color:var(--blue);outline:2px solid var(--blue);outline-offset:-2px}
-        #card-actions{display:flex;gap:6px;padding:2px 12px 8px}
-        #card-actions button{display:inline-flex;align-items:center;gap:5px;font-size:12px;min-height:26px;padding:2px 7px}
-        #fk-results{margin-top:6px;max-height:min(32vh,242px);overflow:auto;overscroll-behavior:contain}
-        [role=option]{padding:6px 9px;border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
-        [role=option]:hover{background:var(--muted)}
-        [role=option][aria-selected=true]{background:var(--blue);color:#fff;font-weight:600}
-        .fk-field-value{display:inline-block;max-width:100%;margin-block:1px;padding:1px 6px;border:1px solid var(--line);
-          border-radius:4px;background:var(--muted);color:var(--ink);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline}
-        .fk-pill{display:inline-block;width:18px;height:18px;vertical-align:middle;margin-inline-start:6px;fill:currentColor;color:var(--blue);pointer-events:none}
-        [aria-selected=true] .fk-pill{color:inherit}
-        @media(prefers-reduced-motion:reduce){button{transition:none}}
-        @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}
+      <style>${globalThis.flokyPanelStyle}
+        :host([data-native-panel]) > section{position:fixed;left:0;top:0;width:1px;height:1px;border:0;overflow:hidden;clip-path:inset(100%);pointer-events:none}
       </style>
-      <section aria-label="Floky" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Floky</strong><button id="appearance" aria-haspopup="dialog" aria-label="${msg('settings')}" title="${msg('settings')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/></svg></button><button id="guide">${msg('help')}</button><button id="off">${msg('turnOff')}</button></header>
+      <section aria-label="Floky" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Floky</strong>${headerButton('appearance','settings','<path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/>','aria-haspopup="dialog"')}
+        ${headerButton('layout','switchToSidebar','<path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M15 4v16"/>')}
+        ${headerButton('diagram','flowDiagram','<path d="M8 3h8v5H8z M12 8v4 M5 16v-4h14v4 M2 16h6v5H2z M16 16h6v5h-6z"/>','hidden aria-pressed="false" aria-controls="fk-diagram"')}
+        ${headerButton('guide','help','<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.7 2.5c-1.2.8-1.7 1.2-1.7 2.8 M12 16.5v1"/>')}
+        ${headerButton('off','turnOff','<path d="M12 2.5v9 M7.5 5.5a8.5 8.5 0 1 0 9 0"/>')}</header>
+        <div id="fk-diagram" role="region" aria-label="${msg('flowDiagram')}" hidden></div>
         <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><dl></dl><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
     const get=id=>ui.getElementById(id);
+    get('diagram').setAttribute('aria-keyshortcuts','Alt+Shift+G');
+    get('diagram').title+=' ('+(mac?'Option':'Alt')+'+Shift+G)';
     get('guide').setAttribute('aria-controls','help');
     get('guide').setAttribute('aria-expanded','false');
     const shortcuts=get('help').querySelector('dl');
@@ -254,25 +220,29 @@
         ['Enter','helpStageValue'],[finishKeys,'helpFinish','finish'],[prefix,'openCommands']]) {
       const term=document.createElement('dt'),keycap=document.createElement('kbd'),description=document.createElement('dd');
       if(id) keycap.dataset.key=id;
+      if(label==='openCommands') description.id='activation-help';
       keycap.textContent=keys;term.append(keycap);description.textContent=msg(label);shortcuts.append(term,description);
     }
     const commands=document.createElement('div');
-    commands.id='commands';commands.hidden=true;
-    for(const {id,label} of [{id:'add',label:msg('addStep')},{id:'field',label:msg('pickField')},...stepCommands]) {
+    commands.id='commands';commands.className='command-grid';commands.hidden=true;
+    const cardCommands=[{id:'field',label:msg('findFields')},{id:'add',label:msg('addStep')},...stepCommands];
+    for(const {id,label} of cardCommands) {
       const b=document.createElement('button');b.dataset.command=id;
       const shortcut=document.createElement('kbd');shortcut.dataset.key=id;shortcut.textContent=keyMap[id];
-      b.append(shortcut,label);commands.append(b);
+      b.append(label,shortcut);commands.append(b);
     }
     let commandCard=null, commandOrigin=null, closingForm=null;
-    const cardActions=document.createElement('div');cardActions.id='card-actions';cardActions.hidden=true;
-    const quickCommands=stepCommands.filter(s=>s.id==='duplicate' || s.id==='annotation');
-    for(const spec of quickCommands) {
+    const cardActions=document.createElement('details');cardActions.id='card-actions';cardActions.hidden=true;
+    const actionsTitle=document.createElement('summary');actionsTitle.textContent=msg('stepActions');
+    const actionGrid=document.createElement('div');actionGrid.className='command-grid';
+    cardActions.append(actionsTitle,actionGrid);
+    for(const spec of cardCommands) {
       const button=commands.querySelector('[data-command='+spec.id+']').cloneNode(true);
-      button.removeAttribute('data-command');button.dataset.cardAction=spec.id;cardActions.append(button);
+      button.removeAttribute('data-command');button.dataset.cardAction=spec.id;actionGrid.append(button);
     }
-    get('key-hint').after(cardActions);
+    get('key-hint').before(cardActions);
     let deletion=null, annotationCard=null, annotationTimer=0;
-    get('help').before(commands);
+    cardActions.before(commands);
     function pillIcon(button) {
       const ns='http://www.w3.org/2000/svg';
       const icon=document.createElementNS(ns,'svg');
@@ -286,11 +256,11 @@
       icon.append(use);return icon;
     }
     let editingField=null;
-    function appendValue(container,value) {
+    function appendValue(container,value,separator=' · ') {
       if(!value) return;
       const badge=document.createElement('b');
       badge.className='fk-field-value';badge.textContent=value;
-      container.append(' · ',badge);
+      container.append(separator,badge);
     }
     function say(message,pill=null,suffix='') {
       editingField=null;
@@ -313,7 +283,9 @@
     let cache=null, repaint=0, pending=0, lastUrl=location.href;
     const abort=new AbortController();
     let sheet=selectionSheet(null), lastCanvasFocus=null;
+    let diagramPalette=null;
     const appearanceDialog=appearance.mount(ui,(theme,mode)=>{
+      diagramPalette=theme && {surface:theme.body,ink:theme.text,focus:theme.focusRing,scheme:theme.scheme};
       host.dataset.scheme=mode;
       sheet=selectionSheet(theme,mode);
       for(const style of styleNodes.values()) style.textContent=sheet;
@@ -330,9 +302,9 @@
     const on=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:abort.signal});
     const finder=document.createElement('div');
     finder.id='finder';finder.hidden=true;
-    finder.innerHTML='<input role="combobox" aria-expanded="true" aria-controls="fk-results"><div id="fk-results" role="listbox"></div>';
+    finder.innerHTML='<label class="fk-pill-filter" hidden><input type="checkbox">'+msg('includePills')+'</label><input role="combobox" aria-expanded="true" aria-controls="fk-results"><div id="fk-results" role="listbox"></div>';
     commands.after(finder);
-    const query=finder.querySelector('input');
+    const query=finder.querySelector('[role=combobox]'), pillFilter=finder.querySelector('.fk-pill-filter'), includePills=pillFilter.firstChild;
     const results=get('fk-results');
     let catalog=[], matches=[], cursor=0, origin=null, fieldCard=null;
     const finderHistory=[];
@@ -340,7 +312,7 @@
     const normalize=s=>s.normalize('NFKC').toLocaleLowerCase().replace(/[_\s]+/g,' ').trim();
     function hideFinder() {
       if(!finder.hidden) {
-        if(fieldCard) lastFieldSearch.set(fieldCard,{value:query.value,selected:matches[cursor],scroll:results.scrollTop});
+        if(fieldCard) lastFieldSearch.set(fieldCard,{value:query.value,selected:matches[cursor],scroll:results.scrollTop,includePills:includePills.checked});
         mark('field',null);
         releaseViewport();
       }
@@ -373,6 +345,21 @@
       const terms=(logic?needle.replace(locationPattern,' '):needle).split(' ').filter(Boolean);
       matches=catalog.filter(entry=>locationTerms.every(term=>entry.location?.split(' · ').some(part=>normalize(part)===term)) &&
         terms.every(term=>logic && (term==='and' || term==='or') ? entry.join===term : entry.key.includes(term)));
+      pillFilter.hidden=true;
+      if(!needle && !logic) {
+        const inputsByGroup=new Map();
+        for(const entry of matches) {
+          const group=entry.el.closest(groupSelector);
+          if(entry.pill || !group) continue;
+          if(!inputsByGroup.has(group)) inputsByGroup.set(group,new Set());
+          inputsByGroup.get(group).add(entry.label);
+        }
+        const paired=matches.filter(entry=>entry.pill && inputsByGroup.get(entry.el.closest(groupSelector))?.has(entry.label));
+        pillFilter.hidden=!paired.length;
+        if(!includePills.checked && paired.length) {
+          const hidden=new Set(paired);matches=matches.filter(entry=>!hidden.has(entry));
+        }
+      }
       if(needle) {
         const rank=entry=>entry.label===needle?0:entry.label.startsWith(needle)?1:2;
         matches.sort((a,b)=>rank(a)-rank(b));
@@ -390,8 +377,9 @@
       for(const [i,entry] of matches.entries()) {
         const row=document.createElement('div');
         row.id='fk-opt-'+i;row.setAttribute('role','option');row.dataset.index=String(i);
-        row.textContent=entry.title;
-        appendValue(row,entry.value);
+        const label=document.createElement('span');label.textContent=entry.title;row.append(label);
+        appendValue(row,entry.value,' ');
+        if(entry.value) {row.title=entry.title+' · '+entry.value;row.setAttribute('aria-label',row.title);}
         if(entry.pill) {
           row.title=entry.accessible;
           row.setAttribute('aria-label',entry.accessible);
@@ -409,6 +397,7 @@
       query.setAttribute('aria-label',prompt || (logic?msg('findConditions'):msg('findFields')));
       query.placeholder=prompt || (logic?msg('findConditionsHint'):msg('findFieldsHint'));
       origin=returnTo;catalog=entries;finder.hidden=false;query.value=frame?.value || '';
+      includePills.checked=!!frame?.includePills;
       filterResults(frame?.selected);if(frame) {results.scrollTop=frame.scroll;scrollWithin(results,results.children[cursor] || results);}query.focus({preventScroll:true});
     }
     function backToFinder() {
@@ -424,7 +413,7 @@
         say(msg('editorChanged',keyMap.field));hideFinder();focus(state.card);return;
       }
       if(!entry.press) finderHistory.push({card:state.card,owner:fieldCard,entries:catalog,origin,
-        prompt:query.getAttribute('aria-label'),value:query.value,selected:entry,scroll:results.scrollTop});
+        prompt:query.getAttribute('aria-label'),value:query.value,selected:entry,scroll:results.scrollTop,includePills:includePills.checked});
       hideFinder();
       if(entry.addRow) {
         const card=state.card;
@@ -491,8 +480,10 @@
       reveal(el);showFinder(entries,el,null,msg('findValues'));return true;
     }
     on(query,'input',()=>filterResults());
+    on(includePills,'change',()=>{filterResults(matches[cursor]);query.focus({preventScroll:true});});
     on(query,'keydown',e=>{
       if(e.isComposing || e.keyCode===229) return;
+      if(e.key==='Tab' && e.shiftKey && !pillFilter.hidden) return;
       if(!['ArrowUp','ArrowDown','Enter','Escape','Tab'].includes(e.key)) return;
       e.preventDefault();e.stopPropagation();
       if(e.key==='Escape' || e.key==='Tab') {
@@ -552,7 +543,7 @@
             }
           }
         }
-        syncStage();draw();scheduleReveal();
+        syncStage();draw();scheduleReveal();diagram.refresh();
       },75);
     }
     function index() {
@@ -561,7 +552,9 @@
       for (const [r,o] of observed) if (!rr.includes(r)) { o.disconnect(); observed.delete(r); }
       for (const r of rr) if (!observed.has(r)) {
         const ob=new MutationObserver(invalidate);
-        ob.observe(r,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-expanded','aria-disabled','disabled','readonly','aria-label','class','style']});
+        ob.observe(r,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-expanded','aria-disabled','disabled','readonly','aria-label','class','style',
+          'aria-level','data-parent-step-id','data-parent-action-instance-id','data-logic-type','data-condition-summary',
+          'data-position-depth','data-depth','data-flow-logic-type']});
         observed.set(r,ob);
       }
       const all=q=>rr.flatMap(r=>Array.from(r.querySelectorAll(q))).filter(el=>el!==host && shown(el));
@@ -571,7 +564,7 @@
         !ancestor(parent(el),p=>p.matches(pickers)));
       // Numbered, expandable step headers are a fallback when card classes vary.
       for (const b of buttons) if (/^(?:(?:step|단계)\s*)?\d+[.)\s:：-]+\S/i.test(name(b)) && b.hasAttribute('aria-expanded') && !ancestor(b,n=>named.includes(n))) named.push(b.parentElement || b);
-      cache={all, buttons, cards:[...new Set([...manual.card,...named])].filter(shown)};
+      cache={roots:rr,all, buttons, cards:[...new Set([...manual.card,...named])].filter(shown)};
       return cache;
     }
     function cardOf(el) { const cs=index().cards; return ancestor(el,n=>cs.includes(n)); }
@@ -636,12 +629,13 @@
       if(surface) {styleRoot(surface);surface.setAttribute(marks[kind],'');}
     }
     function select(el) {if(el!==state.card) finderHistory.length=0;mark('card',el);state.cardKey=el && cardKey(el);mark('field',null);}
-    function focus(el,context=null) {
+    function focus(el,context=null,revealTarget=true) {
       if (!el || !shown(el)) return;
       if (el.tabIndex<0 && !el.hasAttribute('tabindex')) {
         el.setAttribute('tabindex','-1');tempFocus.add(el);
       }
-      el.focus({preventScroll:true});reveal(el,context);
+      el.focus({preventScroll:true});
+      if(revealTarget) reveal(el,context);
     }
     // Measure each scrollport after moving its child. Picker lists, the canvas
     // and the document can all have different visible bounds in the same frame.
@@ -1724,18 +1718,30 @@
     }
     function updateHint() {
       const hint=get('key-hint'), active=deepActive();
-      const showActions=state.card && commands.hidden && !state.binding && !state.choices && !state.picker && !deletion?.dialog;
-      for(const [i,spec] of quickCommands.entries()) cardActions.children[i].hidden=!showActions || !stepButton(state.card,spec);
-      cardActions.hidden=Array.from(cardActions.children).every(button=>button.hidden);
+      // Header controls must stay under the pointer from pointer-down through click.
+      if(active && ui.contains(active) && active.closest('header')) return;
+      const showActions=state.card && commands.hidden && !state.position && !state.binding && !state.choices && !state.picker && !deletion?.dialog;
+      cardActions.hidden=!showActions;
+      if(showActions) {
+        for(const [i,spec] of cardCommands.entries()) {
+          actionGrid.children[i].hidden=spec.selector ? !stepButton(state.card,spec) : spec.id==='add' && !insertionTargets().length;
+        }
+        if(cardActions.hasAttribute('data-card')!==finder.hidden) {
+          cardActions.toggleAttribute('data-card',finder.hidden);
+          cardActions.open=finder.hidden;
+        }
+      }
       // Keep the bottom-anchored panel still between pointer-down and click.
       if(active && ui.contains(active) && active!==query && finder.hidden && commands.hidden) return;
       let message='';
       if(active?.closest(stageForm)) {
         message=msg('stageFormKeys',finishKeys);
-      } else if(!finder.hidden || finderHistory.length) {
-        message=msg('escTo',finderHistory.length ? msg('fieldList') : stepTitle(state.card) || msg('currentStep'));
+      } else if(!finder.hidden) {
+        message=msg('finderKeys');
+      } else if(finderHistory.length) {
+        message=msg('escTo',msg('fieldList'));
       } else if(commands.hidden && finder.hidden && !state.binding && !state.choices && !state.picker && !deletion?.dialog) {
-        if(cardShortcutTarget(active)) message=msg('cardKeys',keyMap.add,keyMap.field,keyMap.done,keyMap.cancel,keyMap.delete);
+        if(cardShortcutTarget(active)) message=msg('cardKeys');
         else if(active && state.card && cardOf(active)===state.card && active.matches(interactive)) message=msg('inputKeys');
       }
       const shortcut=fieldSearchShortcut(active);
@@ -1789,9 +1795,16 @@
         if (e.type==='focusin') mark('field',el);
         return;
       }
-      const card=cardOf(el);
+      const diagramStep=diagram.stepAt(e.composedPath());
+      if(diagramStep?.matches(stageButton)) {
+        mark('field',diagramStep);
+        if(e.type==='click' && e.isTrusted) diagram.follow();
+        return;
+      }
+      const card=diagramStep || cardOf(el);
       if (card) {
         if (card!==state.card) select(card);
+        if(e.type==='click' && e.isTrusted) diagram.follow();
         if (e.type==='focusin') {
           mark('field',el===card?null:ancestor(el,n=>n.matches('.select2-container')) || el);
           if(el.matches(interactive) && el.closest('form.inputFields') && !el.closest('.select2-container,'+stageForm)) {
@@ -1802,8 +1815,19 @@
       }
     }
     function key(e) {
+      if(e.composedPath()[0]===get('layout') && (e.key==='Enter' || e.key===' ')) return;
+      if(host.hasAttribute('data-native-panel') && bindings.isActivation(e)) {
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat) stop(true);
+        return;
+      }
       if(!e.repeat) pendingEnter=null;
       if(appearanceDialog.open) return;
+      if(!e.defaultPrevented && !get('diagram').hidden && bindings.isDiagram(e)) {
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat) get('diagram').click();
+        return;
+      }
       if(e.repeat && logicKeyups.has(e.code)) {e.preventDefault();e.stopImmediatePropagation();return;}
       if(!e.repeat) {insertionReturn=null;closingForm=null;}
       pendingFieldRow=null;
@@ -1883,7 +1907,7 @@
         }
       }
       if((k==='ArrowDown' || k==='ArrowUp') && el.matches?.('.select2-drop input')) browsedChoices.add(el);
-      if (!e.altKey && e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && e.code==='KeyK') {
+      if (bindings.isActivation(e)) {
         take();if (!e.repeat) arm();return;
       }
       if (!commands.hidden) {
@@ -2036,14 +2060,7 @@
       if(onCard && !state.binding && !state.choices && !state.picker && finder.hidden && [keyMap.add,keyMap.field].includes(plainKey)) {
         take();if(e.repeat) return;
         if(plainKey===keyMap.add) beginAdd(el);
-        else {
-          const header=state.card.querySelector(studioHeader);
-          if(header && state.card.matches(actionCard+', '+logicCard) && !formInputs(state.card).length &&
-              !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
-            header.click();
-            if(follow) follow.origin=el;
-          } else beginField();
-        }
+        else findCardFields(el);
         return;
       }
       if (['ArrowUp','ArrowDown'].includes(k) &&
@@ -2110,6 +2127,7 @@
       if(logicKeyups.delete(e.code)) {e.preventDefault();e.stopImmediatePropagation();}
     },true);
     on(document,'pointerdown',e=>{
+      if(e.composedPath().includes(get('layout'))) return;
       pendingEnter=null;
       if(appearanceDialog.open) return;
       insertionReturn=null;closingForm=null;
@@ -2259,12 +2277,21 @@
     on(ui,'click',e=>{
       const action=e.target.closest('[data-card-action]');
       if(action) {
-        commandCard=state.card;cancelFollow();finderHistory.length=0;run(action.dataset.cardAction);return;
+        commandCard=state.card;cancelFollow();finderHistory.length=0;
+        const id=action.dataset.cardAction;
+        if(id==='field' || id==='add') {
+          hideFinder();focus(commandCard);
+          if(id==='field') findCardFields(commandCard);
+          else beginAdd(commandCard);
+        } else run(id);
+        return;
       }
       const command=e.target.closest('[data-command]');
       if (command) {run(command.dataset.command);return;}
-      if (e.target.id==='off') {stop(true);return;}
-      if (e.target.id==='guide') {
+      const button=e.target.closest('button');
+      if (button?.id==='off') {stop(true);return;}
+      if (button?.id==='guide') {
+        diagram.close();
         get('help').hidden=!get('help').hidden;
         get('guide').setAttribute('aria-expanded',String(!get('help').hidden));
       }
@@ -2274,6 +2301,14 @@
     const rowSize=new ResizeObserver(redraw);
     on(window,'scroll',redraw,true);on(window,'resize',redraw);
     on(window,'pagehide',leaveEditor);on(window,'popstate',invalidate);on(window,'hashchange',invalidate);
+    function findCardFields(origin) {
+      const header=state.card.querySelector(studioHeader);
+      if(header && state.card.matches(actionCard+', '+logicCard) && !formInputs(state.card).length &&
+          !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
+        header.click();
+        if(follow) follow.origin=origin;
+      } else beginField();
+    }
     function arm() {
       if(appearanceDialog.open) return;
       if(deletion?.dialog && shown(deletion.dialog)) return;
@@ -2294,7 +2329,63 @@
         if(spec) runStep(spec);
       }
     }
-    session={arm,end(){
+    async function goToDiagramStep(el,header,signal,openDetails=false) {
+      if(!el.isConnected) return false;
+      if(!shown(el)) {
+        // Open native disclosures and explicitly associated branch toggles only.
+        const key=cardKey(el),until=performance.now()+900;
+        const path=[];
+        for(let p=parent(el);p;p=parent(p)) path.push(p);
+        let expanded=false;
+        for(const p of path.reverse()) {
+          if(p.matches('details:not([open])')) {p.open=true;expanded=true;}
+          if(p.id && !shown(p)) {
+            const toggle=p.getRootNode().querySelector('[aria-expanded=false][aria-controls~="'+CSS.escape(p.id)+'"]');
+            if(toggle && shown(toggle)) {toggle.click();expanded=true;}
+          }
+        }
+        while(expanded && !shown(el) && !signal.aborted && performance.now()<until) {
+          await new Promise(resolve=>setTimeout(resolve,30));
+          if(!el.isConnected && key) {
+            const matches=index().cards.filter(c=>cardKey(c)===key);
+            if(matches.length===1) {el=matches[0];header=el.querySelector(studioHeader);}
+          }
+        }
+        if(signal.aborted || !shown(el)) return false;
+      }
+      cancelFollow();hideFinder();closeChoices();commands.hidden=true;
+      clearIdentities(state.picker);state.picker=null;state.binding=null;
+      const stage=el.matches(stageButton);
+      if(stage) mark('field',el);else select(el);
+      releaseViewport();focus(el,null,false);lastCanvasFocus=el;
+      const anchor=header && shown(header) ? header : el;
+      if(openDetails && header && header.getAttribute('aria-expanded')!=='true' && !diagramPropertySurfaces(el,header).length) {
+        header.click();cancelFollow();
+      }
+      if(anchor.isConnected) anchor.scrollIntoView({block:'center',inline:'nearest',
+        behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      say(stepTitle(el) || name(el));
+      host.dispatchEvent(new Event('floky-diagram-picked'));
+      return true;
+    }
+    function diagramPropertySurfaces(el,header) {
+      const surfaces=Array.from(el.querySelectorAll('form,.inputFields,.action-properties,[data-step-properties]'))
+        .filter(node=>ancestor(parent(node),n=>n===el || n.matches(cards))===el && shown(node));
+      for(const id of (header?.getAttribute('aria-controls') || '').split(/\s+/).filter(Boolean)) {
+        const surface=header.getRootNode().getElementById(id);
+        if(surface && surface!==el && !surface.contains(el) && shown(surface)) surfaces.push(surface);
+      }
+      return [...new Set(surfaces)].filter(node=>!surfaces.some(other=>other!==node && other.contains(node)));
+    }
+    const diagram=globalThis.flokyFlowDiagram(ui,()=>({
+      roots:index().roots, navigable:index().cards, current:state.field?.matches(stageButton)?state.field:state.card, cards, studioHeader, triggerCard, logicCard,
+      stageButton, addTrigger, pickers, parent, ancestor, canvasOrder, shown, groupLabel, fieldValue, diagramPropertySurfaces
+    }),goToDiagramStep);
+    on(document,'input',diagram.schedule,true);on(document,'change',diagram.schedule,true);
+    on(document,'focusin',diagram.schedule,true);
+    abort.signal.addEventListener('abort',diagram.close,{once:true});
+    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette);
+    session={arm,docked:()=>host.hasAttribute('data-native-panel'),end(){
       clearIdentities(state.picker);
       clearTimeout(deletion?.timer);clearTimeout(annotationTimer);
       abort.abort();clearTimeout(pending);releaseViewport();cancelFollow();cancelAnimationFrame(tabFrame);cancelAnimationFrame(repaint);
@@ -2302,8 +2393,17 @@
       for(const el of tempFocus) if(el.getAttribute('tabindex')==='-1') el.removeAttribute('tabindex');
       closeChoices();select(null);for(const style of styleNodes.values()) style.remove();host.remove();state.picker=null;
     }};
-    const first=cardOf(deepActive()) || index().cards[0];
-    if(first) {select(first);focus(first);say(stepTitle(first) || msg('selectedStep'));}
+    const initialFocus=deepActive(),initialCard=cardOf(initialFocus);
+    const first=initialCard || index().cards[0];
+    if(first) {
+      select(first);
+      if(initialFocus!==first && (initialCard || initialFocus?.matches(interactive))) {
+        lastCanvasFocus=initialFocus;
+        if(initialCard && initialFocus.matches(interactive)) mark('field',initialFocus);
+      }
+      else focus(first);
+      say(stepTitle(first) || msg('selectedStep'));
+    }
     else if(insertionTargets().length) beginAdd(document.body);
     else arm();
   }
@@ -2319,7 +2419,11 @@
       chrome.runtime?.sendMessage('flow-keys-off').catch(()=>{});
     }
   }
-  globalThis.flowKeysController={probe,invoke(){if(session) session.arm();else start();return true;}};
+  globalThis.flowKeysController={probe,invoke(toggleSidebar=false){
+    if(toggleSidebar && session?.docked()) {stop(true);return false;}
+    if(session) session.arm();else start();
+    return true;
+  }};
   return probe();
 })();
 

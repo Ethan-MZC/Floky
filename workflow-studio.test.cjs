@@ -9,7 +9,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 (async()=>{
   const ctx=await chromium.launchPersistentContext('',{
     channel:'chromium',executablePath:process.env.FK_BROWSER,headless:true,
-    locale, args:['--lang='+locale,'--enable-unsafe-extension-debugging','--load-extension='+extension],ignoreDefaultArgs:['--disable-extensions']
+    locale, viewport:null,args:['--window-size=1280,900','--lang='+locale,'--enable-unsafe-extension-debugging','--load-extension='+extension],ignoreDefaultArgs:['--disable-extensions']
   });
   try {
     const dev=await ctx.browser().newBrowserCDPSession();
@@ -96,8 +96,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await child.getByRole('heading').waitFor();
     await child.getByRole('heading').evaluate(h=>h.outerHTML='<article data-step-id="frame-step">1. If<button disabled aria-label="Add an action">+</button></article>');
     const tabInfo=(await dev.send('Target.getTargets',{filter:[{type:'tab'}]})).targetInfos.find(t=>t.url===fixture);
+    const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
+    await extWorker.evaluate(()=>chrome.storage.local.set({'floky.panelLayout':'sidebar'}));
     await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await child.locator('[data-flowkeys-card]').waitFor();
+    await child.locator('[data-native-panel]').waitFor({state:'attached'});
+    await extWorker.evaluate(()=>chrome.storage.local.set({'floky.panelLayout':'floating'}));
+    await child.locator('[data-native-panel]').waitFor({state:'detached'});
     await page.keyboard.press('n');
     await child.getByText(ui('No insertion point found.','삽입점을 찾지 못했습니다.'),{exact:false}).waitFor();
     assert.equal(await page.locator('[data-flowkeys-panel]').count(),0);
@@ -122,6 +127,297 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForTimeout(650);
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
     console.log('PASS same-flow iframe return, single keyboard handler and explicit off');
+    await page.goto(fixture);
+    await page.evaluate(()=>{
+      document.body.innerHTML=`<main id="app-floweditor"><section class="trigger-section"><article class="componentInstance"><a id="flow_trigger_expand_form">Record Created</a></article></section>
+        <div class="actionContainer"><div class="stage-container"><button id="addStageBtn-1">Review</button></div>
+        <article data-step-id="approval"><a id="flow_action_1_expand_form">Ask For Approval</a><form class="inputFields"><input id="reason" aria-label="Reason" value="review now"></form></article>
+        <article class="componentInstance instance-type-flowlogic" data-step-id="decision"><a id="flow_action_2_expand_form">If: rejected</a>
+          <form class="inputFields" hidden><input id="condition_name" value="Message is rejected"></form>
+          <div hidden><article data-step-id="log"><a id="flow_action_3_expand_form">Log rejection</a></article></div></article>
+        <article class="instance-type-flowlogic" data-step-id="fallback"><a id="flow_action_4_expand_form">Else</a><article data-step-id="notify">Notify requester</article></article>
+        <article data-step-id="final" style="margin-top:160vh">Finish review</article></div></main>`;
+      const input=document.querySelector('#reason');input.focus();input.setSelectionRange(2,5,'backward');
+    });
+    await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await panel.waitFor();const reason=page.locator('#reason');
+    const focusSession=await ctx.newCDPSession(page);
+    await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:false});
+    await panel.locator('#layout').click();await page.locator('[data-native-panel]').waitFor({state:'attached'});
+    const nativeUi="document.querySelector('main').shadowRoot";
+    // Chrome moves keyboard ownership to the native panel. Resume on blank canvas,
+    // away from the original input, and verify where subsequent typing lands.
+    await page.locator('.actionContainer').click({position:{x:180,y:240}});
+    assert.deepEqual(await page.evaluate(()=>[document.hasFocus(),document.activeElement.id]),[true,'reason']);
+    assert.deepEqual(await reason.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]),[2,5,'backward']);
+    await page.keyboard.press('Alt+Shift+g');
+    await panel.locator('#diagram[aria-pressed=true]').waitFor({state:'attached'});
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'reason');
+    await page.keyboard.press('Alt+Shift+g');
+    await panel.locator('#diagram[aria-pressed=false]').waitFor({state:'attached'});
+    await page.keyboard.type('X');assert.equal(await reason.inputValue(),'reXw now');
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await panel.locator('#fk-diagram .fk-node').first().waitFor({state:'attached'});
+    assert.deepEqual(await panel.locator('#fk-diagram .fk-node-title').allTextContents(),
+      ['Record Created','Review','Ask For Approval','If: rejected','Log rejection','Else','Notify requester','Finish review']);
+    assert.equal(await panel.locator('.fk-lane').first().locator('.fk-node-title').textContent(),'Log rejection');
+    assert.deepEqual(await panel.locator('.fk-lane').nth(1).locator('.fk-node-title').allTextContents(),['Else','Notify requester']);
+    assert.equal(await panel.locator('.fk-node-note').textContent(),'Message is rejected');
+    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
+    // The native panel renders asynchronously in a separate Chrome target.
+    function whenDiagram(check,...args) {
+      return inSidePanel(`new Promise(resolve=>{
+        const poll=()=>{
+          const graph=${nativeGraph};
+          const value=graph && (${check})(graph,...${JSON.stringify(args)});
+          if(value) resolve(value);else requestAnimationFrame(poll);
+        };
+        poll();
+      })`);
+    }
+    assert.equal(await whenDiagram(g=>g.clientWidth && g.querySelectorAll('.fk-node').length===8 &&
+      getComputedStyle(g.querySelector('.fk-split')).display),'grid');
+    for(const width of [280,480,760]) {
+      const layout=await whenDiagram((g,width)=>{
+        g.getRootNode().host.style.width=width+'px';
+        const lanes=g.querySelectorAll('.fk-split > .fk-lane'),pane=g.querySelector('.fk-diagram-scroll');
+        return [lanes[0].offsetTop===lanes[1].offsetTop,pane.scrollWidth<=pane.clientWidth+1,getComputedStyle(g.querySelector('.fk-legend')).flexDirection];
+      },width);
+      assert.deepEqual(layout,[true,width>=650,'row']);
+    }
+    await inSidePanel("document.querySelector('main').style.removeProperty('width')");
+    // Studio renders annotations as text controls, including in collapsed/read-only steps.
+    await page.evaluate(()=>{
+      for(const [step,value] of [['decision',''],['log','  Review <owner> & retry  '],['fallback','   ']]) {
+        const field=document.createElement('input');
+        field.setAttribute('aria-label','Action annotation text field. Type to add a comment. Press Enter to Save.');
+        field.placeholder='Add Annotation';field.value=value;field.disabled=step==='log';
+        document.querySelector('[data-step-id='+step+']').append(field);
+      }
+    });
+    assert(await whenDiagram(g=>{
+      const notes=g.querySelectorAll('.fk-node-annotation');
+      return notes.length===1 && notes[0].previousElementSibling?.textContent==='Log rejection' &&
+        notes[0].textContent==='Review <owner> & retry';
+    }));
+    assert(await inSidePanel(`(async()=>{
+      await document.fonts.ready;
+      const graph=${nativeGraph};
+      return [400,700].every(weight=>[...document.fonts].some(font=>
+        font.family.includes('Floky UI') && Number(font.weight)===weight && font.status==='loaded')) &&
+        ['.fk-node-title','.fk-node-annotation','.fk-key','.fk-zoom button','#fk-locate'].every(selector=>
+          getComputedStyle(graph.querySelector(selector)).fontFamily.startsWith('"Floky UI"'));
+    })()`));
+    const boardAnnotation=page.locator('[data-step-id=decision] > input');
+    await boardAnnotation.fill('승인 거절 사유 확인');
+    assert(await whenDiagram(g=>g.querySelector('.fk-if .fk-node-title + .fk-node-annotation')?.textContent==='승인 거절 사유 확인'));
+    await boardAnnotation.fill('');
+    assert(await whenDiagram(g=>!g.querySelector('.fk-if .fk-node-annotation') && g.querySelectorAll('.fk-node-annotation').length===1));
+    console.log('PASS native diagram annotations follow their owning step, live edits and removal');
+    await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+    assert(await whenDiagram(g=>g.getRootNode().host.dataset.diagramScheme==='dark'));
+    await extWorker.evaluate(()=>chrome.storage.local.set({'floky.appearanceDark':{
+      font:'system',body:'#283042',header:'#172031',accent:'#a0c2ff',bodyText:'#edf3ff',focusRing:'#aaccee'
+    }}));
+    assert(await whenDiagram(g=>getComputedStyle(g.querySelector('.fk-trigger')).backgroundColor==='rgb(40, 48, 66)' &&
+      getComputedStyle(g).color==='rgb(237, 243, 255)'));
+    await extWorker.evaluate(()=>chrome.storage.local.remove('floky.appearanceDark'));
+    await page.evaluate(()=>delete document.documentElement.dataset.theme);
+    await page.evaluate(()=>{
+      const log=document.querySelector('[data-step-id=log]'),branch=log.parentElement;
+      branch.id='reject-path';
+      const button=document.createElement('button');
+      button.textContent='Show branch';button.setAttribute('aria-controls',branch.id);button.setAttribute('aria-expanded','false');
+      button.onclick=()=>setTimeout(()=>{branch.hidden=false;button.setAttribute('aria-expanded','true');},60);
+      branch.before(button);
+    });
+    await inSidePanel("[..."+nativeGraph+".querySelectorAll('button.fk-node')].find(n=>n.textContent.includes('Log rejection')).click()");
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='log');
+    await page.evaluate(()=>{
+      const log=document.querySelector('[data-step-id=log]'),header=log.querySelector('a');
+      header.setAttribute('aria-expanded','false');
+      header.onclick=()=>{
+        log.dataset.opens=String(Number(log.dataset.opens || 0)+1);
+        header.setAttribute('aria-expanded','true');
+        setTimeout(()=>{
+          const form=document.createElement('form');form.className='inputFields';
+          form.innerHTML='<label for="level">Level</label><select id="level" disabled><option>Error</option></select>'+
+            '<label for="log-message">Message</label><textarea id="log-message">Provisioning incomplete</textarea>'+
+            '<input type="password" aria-label="Password" value="unused-fixture">';
+          log.append(form);
+        },60);
+      };
+    });
+    const toggleLog=()=>whenDiagram(g=>{
+      const card=[...g.querySelectorAll('.fk-card-box')].find(n=>n.querySelector('.fk-node-title')?.textContent==='Log rejection');
+      if(card) {card.querySelector('.fk-open').click();return true;}
+    });
+    await toggleLog();
+    const inspect=panel.locator('.fk-properties');
+    await inspect.locator('dd').first().waitFor({state:'attached'});
+    assert.deepEqual(await inspect.locator('dt').allTextContents(),['Level','Message']);
+    assert.deepEqual(await inspect.locator('dd').allTextContents(),['Error','Provisioning incomplete']);
+    await page.locator('#log-message').fill('Group has no members');
+    assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('Group has no members')));
+    await toggleLog();await inspect.waitFor({state:'detached'});
+    await toggleLog();await inspect.waitFor({state:'attached'});
+    assert.equal(await page.locator('[data-step-id=log]').getAttribute('data-opens'),'1');
+    await page.evaluate(()=>{
+      document.querySelector('[data-step-id=final]').textContent='Archive review';
+      document.querySelector('[data-step-id=log]').remove();
+    });
+    await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('#fk-diagram').textContent.includes('Archive review'));
+    assert.equal(await panel.locator('.fk-lane').first().locator('.fk-node').count(),0);
+    await page.evaluate(()=>{
+      document.querySelector('.actionContainer').innerHTML=`<div role="tree">
+        <div role="treeitem" aria-level="1" data-step-id="loop" data-logic-type="for_each">For Each item</div>
+        <div role="treeitem" aria-level="2" class="instance-type-action">If needed, notify owner</div>
+        <div role="treeitem" aria-level="1" class="instance-type-subflow">Audit</div></div>
+        <article data-step-id="parallel" data-logic-type="parallel">In parallel
+          <article data-step-id="one">Notify team</article><article data-step-id="two">Update record</article></article>
+        <div data-error-handler><article data-step-id="error">Send incident</article></div>`;
+    });
+    await panel.locator('.fk-loop').waitFor({state:'attached'});
+    assert.equal(await panel.locator('.fk-card-box:has(>.fk-loop) + .fk-children .fk-action .fk-node-title').textContent(),'If needed, notify owner');
+    assert.equal(await panel.locator('.fk-subflow .fk-node-title').textContent(),'Audit');
+    assert.deepEqual(await panel.locator('.fk-parallel-lanes > .fk-lane .fk-node-title').allTextContents(),['Notify team','Update record']);
+    assert.equal(await panel.locator('.fk-graph > .fk-lane-label + .fk-sequence .fk-node-title').textContent(),'Send incident');
+    await page.evaluate(()=>{
+      document.querySelector('.actionContainer').innerHTML=`<article data-step-id="d">If: group empty
+        <span class="condition-summary">Look Up Records → Count is 0</span>
+        <article data-step-id="log"><button id="flow_action_3_expand_form" aria-expanded="false" aria-controls="log-properties">Log error</button></article><article data-logic-type="end_flow" data-step-id="stop">End Flow</article>
+        </article><article data-step-id="next">Else If: user missing<article data-step-id="notify">Notify</article></article>
+        <article data-step-id="after">Continue provisioning</article>
+        <section id="log-properties" hidden><input aria-label="Action" value="Log" readonly>
+        <select aria-label="Level" disabled><option>Error</option></select>
+        <textarea aria-label="Message">The provisioning group has no members.</textarea></section>`;
+      document.querySelector('#flow_action_3_expand_form').onclick=event=>{
+        event.currentTarget.setAttribute('aria-expanded','true');
+        document.querySelector('#log-properties').hidden=false;
+      };
+    });
+    await panel.locator('button.fk-end').waitFor({state:'attached'});
+    assert(await whenDiagram(g=>{
+      const split=g.querySelector('.fk-split'),[yes,no]=split.children;
+      return yes.querySelector('button.fk-end') && yes.classList.contains('fk-stops') &&
+        getComputedStyle(yes,'::after').display==='none' && !no.classList.contains('fk-stops') &&
+        no.querySelector('.fk-elseif') && yes.firstChild.textContent==='true' && no.firstChild.textContent==='false' &&
+        g.querySelector('.fk-action .fk-node-kind').textContent==='Action' && g.querySelector('.fk-if .fk-node-kind').textContent==='Flow Logic';
+    }));
+    await whenDiagram(g=>{
+      const node=[...g.querySelectorAll('.fk-card-box')].find(n=>n.querySelector('.fk-node-title')?.textContent==='Log error');
+      if(node) {node.querySelector('.fk-open').click();return true;}
+    });
+    await page.locator('#log-properties').waitFor();
+    assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('The provisioning group has no members.')));
+    assert(await inSidePanel(nativeGraph+".querySelector('.fk-wires').textContent === ''"));
+    // Studio's list view draws indentation in the gutter. These rows share
+    // a DOM parent even across the nested If, its Else and the outer Else If.
+    await page.evaluate(()=>{
+      const list=document.querySelector('.actionContainer');
+      list.replaceChildren();
+      const rows=[
+        [21,3,'IF','If approved'],[23,4,'IF','If development instance exists'],
+        [25,4,'ELSEIF','Else If'],[28,4,'ELSE','Else'],[29,5,'SETFLOWVARIABLES','Set Flow Variables'],
+        [30,5,'','Give User AES Access'],[31,5,'IF','If Provisioning was not successful'],
+        [32,6,'','Send Notification'],[33,6,'','Send Notification'],[34,6,'','Update Request Record'],
+        [35,6,'END','End Flow'],[36,5,'ELSE','Else'],[37,6,'','Send Notification'],
+        [38,6,'END','End Flow'],[39,3,'ELSEIF','Else If rejected'],[40,4,'END','End Flow']
+      ];
+      for(const [number,depth,type,title] of rows) {
+        const row=document.createElement('div');
+        row.className='actionContainer';row.dataset.positionDepth='componentInstance_'+(number-1)+'_'+depth;
+        row.innerHTML='<div><div class="componentInstance instance-type-'+(type?'flowlogic':'action')+'">'+
+          '<div class="section-item" data-position-order="'+number+'"><div class="sect-main">'+
+          (number===34?'':'<div class="sect-image-gutter" data-depth="'+depth+'" data-flow-logic-type="'+type+'"></div>')+
+          '<a id="flow_action_'+(number-1)+'_expand_form" aria-label="Expand Action '+number+' - '+title+'">'+title+'</a></div></div></div></div>';
+        list.append(row);
+      }
+    });
+    const splitFor=number=>panel.locator('.fk-unit').filter({has:page.locator(':scope > .fk-card-box > button > .fk-step-number').filter({hasText:new RegExp('^'+number+'$')})}).locator(':scope > .fk-split');
+    const inner=splitFor(31);
+    await inner.waitFor({state:'attached'});
+    const numbers=(split,lane)=>split.locator(':scope > .fk-'+lane+' .fk-step-number').allTextContents();
+    assert.deepEqual(await numbers(inner,'true'),['32','33','34','35']);
+    assert.deepEqual(await numbers(inner,'false'),['36','37','38']);
+    assert.equal(await inner.locator(':scope > .fk-lane.fk-stops').count(),2);
+    assert.deepEqual(await numbers(splitFor(21),'false'),['39','40']);
+    assert.deepEqual(await numbers(splitFor(23),'false'),['25','28','29','30','31','32','33','34','35','36','37','38']);
+    await page.locator('#flow_action_36_expand_form').click();
+    assert(await whenDiagram(g=>{
+      const node=g.querySelector('[aria-current=step]'),pane=g.querySelector('.fk-diagram-scroll');
+      if(!node?.closest('.fk-false') || node.querySelector('.fk-step-number')?.textContent!=='37') return false;
+      const r=node.getBoundingClientRect(),p=pane.getBoundingClientRect();
+      const aligned=(delta,offset,max)=>Math.abs(Math.min(max,Math.max(0,offset+delta))-offset)<3;
+      return pane.scrollWidth>pane.clientWidth && pane.scrollLeft>0 &&
+        aligned(r.left-p.left+(r.width-pane.clientWidth)/2,pane.scrollLeft,pane.scrollWidth-pane.clientWidth) &&
+        aligned(r.top-p.top+(r.height-pane.clientHeight)/2,pane.scrollTop,pane.scrollHeight-pane.clientHeight);
+    }));
+    const zoomResult=await whenDiagram(g=>{
+      const pane=g.querySelector('.fk-diagram-scroll'),card=g.querySelector('[aria-current=step]');
+      const map=g.querySelector('.fk-overview'),windowRect=map.querySelector('.fk-mini-window');
+      if(!windowRect || !map.querySelector('g rect')) return false;
+      const before=card.getBoundingClientRect(),x=before.left+before.width/2,y=before.top+before.height/2;
+      const wheel=modifier=>pane.dispatchEvent(new WheelEvent('wheel',{
+        ...modifier,clientX:x,clientY:y,deltaY:-100,bubbles:true,cancelable:true
+      }));
+      const normal=wheel({}),modified=wheel({metaKey:true});
+      const after=card.getBoundingClientRect();
+      return [normal,!modified,after.width>before.width,
+        Math.abs(after.left+after.width/2-x)<2,Math.abs(after.top+after.height/2-y)<2];
+    });
+    assert.deepEqual(zoomResult,[true,true,true,true,true]);
+    assert(await whenDiagram(g=>{
+      const pane=g.querySelector('.fk-diagram-scroll'),mini=g.querySelector('.fk-overview');
+      const scale=new DOMMatrix(getComputedStyle(g.querySelector('.fk-graph')).transform).a;
+      const rect=mini.querySelector('.fk-mini-window');
+      return scale>1 && Math.abs(Number(rect.getAttribute('x'))*scale-pane.scrollLeft)<2 &&
+        Math.abs(Number(rect.getAttribute('height'))*scale-pane.clientHeight)<2 &&
+        mini.querySelectorAll('g rect').length===g.querySelectorAll('.fk-node').length &&
+        mini.querySelector('path').getAttribute('d')===g.querySelector('.fk-wires path').getAttribute('d');
+    }));
+    await inSidePanel(nativeGraph+".querySelector('.fk-zoom button:nth-child(2)').click()");
+    console.log('PASS Studio branches and terminals, pointer-anchored zoom, minimap bounds and shared rails');
+    // Identical labels must still select the exact step, in both directions.
+    await page.evaluate(()=>{
+      const list=document.querySelector('.actionContainer');
+      list.style.cssText='overflow:auto;height:360px';list.replaceChildren();
+      for(let i=1;i<=32;i++) {
+        const card=document.createElement('article');
+        card.dataset.stepId=String(i);card.className=i===20?'componentInstance instance-type-flowlogic':'instance-type-action';
+        card.style.cssText='height:105px';card.textContent=i===20?'If: approval':'Update record';list.append(card);
+      }
+    });
+    await panel.locator('.fk-step-number').filter({hasText:/^32$/}).waitFor({state:'attached'});
+    function nativeStep(number) {
+      return whenDiagram((g,number)=>{
+        const badge=[...g.querySelectorAll('.fk-step-number')].find(el=>el.textContent===String(number));
+        if(badge) {badge.closest('button').click();return true;}
+      },number);
+    }
+    await nativeStep(20);
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='20' && document.activeElement.hasAttribute('data-flowkeys-card'));
+    await page.waitForFunction(()=>{
+      const node=document.activeElement.getBoundingClientRect(),pane=document.querySelector('.actionContainer').getBoundingClientRect();
+      return Math.abs((node.top+node.bottom-pane.top-pane.bottom)/2)<2;
+    });
+    await page.locator('[data-step-id="15"]').click();
+    function centeredInDiagram(number) {
+      return whenDiagram((g,number)=>{
+        const n=g.querySelector('[aria-current=step]'),pane=g.querySelector('.fk-diagram-scroll');
+        if(n?.querySelector('.fk-step-number')?.textContent!==String(number)) return false;
+        return Math.abs(n.getBoundingClientRect().top+n.offsetHeight/2-pane.getBoundingClientRect().top-pane.clientHeight/2)<3;
+      },number);
+    }
+    assert(await centeredInDiagram(15));
+    await inSidePanel(nativeGraph+".querySelector('.fk-diagram-scroll').scrollTop=0");
+    await page.locator('[data-step-id="15"]').click();
+    assert(await centeredInDiagram(15));
+    await nativeStep(21);
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='21');
+    await inSidePanel(nativeUi+".querySelector('#layout').click()");
+    await page.locator('[data-native-panel]').waitFor({state:'detached'});await focusSession.detach();
+    console.log('PASS responsive native diagram, theme, bidirectional selection and centering, repeated clicks, hidden branches and offscreen steps');
     await page.goto(fixture);
     await page.evaluate(()=>{
       document.body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><button id="flow_trigger_add_toggle">+</button><a href="#" id="flow_trigger_text_toggle">Add a trigger</a></section><button id="flow_action_btnToggleAction">Add an Action, Flow Logic, or Subflow</button></main>';
@@ -303,6 +599,70 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     page.setDefaultTimeout(6000);
     const lookup=page.getByRole('combobox',{name:ui('Find fields','필드 검색')});
     await command('f');await lookup.fill('nothing found');assert.equal(await page.locator('#fk-results [role=option]').count(),1);
+    const dockedPanel=page.locator('[data-flowkeys-panel][data-native-panel]');
+    const toSidebar=panel.getByRole('button',{name:ui('Switch to right sidebar','오른쪽 사이드바로 전환')});
+    const floatingLabel=ui('Switch to floating window','플로팅 창으로 전환');
+    async function inSidePanel(expression,platform) {
+      // Chrome exposes the browser-owned panel as a CDP target outside ctx.pages().
+      const {targetInfos}=await dev.send('Target.getTargets');
+      const target=targetInfos.find(t=>t.url.startsWith('chrome-extension://'+id+'/sidepanel.html?'));
+      assert(target,'native side panel target');
+      const {sessionId}=await dev.send('Target.attachToTarget',{targetId:target.targetId});
+      let receive,timer;
+      try {
+        const reply=new Promise((resolve,reject)=>{
+          timer=setTimeout(()=>reject(new Error('No response from native panel')),6000);
+          receive=event=>{
+            if(event.sessionId!==sessionId) return;
+            const data=JSON.parse(event.message);
+            if(data.id===1) resolve(data);
+          };
+          dev.on('Target.receivedMessageFromTarget',receive);
+        });
+        if(platform) await dev.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id:2,method:'Emulation.setUserAgentOverride',
+          params:{platform,userAgent:await page.evaluate(()=>navigator.userAgent)}})});
+        await dev.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id:1,method:'Runtime.evaluate',
+          params:{expression,returnByValue:true,userGesture:true,awaitPromise:true}})});
+        const response=await reply;
+        assert(!response.error && !response.result.exceptionDetails,JSON.stringify(response));
+        return response.result.result.value;
+      } finally {clearTimeout(timer);dev.off('Target.receivedMessageFromTarget',receive);await dev.send('Target.detachFromTarget',{sessionId});}
+    }
+    const nativeRoot="document.querySelector('main').shadowRoot";
+    assert.deepEqual(await panel.locator('header button').evaluateAll(buttons=>buttons.map(button=>[button.id,
+      button.title.startsWith(button.getAttribute('aria-label')) && !!button.title && !button.textContent.trim() && !!button.querySelector('svg')])),
+      [['appearance',true],['layout',true],['diagram',true],['guide',true],['off',true]]);
+    const selectedResult=await lookup.getAttribute('aria-activedescendant');
+    await lookup.evaluate(el=>el.setSelectionRange(2,5,'backward'));
+    const fullWidth=await page.evaluate(()=>innerWidth);
+    const sidebarIcon=await toSidebar.locator('path').last().getAttribute('d');
+    for(const docked of [true,false]) {
+      if(docked) await toSidebar.click();
+      else await inSidePanel(nativeRoot+".querySelector('[role=combobox]').setSelectionRange(4,7);"+nativeRoot+".querySelector('#layout').click()");
+      await dockedPanel.waitFor({state:docked ? 'attached' : 'detached'});
+      if(docked) {
+        await page.waitForFunction(width=>innerWidth<width,fullWidth);
+        assert.equal(await inSidePanel(nativeRoot+".querySelector('#layout').title"),floatingLabel);
+        assert.notEqual(await inSidePanel(nativeRoot+".querySelector('#layout path:last-child').getAttribute('d')"),sidebarIcon);
+        assert.equal(await inSidePanel(nativeRoot+".querySelector('[role=combobox]').value"),'nothing found');
+        assert.equal(await inSidePanel(nativeRoot+".activeElement?.getAttribute('role')"),'combobox');
+        assert.deepEqual(await inSidePanel("Array.of('selectionStart','selectionEnd','selectionDirection').map(k=>"+nativeRoot+".activeElement[k])"),[2,5,'backward']);
+        const helpWasOpen=(await panel.locator('#guide').getAttribute('aria-expanded'))==='true';
+        await inSidePanel(nativeRoot+".querySelector('#guide').click()");
+        await panel.locator('#guide[aria-expanded="'+!helpWasOpen+'"]').waitFor({state:'attached'});
+        await inSidePanel(nativeRoot+".querySelector('#guide').click()");
+        await inSidePanel("(()=>{const field="+nativeRoot+".querySelector('[role=combobox]');field.value='order';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
+        await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('[role=combobox]').value==='order');
+        await lookup.fill('nothing found');
+        await inSidePanel("new Promise(resolve=>{const ready=()=>{if("+nativeRoot+".querySelector('[role=combobox]').value==='nothing found')resolve(true);else requestAnimationFrame(ready)};ready()})");
+      }
+      if(!docked) assert.deepEqual(await lookup.evaluate(el=>[el.selectionStart,el.selectionEnd]),[4,7]);
+      assert.equal(await lookup.inputValue(),'nothing found');
+      assert.equal(await lookup.getAttribute('aria-activedescendant'),selectedResult);
+      assert(await lookup.evaluate(el=>el.matches(':focus')));
+    }
+    await page.waitForFunction(width=>innerWidth===width,fullWidth);
+    console.log('PASS sidebar round trip preserves field search and focus');
     await lookup.press('Enter');await page.waitForFunction(()=>document.activeElement.closest('.select2-drop') && document.activeElement.value==='nothing found');
     await page.keyboard.press('Escape');
     await command('f');await lookup.fill('Change Management');await lookup.press('Enter');
@@ -449,10 +809,16 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await command('f');
     assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 20, 24)');
     assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(45, 114, 210)');
+    const includePills=panel.getByRole('checkbox',{name:ui('Include data pill pickers','데이터 필 선택기도 표시')});
+    await lookup.fill('');
+    assert(await includePills.isVisible());
+    const plainCount=await panel.getByRole('option').count();
+    await includePills.check();assert(await panel.getByRole('option').count()>plainCount);
+    await includePills.uncheck();assert.equal(await panel.getByRole('option').count(),plainCount);
     await lookup.fill('Select a field');
     if(process.env.FK_FIELD_PREVIEW) await panel.locator('section').screenshot({path:process.env.FK_FIELD_PREVIEW});
     assert.deepEqual(await page.locator('#fk-results [role=option]').allTextContents(),
-      ['Approval Field · Select a field','Journal Field · Select a field']);
+      ['Approval Field Select a field','Journal Field Select a field']);
     const previewed=page.locator('.dynamic-field_name [data-flowkeys-focus]');
     for(const [key,field] of [[null,'approval_field'],['ArrowDown','journal_field'],['ArrowUp','approval_field']]) {
       if(key) await lookup.press(key);
@@ -654,7 +1020,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await between.locator('.instance-type-new').evaluate(el=>el.remove());
     await page.waitForFunction(()=>document.activeElement.matches('#between-test [data-isdroppable]'));
     await between.locator('article a').focus();
-    await panel.locator('#key-hint').filter({hasText:ui('N to add · F to find fields','N 추가 · F 필드 검색')}).waitFor();
+    await panel.locator('[data-card-action=add] kbd').filter({hasText:'N'}).waitFor();
+    assert.equal(await panel.locator('[data-card-action=field] kbd').innerText(),'F');
     const keyDialog=panel.locator('#fk-appearance');
     async function openKeys() {
       await panel.locator('#appearance').click();await keyDialog.locator('[data-view=keys]').click();
@@ -668,7 +1035,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await recordKey(addKey,'j');assert.equal(await addKey.textContent(),'J');await keyDialog.locator('[type=submit]').click();
     await keyDialog.waitFor({state:'hidden'});
     await between.locator('article a').focus();
-    await panel.locator('#key-hint').filter({hasText:ui('J to add','J 추가')}).waitFor();
+    await panel.locator('[data-card-action=add] kbd').filter({hasText:'J'}).waitFor();
     assert.equal(await panel.locator('#help kbd[data-key=add]').textContent(),'J');
     await page.keyboard.press('n');assert(await between.locator('article a').evaluate(el=>el===document.activeElement));
     await page.keyboard.press('j');assert(await between.locator('[data-isdroppable]').evaluate(el=>document.activeElement===el));
@@ -731,6 +1098,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         card.className='componentInstance instance-type-action';card.dataset.stepId=String(i);
         card.innerHTML='<a href="#" id="flow_action_'+i+'_expand_form">Action '+i+'</a><form class="inputFields" hidden><label>Message</label><textarea aria-label="Message"></textarea></form>';
         const form=card.querySelector('form');
+        if(i===8) card.firstChild.textContent='8. Ask For Approval';
         card.firstChild.onclick=e=>{e.preventDefault();form.hidden=!form.hidden;};
         for(const [op,id,parent] of [
           ['duplicate','flow_action_'+i+'_duplicate_component_instance_icon_'+i,card],
@@ -773,8 +1141,14 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('Escape');
     await subject.locator('[aria-label="Action annotation text field"]').evaluate(el=>el.remove());
     assert(await subject.locator('form').isHidden());
-    await subject.locator('a').click();await lookup.waitFor();
+    await panel.locator('[data-card-action=field]').click();await lookup.waitFor();
+    const actionDetails=panel.locator('#card-actions');
+    assert.equal(await actionDetails.getAttribute('open'),null);
+    await actionDetails.locator('summary').click();assert(await panel.locator('[data-card-action=annotation]').isVisible());
+    await actionDetails.locator('summary').click();
     await lookup.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');
+    await panel.locator('[data-card-action=duplicate]').waitFor();
+    if(process.env.FK_CARD_PREVIEW) await panel.locator('section').screenshot({path:process.env.FK_CARD_PREVIEW});
     await page.keyboard.press('f');await lookup.waitFor();
     await lookup.pressSequentially('nf');assert.equal(await lookup.inputValue(),'nf');
     await lookup.press('Escape');await page.waitForFunction(()=>document.activeElement.dataset.stepId==='8');
@@ -878,6 +1252,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
     });
     await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await marked.waitFor();
     await page.getByRole('link',{name:'Else If'}).press('Enter');
     const logicQuery=page.getByRole('combobox',{name:ui('Find conditions and buttons','조건 및 버튼 검색')}), rowCount=id=>page.locator('[data-step-id="'+id+'"] .condition-row').count();
     await logicQuery.waitFor();
@@ -1211,8 +1586,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.locator('.stage-container').getAttribute('data-value'),'qa_review');
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'stage-action');
     console.log('PASS Stage label and value, keyboard Done, focus after theme reset, nested Escape and next action');
-    const extWorker=ctx.serviceWorkers().find(w=>w.url().startsWith('chrome-extension://'+id+'/'));
-    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark']));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['floky.appearanceLight','floky.appearanceDark']));
     // Model Studio's active header, opaque form and insertion row in a light canvas.
     await page.evaluate(()=>{
       const sample=document.createElement('div');sample.id='rail-fixture';
@@ -1315,12 +1689,16 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await appearanceButton.click();assert.equal(await selected.textContent(),'Orbital Luminous');
     await chooseLight();await bodyRed.fill('175');
     const setHex=(label,color)=>appearanceModal.getByRole('textbox',{name:label+' HEX',exact:true}).fill(color);
+    const colorGroup=appearanceModal.locator('#fk-color-group');
+    assert.equal(await appearanceModal.locator('.fk-colors tbody tr:visible').count(),4);
     await setHex(ui('Header text','헤더 글자'),'#165432');
+    await colorGroup.selectOption('colorInputs');
     await setHex(ui('Input background','입력칸 배경'),'#123456');
     await setHex(ui('Control border','컨트롤 테두리'),'#345678');
+    await setHex(ui('Focus outline','포커스 테두리'),'#6789ab');
+    await colorGroup.selectOption('colorControls');
     await setHex(ui('Button text','버튼 글자'),'#456789');
     await setHex(ui('Data pill background','데이터 필 배경'),'#56789a');
-    await setHex(ui('Focus outline','포커스 테두리'),'#6789ab');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
     assert.equal(await page.locator('#rail-fixture header a').evaluate(n=>getComputedStyle(n).color),'rgb(22, 84, 50)');
     const styledForm=page.locator('#rail-fixture form');
@@ -1365,11 +1743,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await tile('Quantum Lilac').click();await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
     }
     await appearanceModal.locator('#fk-cancel').click();
-    await extWorker.evaluate(()=>chrome.storage.local.remove(['appearanceLight','appearanceDark','appearancePosition']));
+    await extWorker.evaluate(()=>chrome.storage.local.remove(['floky.appearanceLight','floky.appearanceDark','floky.appearancePosition']));
     await setMode('dark');
-    await extWorker.evaluate(()=>chrome.storage.local.set({appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
+    await extWorker.evaluate(()=>chrome.storage.local.set({'floky.appearance':{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
     await appearanceButton.click();assert.equal(await selected.count(),0);assert.equal(await font.inputValue(),'georgia');
-    await addPalette.click();assert.equal(await bodyRed.inputValue(),'16');assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
+    await addPalette.click();assert.equal(await bodyRed.inputValue(),'16');
+    await colorGroup.selectOption('colorAccents');
+    assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
     await appearanceModal.locator('#fk-cancel').click();
     await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
@@ -1398,7 +1778,36 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await near(appearanceModal,92,60);
     await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('#fk-modal-position').value==='dragged');
     await appearanceModal.locator('#fk-cancel').click();
+    await toSidebar.press('Space');
+    await dockedPanel.waitFor({state:'attached'});
+    const floatingPoint=await extWorker.evaluate(async()=>(await chrome.storage.local.get('floky.panelPosition'))['floky.panelPosition']);
+    const contexts=()=>extWorker.evaluate(()=>chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}));
+    assert((await contexts()).some(c=>c.documentUrl.includes('/sidepanel.html?tab=')));
     await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await dockedPanel.waitFor({state:'attached'});
+    const sectionBox=await panel.locator('section').boundingBox();
+    assert(sectionBox.width<=1 && sectionBox.height<=1);
+    const studioSession=await ctx.newCDPSession(page);
+    await studioSession.send('Emulation.setUserAgentOverride',{userAgent:await page.evaluate(()=>navigator.userAgent),platform:mac?'MacIntel':'Win32'});
+    for(const source of ['studio','sidebar','browser']) {
+      await page.waitForFunction(width=>innerWidth<width,fullWidth);
+      if(source==='studio') await page.keyboard.press(chord);
+      if(source==='sidebar') await inSidePanel(nativeRoot+".querySelector('#guide').dispatchEvent(new KeyboardEvent('keydown',"+
+        "{code:'KeyK',shiftKey:true,bubbles:true,composed:true,"+(mac?'metaKey':'ctrlKey')+":true}))",mac?'MacIntel':'Win32');
+      if(source==='browser') await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+      await panel.waitFor({state:'detached'});
+      await page.waitForFunction(width=>innerWidth===width,fullWidth);
+      await page.waitForFunction(()=>!document.querySelector('[data-flowkeys-card],[data-flowkeys-insertion-row]'));
+      await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+      await dockedPanel.waitFor({state:'attached'});
+    }
+    console.log('PASS activation shortcut turns off docked Floky from Studio, sidebar and browser action; reactivation restores it');
+    await inSidePanel(nativeRoot+".querySelector('#layout').click()");
+    await dockedPanel.waitFor({state:'detached'});
+    const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
+    const floatingBox=await panel.boundingBox();
+    await near(panel,floatingPoint.x*(viewport.width-floatingBox.width),floatingPoint.y*(viewport.height-floatingBox.height));
+    console.log('PASS native side panel context, keyboard toggle, reload and floating position restore');
     await appearanceButton.click();await position.click();
     assert.equal(await appearanceModal.locator('#fk-panel-position').inputValue(),'dragged');
     assert.equal(await appearanceModal.locator('#fk-modal-position').inputValue(),'dragged');
@@ -1407,7 +1816,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const rect=await appearanceModal.boundingBox();assert(rect.x>=0 && rect.y>=0 && rect.x+rect.width<=801 && rect.y+rect.height<=601);
     await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS global reset with legacy colors, draggable panel and dialog, reload and viewport resize');
-    const customCount=()=>extWorker.evaluate(async()=>(await chrome.storage.local.get('paletteLibrary')).paletteLibrary?.custom.length || 0);
+    const customCount=()=>extWorker.evaluate(async()=>(await chrome.storage.local.get('floky.paletteLibrary'))['floky.paletteLibrary']?.custom.length || 0);
     const existing=await customCount();
     await appearanceButton.click();await addPalette.click();
     await appearanceModal.locator('#fk-palette-name').fill('QA palette');
@@ -1428,12 +1837,38 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await save.click();await appearanceModal.waitFor({state:'hidden'});assert.equal(await customCount(),9);
     await appearanceButton.click();assert.equal(await tile('QA palette').count(),0);await addPalette.click();
     await extWorker.evaluate(async()=>{
-      const {paletteLibrary}=await chrome.storage.local.get('paletteLibrary');
-      await chrome.storage.local.set({paletteLibrary:{...paletteLibrary,revision:crypto.randomUUID()}});
+      const key='floky.paletteLibrary';
+      const current=await chrome.storage.local.get(key);
+      await chrome.storage.local.set({[key]:{...current[key],revision:crypto.randomUUID()}});
     });
     await save.click();await appearanceModal.getByRole('alert').filter({hasText:ui(/another tab/,/다른 탭/)}).waitFor();
     assert.equal(await customCount(),9);await appearanceModal.locator('#fk-cancel').click();
     console.log('PASS direct custom palettes, editing, ten-slot limit, removal, cancellation and stale edits');
+    const legacySettings={
+      appearance:{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'},
+      appearancePosition:{panel:'top-left',modal:'center'},appearanceLight:{mode:'studio'},appearanceDark:{mode:'studio'},
+      panelPosition:'bottom-left',modalPosition:'top-right',shortcuts:{duplicate:'Q'},
+      paletteLibrary:{custom:[],hidden:['Quantum Lilac'],revision:'existing'}
+    };
+    await page.reload();
+    await extWorker.evaluate(async settings=>{
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({...settings,'floky.panelPosition':'top-left',unrelated:'keep'});
+    },legacySettings);
+    await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    await appearanceButton.click();await position.click();
+    assert.equal(await appearanceModal.locator('#fk-panel-position').inputValue(),'top-left');
+    const migrated=await extWorker.evaluate(()=>chrome.storage.local.get(null));
+    for(const [name,value] of Object.entries(legacySettings)) {
+      assert(!Object.hasOwn(migrated,name),name);
+      assert.deepEqual(migrated['floky.'+name],name==='panelPosition'?'top-left':value);
+    }
+    assert.equal(migrated.unrelated,'keep');assert.equal(migrated['floky.storageVersion'],1);
+    await extWorker.evaluate(()=>chrome.storage.local.set({shortcuts:'unrelated later value'}));
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    const reactivated=await extWorker.evaluate(()=>chrome.storage.local.get(['shortcuts','floky.shortcuts']));
+    assert.deepEqual(reactivated,{shortcuts:'unrelated later value','floky.shortcuts':legacySettings.shortcuts});
+    console.log('PASS one-time settings migration, prefixed values take precedence, unrelated keys survive');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB and HEX synchronization and validation, draft cancellation, saved canvas styles, persistence and reset');
     assert.deepEqual(errors,[]);
