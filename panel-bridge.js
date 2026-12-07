@@ -1,5 +1,5 @@
 // Keep Studio's editor and its command handlers in their original frame.
-globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette) => {
+globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,queueInputs) => {
   const section=ui.querySelector('section');
   const layout=ui.getElementById('layout'),layoutKey=globalThis.flokyStorageKeys.panelLayout;
   let disconnectActive,switching=false,openingFocus=null;
@@ -32,8 +32,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     if(!docked) diagram.close();
     layout.title=chrome.i18n.getMessage(docked?'switchToFloating':'switchToSidebar');
     layout.setAttribute('aria-label',layout.title);
-    layout.querySelector('path:last-child').setAttribute('d',docked?'M6 8h12v8H6z M6 10.5h12':'M15 4v16');
+    layout.querySelector('path:last-child').setAttribute('d',docked?'M8 9h8v6H8z':'M15 5v14');
     ui.getElementById('activation-help').textContent=chrome.i18n.getMessage(docked?'turnOff':'openCommands');
+    queueInputs();
   }
   layout.onmousedown=e=>e.preventDefault();
   layout.onclick=async()=>{
@@ -64,6 +65,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     if(port.name!=='floky-panel' || port.sender?.url?.split('?')[0]!==chrome.runtime.getURL('sidepanel.html')) return;
     disconnectActive?.();
     disconnectActive=disconnect;
+    const flowUrl=location.href;
     let focusOnOpen=openingFocus || captureFocus();openingFocus=null;
     // Chrome owns pane focus. A click on empty canvas can resume the old field
     // without letting the canvas background discard its caret on mousedown.
@@ -91,13 +93,15 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     window.addEventListener('pointerdown',resumeOnCanvas,true);
     window.addEventListener('keydown',resumedTyping,true);
     const ids=new WeakMap();
-    let controls=new Map(), sequence=0, acknowledged=0, pending=0;
+    let controls=new Map(), sequence=0, acknowledged=0, pending=0, lastGraph=null;
+    const changedCards=new Set();
+    let title='';
     function snapshot(node) {
       if(node.nodeType===Node.TEXT_NODE) return node.textContent;
       const tag=node.localName;
       const view={tag,attrs:{},children:[]};
       for(const attr of node.attributes) {
-        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
+        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
           view.attrs[attr.name]=attr.value;
       }
       if(tag==='strong') delete view.attrs.title;
@@ -109,21 +113,41 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
         view.control=ids.get(node);controls.set(view.control,node);
       }
       if(tag==='input') {view.value=node.value;view.checked=node.checked;}
-      if(!node.hidden) view.children=Array.from(node.childNodes,snapshot);
+      // The graph is sent separately. Its buttons use stable step IDs.
+      if(node.classList.contains('fk-diagram-heading') && title) {
+        view.attrs.title=title;view.children=[title];
+      } else if(!node.hidden && !node.classList.contains('fk-map-space')) view.children=Array.from(node.childNodes,snapshot);
       return view;
     }
     function send() {
       pending=0;controls=new Map();
-      port.postMessage({section:snapshot(section),scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
+      const graph=diagram.graph;
+      const fullGraph=graph && graph!==lastGraph ? snapshot(graph) : null;
+      const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
+      title=document.querySelector('#header-title-input')?.value || document.title;
+      port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,
+        scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
+      lastGraph=graph;changedCards.clear();
     }
     function schedule() {if(!pending) pending=requestAnimationFrame(send);}
-    const observer=new MutationObserver(schedule);
+    function sendLoading() {cancelAnimationFrame(pending);send();}
+    const observer=new MutationObserver(records=>{
+      for(const record of records) {
+        if(record.attributeName==='aria-current') continue;
+        const el=record.target.nodeType===Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+        const card=el?.closest('button.fk-node');
+        if(card) changedCards.add(card);
+      }
+      schedule();
+    });
     observer.observe(section,{attributes:true,childList:true,characterData:true,subtree:true});
     observer.observe(ui.host,{attributes:true,attributeFilter:['data-scheme']});
     section.addEventListener('input',schedule);
+    ui.host.addEventListener('floky-diagram-loading',sendLoading);
     ui.host.addEventListener('floky-diagram-follow',schedule);
     ui.host.addEventListener('floky-diagram-picked',rememberCanvas);
     port.onMessage.addListener(event=>{
+      if(location.href!==flowUrl || (event.flowUrl && event.flowUrl!==flowUrl)) return;
       if(event.type==='ready') {
         if(focusOnOpen && !focusOnOpen.finder) restoreFocus(focusOnOpen);
         focusOnOpen=null;return;
@@ -131,7 +155,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
       const target=typeof event.control==='string' && /^fk-step-\d+(?:-open)?$/.test(event.control)
         ? ui.getElementById(event.control) : controls.get(event.control);
       if(!target || !section.contains(target) || target.closest('[hidden],:disabled') || target.id!=='off' && ui.querySelector('dialog[open]')) return;
-      if(event.type==='input' && target.matches('input[role=combobox]')) {
+      if(event.type==='open-step' && target.matches('button.fk-node') && ui.getElementById(target.id+'-open')) {
+        diagram.openStep(target.id);
+      } else if(event.type==='input' && target.matches('input[role=combobox]')) {
         target.value=event.value;acknowledged=event.revision;
         target.dispatchEvent(new Event('input',{bubbles:true}));
       } else if(event.type==='key' && target.matches('input[role=combobox]') &&
@@ -155,6 +181,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
       window.removeEventListener('pointerdown',resumeOnCanvas,true);
       window.removeEventListener('keydown',resumedTyping,true);
       section.removeEventListener('input',schedule);
+      ui.host.removeEventListener('floky-diagram-loading',sendLoading);
       ui.host.removeEventListener('floky-diagram-follow',schedule);
       ui.host.removeEventListener('floky-diagram-picked',rememberCanvas);
       signal.removeEventListener('abort',disconnect);

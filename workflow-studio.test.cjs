@@ -113,7 +113,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         page.waitForEvent('framenavigated',{predicate:frame=>frame.parentFrame() && frame.url()===url}),
         page.locator('iframe').evaluate((el,url)=>{el.src=url;},url)
       ]);
-      await frame.locator('body').evaluate(body=>{body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="one">Record Created</article><article data-step-id="two">Log</article></section></main>';});
+      await frame.locator('body').evaluate(body=>{
+        document.title=location.pathname.split('/').pop();
+        body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="one">Record Created</article><article data-step-id="two">Log</article></section></main>';
+      });
     };
     await mountCanvas(editorUrl+'&view=execution');
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
@@ -121,12 +124,44 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await child.locator('[data-flowkeys-panel]').waitFor({timeout:5000});
     await page.keyboard.press('ArrowDown');
     assert.equal(await child.locator('[data-flowkeys-card]').getAttribute('data-step-id'),'two');
+    await child.locator('#layout').click();
+    await child.locator('[data-native-panel]').waitFor({state:'attached'});
+    const flowPanel="document.querySelector('main').shadowRoot";
+    await inSidePanel(flowPanel+".getElementById('diagram').click()");
+    const waitForFlow=url=>inSidePanel(`new Promise(resolve=>{
+      const panel=${flowPanel};const poll=()=>{if(panel.querySelector('.fk-node') && panel.querySelector('.fk-diagram-heading')?.textContent===${JSON.stringify(new URL(url).pathname.split('/').pop())}) resolve(true);else requestAnimationFrame(poll);};poll();
+    })`);
+    await waitForFlow(editorUrl);
+    const nextUrl=editorUrl.replace('/example','/another-flow');
+    await mountCanvas(nextUrl);
+    await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
+    await waitForFlow(nextUrl);
+    assert(await inSidePanel(`${flowPanel}.querySelector('header #appearance + #fk-chat svg')!==null && ${flowPanel}.querySelector('header').getBoundingClientRect().top===0`));
+    await inSidePanel(flowPanel+".getElementById('fk-chat').click()");
+    assert.deepEqual(await inSidePanel(`(()=>{const panel=${flowPanel},log=panel.querySelector('.chat-log');
+      return [!!log.querySelector('.chat-brand')?.naturalWidth,log.querySelectorAll('.chat-prompts button').length,
+        !!panel.querySelector('.chat-send[aria-label] svg'),getComputedStyle(panel.getElementById('fk-chat')).borderTopWidth];})()`),[true,2,true,'0px']);
+    await inSidePanel(`(()=>{const panel=${flowPanel};
+      panel.querySelector('.chat-prompts button').click();
+      const draft=panel.querySelector('textarea');draft.value='Follow up';draft.dispatchEvent(new Event('input'));})()`);
+    await mountCanvas(editorUrl);
+    await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
+    await waitForFlow(editorUrl);
+    assert.deepEqual(await inSidePanel(`[${flowPanel}.querySelectorAll('.chat-message').length,${flowPanel}.querySelector('textarea').value]`),[0,'']);
+    await mountCanvas(nextUrl);
+    await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
+    await waitForFlow(nextUrl);
+    assert.deepEqual(await inSidePanel(`[${flowPanel}.querySelectorAll('.chat-message').length,${flowPanel}.querySelector('textarea').value]`),[2,'Follow up']);
+    await inSidePanel(flowPanel+".getElementById('diagram').click()");
+    assert(await inSidePanel(`${flowPanel}.querySelector('#fk-chat-view').hidden && ${flowPanel}.querySelector('.fk-diagram-heading').getBoundingClientRect().height>0`));
+    await inSidePanel(flowPanel+".querySelector('#layout').click()");
+    await child.locator('[data-native-panel]').waitFor({state:'detached'});
     await child.getByRole('button',{name:ui('Turn off','끄기')}).click();
     await mountCanvas(editorUrl+'&view=execution');
     await mountCanvas(editorUrl);
     await page.waitForTimeout(650);
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
-    console.log('PASS same-flow iframe return, single keyboard handler and explicit off');
+    console.log('PASS native diagram reconnects across Flow switches, per-flow chat and draft restore, execution return and explicit off');
     await page.goto(fixture);
     await page.evaluate(()=>{
       document.body.innerHTML=`<main id="app-floweditor"><section class="trigger-section"><article class="componentInstance"><a id="flow_trigger_expand_form">Record Created</a></article></section>
@@ -145,6 +180,18 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await panel.locator('#layout').click();await page.locator('[data-native-panel]').waitFor({state:'attached'});
     const nativeUi="document.querySelector('main').shadowRoot";
+    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
+    await whenDiagram(g=>g.getRootNode().querySelector('#fk-input-preview dd')?.textContent==='review now');
+    for(const width of [320,620]) {
+      const layout=await whenDiagram((g,width)=>{
+        const ui=g.getRootNode();ui.host.style.width=width+'px';
+        const pair=ui.querySelector('#fk-input-preview dl > div');
+        const [field,value]=Array.from(pair.children,el=>el.getBoundingClientRect());
+        return [pair.firstChild.textContent,value.top>=field.bottom,pair.scrollWidth<=pair.clientWidth];
+      },width);
+      assert.deepEqual(layout,['Reason',width===320,true]);
+    }
+    await inSidePanel("document.querySelector('main').style.removeProperty('width')");
     // Chrome moves keyboard ownership to the native panel. Resume on blank canvas,
     // away from the original input, and verify where subsequent typing lands.
     await page.locator('.actionContainer').click({position:{x:180,y:240}});
@@ -152,18 +199,29 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.deepEqual(await reason.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]),[2,5,'backward']);
     await page.keyboard.press('Alt+Shift+g');
     await panel.locator('#diagram[aria-pressed=true]').waitFor({state:'attached'});
+    await whenDiagram(g=>!g.hidden);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'reason');
     await page.keyboard.press('Alt+Shift+g');
     await panel.locator('#diagram[aria-pressed=false]').waitFor({state:'attached'});
+    await whenDiagram(g=>g.hidden);
     await page.keyboard.type('X');assert.equal(await reason.inputValue(),'reXw now');
-    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await whenDiagram(g=>g.getRootNode().querySelector('#fk-input-preview dd')?.textContent==='reXw now');
+    const loadingText=await inSidePanel(`new Promise(resolve=>{
+      const ui=${nativeUi};
+      const pending=new MutationObserver(()=>{
+        const loading=ui.querySelector('#fk-diagram[aria-busy=true] .fk-diagram-loading[role=status]');
+        if(loading) {pending.disconnect();resolve(loading.textContent);}
+      });
+      pending.observe(ui,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy']});
+      ui.querySelector('#diagram').click();
+    })`);
+    assert.equal(loadingText,ui('Reading the flow…','Flow를 읽는 중…'));
     await panel.locator('#fk-diagram .fk-node').first().waitFor({state:'attached'});
     assert.deepEqual(await panel.locator('#fk-diagram .fk-node-title').allTextContents(),
       ['Record Created','Review','Ask For Approval','If: rejected','Log rejection','Else','Notify requester','Finish review']);
     assert.equal(await panel.locator('.fk-lane').first().locator('.fk-node-title').textContent(),'Log rejection');
     assert.deepEqual(await panel.locator('.fk-lane').nth(1).locator('.fk-node-title').allTextContents(),['Else','Notify requester']);
     assert.equal(await panel.locator('.fk-node-note').textContent(),'Message is rejected');
-    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
     // The native panel renders asynchronously in a separate Chrome target.
     function whenDiagram(check,...args) {
       return inSidePanel(`new Promise(resolve=>{
@@ -177,6 +235,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     assert.equal(await whenDiagram(g=>g.clientWidth && g.querySelectorAll('.fk-node').length===8 &&
       getComputedStyle(g.querySelector('.fk-split')).display),'grid');
+    assert.equal(await inSidePanel(nativeGraph+".hasAttribute('aria-busy')"),false);
     for(const width of [280,480,760]) {
       const layout=await whenDiagram((g,width)=>{
         g.getRootNode().host.style.width=width+'px';
@@ -209,10 +268,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           getComputedStyle(graph.querySelector(selector)).fontFamily.startsWith('"Floky UI"'));
     })()`));
     const boardAnnotation=page.locator('[data-step-id=decision] > input');
+    const originalTrigger=await panel.locator('.fk-trigger').elementHandle();
     await boardAnnotation.fill('승인 거절 사유 확인');
     assert(await whenDiagram(g=>g.querySelector('.fk-if .fk-node-title + .fk-node-annotation')?.textContent==='승인 거절 사유 확인'));
     await boardAnnotation.fill('');
     assert(await whenDiagram(g=>!g.querySelector('.fk-if .fk-node-annotation') && g.querySelectorAll('.fk-node-annotation').length===1));
+    assert(await originalTrigger.evaluate(el=>el.isConnected));
     console.log('PASS native diagram annotations follow their owning step, live edits and removal');
     await page.evaluate(()=>document.documentElement.dataset.theme='dark');
     assert(await whenDiagram(g=>g.getRootNode().host.dataset.diagramScheme==='dark'));
@@ -378,6 +439,107 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }));
     await inSidePanel(nativeGraph+".querySelector('.fk-zoom button:nth-child(2)').click()");
     console.log('PASS Studio branches and terminals, pointer-anchored zoom, minimap bounds and shared rails');
+    // Studio can unmount every descendant and recreate its rows after acknowledging a fold.
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await whenDiagram(g=>g.hidden);
+    await page.evaluate(()=>{
+      const list=document.querySelector('.actionContainer');
+      list.replaceChildren();
+      const steps=[
+        [1,0,'If outer',true],[2,1,'If inner',true],[3,2,'Send notification',false],
+        [4,0,'Else',true],[5,4,'Send notification',false]
+      ];
+      function mount(parentId) {
+        for(const [num,parent,title,group] of steps.filter(step=>step[1]===parentId)) {
+          const row=document.createElement('article'),header=document.createElement('a');
+          row.className='componentInstance instance-type-'+(group?'flowlogic':'action');
+          row.dataset.stepId='branch-test-'+num;
+          if(parent) row.dataset.parentStepId='branch-test-'+parent;
+          header.id='flow_action_'+(num-1)+'_expand_form';header.href='#';header.textContent=title;
+          header.setAttribute('aria-label','Expand Action '+num+' - '+title);
+          const host=parent ? list.querySelector('[data-step-id="branch-test-'+parent+'"]') : list;
+          host.append(row);row.append(header);
+          if(group) {
+            const toggle=document.createElement('a');
+            toggle.href='#';toggle.id='instancegroup_false'+(num-1);row.prepend(toggle);
+            toggle.onclick=e=>{
+              e.preventDefault();
+              const expand=toggle.id.includes('false');
+              toggle.id='instancegroup_'+expand+(num-1);
+              if(expand) setTimeout(()=>{if(row.isConnected && toggle.id.includes('true')) mount(num);},60);
+              else row.querySelectorAll('article').forEach(child=>child.remove());
+            };
+          } else {
+            const note=document.createElement('textarea');note.setAttribute('aria-label','Annotation text field');
+            note.value='Branch note '+num;row.append(note);
+            header.onclick=e=>{
+              e.preventDefault();
+              const form=document.createElement('form');form.className='inputFields';
+              form.innerHTML='<input aria-label="Message" value="Message '+num+'">';row.append(form);
+              header.setAttribute('aria-expanded','true');
+            };
+          }
+        }
+      }
+      mount(0);
+    });
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    const hiddenCard=()=>whenDiagram(g=>{
+      const card=[...g.querySelectorAll('.fk-false .fk-node')].find(n=>n.querySelector('.fk-step-number')?.textContent==='5');
+      return card?.querySelector('.fk-node-annotation')?.textContent==='Branch note 5' &&
+        g.querySelector('.fk-true .fk-true .fk-node-annotation')?.textContent==='Branch note 3';
+    });
+    assert(await hiddenCard());
+    assert.deepEqual(await page.locator('a[id^=instancegroup_]').evaluateAll(links=>links.map(a=>a.id)),['instancegroup_false0','instancegroup_false3']);
+    await nativeStep(3);
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='branch-test-3');
+    assert.deepEqual(await page.locator('a[id^=instancegroup_]').evaluateAll(links=>links.map(a=>a.id)),['instancegroup_true0','instancegroup_true1','instancegroup_false3']);
+    await page.locator('#instancegroup_true0').evaluate(a=>a.click());
+    await page.waitForFunction(()=>!document.querySelector('[data-step-id="branch-test-3"]'));
+    assert(await hiddenCard());
+    await whenDiagram(g=>{
+      const card=g.querySelector('.fk-false button.fk-action');
+      if(!card) return;
+      card.focus();card.click();
+      card.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      return true;
+    });
+    await page.waitForFunction(()=>document.querySelector('[data-step-id="branch-test-5"] form'));
+    assert.equal(await page.locator('#instancegroup_false0').count(),1);
+    assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('Message 5')));
+    const messages=await inSidePanel(`(()=>{
+      const root=${nativeUi};root.getElementById('fk-chat').click();
+      root.querySelector('.chat-prompts button:first-child').click();
+      const input=root.querySelector('.chat-compose textarea');input.value='#5';
+      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+      const replies=[...root.querySelectorAll('.chat-message.reply')].map(el=>el.textContent);
+      root.getElementById('fk-chat').click();return replies;
+    })()`);
+    assert.match(messages[0],/Action/);assert.match(messages[1],/false/);assert.match(messages[1],/Branch note 5/);
+    console.log('PASS initially unmounted branches, immediate card click and Enter during reveal, exact properties and local chat lookup');
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await whenDiagram(g=>g.hidden);
+    await page.evaluate(()=>{
+      const list=document.querySelector('.actionContainer');
+      list.innerHTML='<article data-step-id="delayed"><a href="#" id="instancegroup_false0">Toggle</a><a id="flow_action_0_expand_form">If delayed</a></article>';
+      const toggle=list.querySelector('a'),button=document.querySelector('[data-flowkeys-panel]').shadowRoot.getElementById('diagram');
+      toggle.onclick=e=>{
+        e.preventDefault();
+        if(toggle.id==='instancegroup_true0') {
+          toggle.id='instancegroup_false0';toggle.dataset.restored='true';return;
+        }
+        if(!toggle.dataset.restored) {
+          setTimeout(()=>{toggle.id='instancegroup_true0';},90);
+          queueMicrotask(()=>button.click());
+        }
+      };
+    });
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    await page.waitForFunction(()=>document.querySelector('#instancegroup_false0')?.dataset.restored==='true');
+    await whenDiagram(g=>g.hidden);
+    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    assert(await whenDiagram(g=>g.querySelector('.fk-diagram-notice')?.textContent && g.querySelector('.fk-if')?.textContent.includes('If delayed')));
+    console.log('PASS closing during discovery restores a delayed fold; an unresponsive toggle reports a partial diagram');
     // Identical labels must still select the exact step, in both directions.
     await page.evaluate(()=>{
       const list=document.querySelector('.actionContainer');
@@ -389,6 +551,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
     });
     await panel.locator('.fk-step-number').filter({hasText:/^32$/}).waitFor({state:'attached'});
+    await panel.locator('.fk-node-title').filter({hasText:/^If: approval$/}).waitFor({state:'attached'});
+    const initialStep=await panel.locator('.fk-node').first().elementHandle();
     function nativeStep(number) {
       return whenDiagram((g,number)=>{
         const badge=[...g.querySelectorAll('.fk-step-number')].find(el=>el.textContent===String(number));
@@ -397,6 +561,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     await nativeStep(20);
     await page.waitForFunction(()=>document.activeElement.dataset.stepId==='20' && document.activeElement.hasAttribute('data-flowkeys-card'));
+    assert(await initialStep.evaluate(el=>el.isConnected));
     await page.waitForFunction(()=>{
       const node=document.activeElement.getBoundingClientRect(),pane=document.querySelector('.actionContainer').getBoundingClientRect();
       return Math.abs((node.top+node.bottom-pane.top-pane.bottom)/2)<2;
@@ -645,11 +810,18 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         assert.equal(await inSidePanel(nativeRoot+".querySelector('#layout').title"),floatingLabel);
         assert.notEqual(await inSidePanel(nativeRoot+".querySelector('#layout path:last-child').getAttribute('d')"),sidebarIcon);
         assert.equal(await inSidePanel(nativeRoot+".querySelector('[role=combobox]').value"),'nothing found');
+        const fullHeightSearch=()=>whenDiagram(g=>{
+          const root=g.getRootNode();
+          return root.querySelector('#help').hidden && root.querySelector('#fk-results').clientHeight>242 &&
+            root.querySelector('.fk-finder-label').control===root.querySelector('[role=combobox]');
+        });
         assert.equal(await inSidePanel(nativeRoot+".activeElement?.getAttribute('role')"),'combobox');
         assert.deepEqual(await inSidePanel("Array.of('selectionStart','selectionEnd','selectionDirection').map(k=>"+nativeRoot+".activeElement[k])"),[2,5,'backward']);
         const helpWasOpen=(await panel.locator('#guide').getAttribute('aria-expanded'))==='true';
+        if(!helpWasOpen) await fullHeightSearch();
         await inSidePanel(nativeRoot+".querySelector('#guide').click()");
         await panel.locator('#guide[aria-expanded="'+!helpWasOpen+'"]').waitFor({state:'attached'});
+        if(helpWasOpen) await fullHeightSearch();
         await inSidePanel(nativeRoot+".querySelector('#guide').click()");
         await inSidePanel("(()=>{const field="+nativeRoot+".querySelector('[role=combobox]');field.value='order';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
         await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('[role=combobox]').value==='order');

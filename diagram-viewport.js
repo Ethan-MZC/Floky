@@ -17,6 +17,9 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   const minus=button('−','diagramZoomOut',()=>zoomAt(scale/1.25));
   const reset=button('100%','diagramZoomReset',()=>zoomAt(1));
   const plus=button('+','diagramZoomIn',()=>zoomAt(scale*1.25));
+  for(const [el,path] of [[minus,'M4 12h16'],[plus,'M4 12h16m-8-8v16']]) {
+    el.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  }
   let pane=null,graph=null,frame=0,scale=1;
   const resize=new ResizeObserver(schedule);
 
@@ -31,7 +34,8 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     sizeWorld();
     const after=graph.getBoundingClientRect();
     pane.scrollBy({left:after.left+worldX*scale-x,top:after.top+worldY*scale-y,behavior:'instant'});
-    schedule();
+    // Edges and minimap nodes use unscaled graph coordinates.
+    updateZoomControls();showWindow();
   }
   function wheel(event) {
     if(!(event.metaKey || event.ctrlKey) || !event.deltaY) return;
@@ -45,6 +49,9 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     mini.setAttribute('viewBox',`0 0 ${w} ${h}`);
     windowRect.setAttribute('x',pane.scrollLeft/scale);windowRect.setAttribute('y',pane.scrollTop/scale);
     windowRect.setAttribute('width',pane.clientWidth/scale);windowRect.setAttribute('height',pane.clientHeight/scale);
+  }
+  function updateZoomControls() {
+    reset.textContent=Math.round(scale*100)+'%';minus.disabled=scale<=.25;plus.disabled=scale>=3;
   }
   function schedule() {if(pane && !frame) frame=requestAnimationFrame(draw);}
   function sizeWorld() {
@@ -116,11 +123,11 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     for(const stack of graph.querySelectorAll(':scope > .fk-sequence')) sequence(stack,null);
     const d=segments.join('');
     mainPath.setAttribute('d',d);miniPath.setAttribute('d',d);nodes.replaceChildren(rectangles);
-    reset.textContent=Math.round(scale*100)+'%';minus.disabled=scale<=.25;plus.disabled=scale>=3;
-    showWindow();
+    updateZoomControls();showWindow();
   }
-  function update(nextPane) {
+  function update(nextPane,changed) {
     const nextGraph=nextPane?.querySelector('.fk-graph') || null;
+    if(!changed && nextPane===pane && graph===nextGraph) return;
     if(nextPane!==pane || graph!==nextGraph) {
       resize.disconnect();cancelAnimationFrame(frame);frame=0;
       pane?.removeEventListener('wheel',wheel);pane?.removeEventListener('scroll',showWindow);

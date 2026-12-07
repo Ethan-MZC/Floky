@@ -3,7 +3,8 @@ const editorFiles=['storage-keys.js','shortcuts.js','panel-style.js','diagram.js
 const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
-const panelPath=(tabId,frameId)=>'sidepanel.html?tab='+tabId+'&frame='+frameId;
+const panelPath=tabId=>'sidepanel.html?tab='+tabId;
+const editorKey=tabId=>'floky.editor.'+tabId;
 
 async function closePanel(tabId) {
   if(chrome.sidePanel.close) {
@@ -41,34 +42,72 @@ function migrateSettings() {
 // Runs in the Studio shell. Its lifetime is the top document that owns the
 // user's activeTab grant. Execution details can replace the editor beneath it.
 function watchEditor(url) {
-  window.flowKeysStopWatching?.();
-  if(!url || new URL(url).origin!==location.origin) return;
-  let lastDocument, preparing=false;
-  const timer=setInterval(async()=>{
-    if(preparing || document.hidden) return;
-    let editor;
-    for(let i=0;i<frames.length;i++) {
+  if(window.flowKeysStopWatching) return;
+  let currentDoc,currentUrl,currentController,preparing=false;
+  function eligible(child) {
+    const href=child.location.href;
+    if(child.location.origin!==location.origin || child.frameElement && !child.frameElement.checkVisibility()) return false;
+    if(href===url) return true;
+    return /^#\/flow-designer\/[\da-f]{32}\/?$/i.test(child.location.hash) ||
+      /\/workflow[-_]studio\/builder(?:\/|$)/i.test(child.location.pathname) && !/[?&#]view=execution\b/i.test(href);
+  }
+  function findEditor(owner,expected) {
+    for(let i=0;i<owner.frames.length;i++) {
       try {
-        const child=frames[i];
-        if(child.location.href===url && child.frameElement?.checkVisibility()) {editor=child;break;}
+        const child=owner.frames[i];
+        if(child.location.origin!==location.origin || child.frameElement && !child.frameElement.checkVisibility()) continue;
+        const editor=findEditor(child,expected);
+        if(editor) return editor;
       } catch { /* Other origins are outside this editor. */ }
     }
-    if(!editor) {lastDocument=null;return;}
-    const doc=editor.document;
-    if(lastDocument===doc && doc.querySelector('[data-flowkeys-panel]')) return;
-    if(!doc.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer')) return;
+    if(eligible(owner) && (!expected || owner.location.href.toLowerCase().includes(expected)) &&
+        owner.document.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer')) return owner;
+  }
+  const timer=setInterval(async()=>{
+    if(preparing || document.hidden) return;
+    const expected=location.href.match(/(?:sysId%3D|[?&]sysId=)([a-f\d]{32})/i)?.[1].toLowerCase();
+    const editor=findEditor(window,expected);
+    const doc=editor?.document,href=editor?.location.href;
+    if(currentDoc===doc && currentUrl===href && (!doc || doc.querySelector('[data-flowkeys-panel]'))) return;
+    try {currentController?.suspend();} catch { /* Previous document is gone. */ }
+    currentDoc=currentUrl=currentController=null;
+    if(!doc) return;
     preparing=true;
     try {
       if(!editor.flowKeysController && !await chrome.runtime.sendMessage('flow-keys-prepare-editor')) return;
-      if(window.flowKeysStopWatching!==stop || editor.document!==doc || editor.location.href!==url || !editor.frameElement?.checkVisibility()) return;
+      if(window.flowKeysStopWatching!==stop || editor.document!==doc || editor.location.href!==href || !eligible(editor)) return;
       const controller=editor.flowKeysController;
       const state=controller?.probe();
-      if(state?.active || state?.score>=10 && controller.invoke()) lastDocument=doc;
+      if(state?.active || state?.score>=10 && controller.invoke()) {
+        currentDoc=doc;currentUrl=href;currentController=controller;
+      }
     } catch { /* The frame may have navigated while it was loading. */ }
     finally {preparing=false;}
   },500);
   function stop() {clearInterval(timer);delete window.flowKeysStopWatching;}
   window.flowKeysStopWatching=stop;
+}
+
+async function reconnectPanel(tabId) {
+  const [tab,options]=await Promise.all([chrome.tabs.get(tabId),chrome.sidePanel.getOptions({tabId})]);
+  if(!options.enabled || !tab.active || !/^https:\/\/[^/]+\.service-now\.com\/now\/workflow[-_]studio\//i.test(tab.url || '')) return false;
+  await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},func:watchEditor,args:[null]});
+  // A Studio shell can place the active editor inside a shadow-hosted or nested frame.
+  // Resolve its document ID from Chrome, even when the shell cannot enumerate that frame.
+  const expected=tab.url.match(/(?:sysId%3D|[?&]sysId=)([a-f\d]{32})/i)?.[1].toLowerCase();
+  if(!expected) return false;
+  const candidates=await chrome.scripting.executeScript({target:{tabId,allFrames:true},func:id=>
+    location.hash.toLowerCase()==='#/flow-designer/'+id &&
+    !!document.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer'),args:[expected]});
+  const doc=candidates.find(frame=>frame.result)?.documentId;
+  if(!doc || busy.has(tabId)) return false;
+  const target={tabId,documentIds:[doc]};
+  const [frame]=await chrome.scripting.executeScript({target,files:editorFiles});
+  if(frame.result?.active) {await chrome.storage.session.set({[editorKey(tabId)]:doc});return true;}
+  if(frame.result?.score<10 || !frame.result) return false;
+  const [opened]=await chrome.scripting.executeScript({target,func:id=>location.hash.toLowerCase()==='#/flow-designer/'+id &&
+    (flowKeysController.probe().active || flowKeysController.invoke()),args:[expected]});
+  return opened.result;
 }
 
 async function indicator(tabId, badge, title) {
@@ -87,13 +126,12 @@ chrome.action.onClicked.addListener(tab=>{
   let panels,settings;
   function invokeAction() {
     if(!panels || !settings) return;
-    const prefix=chrome.runtime.getURL('sidepanel.html?tab='+tab.id+'&');
-    if(panels.some(panel=>panel.documentUrl?.startsWith(prefix))) {
+    if(panels.some(panel=>panel.documentUrl===chrome.runtime.getURL(panelPath(tab.id)))) {
       activate(tab,true);
       return;
     }
     if(settings[keys.panelLayout]==='sidebar' && /^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url || '')) {
-      chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id,0),enabled:true}).catch(()=>{});
+      chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id),enabled:true}).catch(()=>{});
       chrome.sidePanel.open({tabId:tab.id}).catch(()=>{});
     }
     activate(tab,false);
@@ -119,7 +157,7 @@ async function activate(tab,toggleSidebar) {
       await indicator(tab.id, "FLOW", chrome.i18n.getMessage("needFlow"));
       return;
     }
-    if(active) await chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id,frame.frameId),enabled:true});
+    if(active) await chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id),enabled:true});
     const [result] = await chrome.scripting.executeScript({
       target: { tabId: tab.id, documentIds: [frame.documentId] },
       func: toggle=>globalThis.flowKeysController.invoke(toggle),args:[toggleSidebar]
@@ -157,7 +195,8 @@ function visibleAssigneeIds() {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if(sender.tab?.id && message==='floky-editor-ready') {
-    chrome.sidePanel.setOptions({tabId:sender.tab.id,path:panelPath(sender.tab.id,sender.frameId),enabled:true})
+    Promise.all([chrome.storage.session.set({[editorKey(sender.tab.id)]:sender.documentId}),
+      chrome.sidePanel.setOptions({tabId:sender.tab.id,path:panelPath(sender.tab.id),enabled:true})])
       .then(()=>respond(true),()=>respond(false));
     return true;
   }
@@ -191,8 +230,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
   if (message === "flow-keys-off" && sender.tab?.id) {
+    chrome.storage.session.remove(editorKey(sender.tab.id)).catch(()=>{});
     chrome.sidePanel.setOptions({tabId:sender.tab.id,enabled:false}).catch(()=>{});
     indicator(sender.tab.id, "", idleTitle).catch(() => {});
+  }
+  if(message?.type==='floky-reconnect' && sender.url===chrome.runtime.getURL(panelPath(message.tabId))) {
+    reconnectPanel(message.tabId).then(respond,()=>respond(false));
+    return true;
   }
   if(message==='flow-keys-prepare-editor' && sender.tab?.id && sender.frameId===0 &&
       /^https:\/\/[^/]+\.service-now\.com\/now\/workflow[-_]studio\//i.test(sender.url || '')) {

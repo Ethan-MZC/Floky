@@ -196,17 +196,17 @@
     const ui=host.attachShadow({mode:'open'});
     function headerButton(id,key,icon,attributes='') {
       const label=msg(key);
-      return `<button type="button" id="${id}" aria-label="${label}" title="${label}" ${attributes}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${icon}</svg></button>`;
+      return `<button type="button" id="${id}" aria-label="${label}" title="${label}" ${attributes}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${icon}</svg></button>`;
     }
     ui.innerHTML=`
       <style>${globalThis.flokyPanelStyle}
         :host([data-native-panel]) > section{position:fixed;left:0;top:0;width:1px;height:1px;border:0;overflow:hidden;clip-path:inset(100%);pointer-events:none}
       </style>
-      <section aria-label="Floky" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Floky</strong>${headerButton('appearance','settings','<path d="m9.5 3 .5-1h4l.6 2.2 1.5.9 2.2-.6 2 3.5-1.6 1.6v2l1.6 1.6-2 3.5-2.2-.6-1.5.9L14 20h-4l-.6-2.1-1.5-.9-2.2.6-2-3.5 1.6-1.6v-2L3.7 9l2-3.5 2.2.6 1.5-.9Z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3"/>','aria-haspopup="dialog"')}
-        ${headerButton('layout','switchToSidebar','<path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M15 4v16"/>')}
-        ${headerButton('diagram','flowDiagram','<path d="M8 3h8v5H8z M12 8v4 M5 16v-4h14v4 M2 16h6v5H2z M16 16h6v5h-6z"/>','hidden aria-pressed="false" aria-controls="fk-diagram"')}
-        ${headerButton('guide','help','<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.7 2.5c-1.2.8-1.7 1.2-1.7 2.8 M12 16.5v1"/>')}
-        ${headerButton('off','turnOff','<path d="M12 2.5v9 M7.5 5.5a8.5 8.5 0 1 0 9 0"/>')}</header>
+      <section aria-label="Floky" lang="${msg('languageTag')}"><header><strong title="${msg('dragWindow')}">Floky</strong>${headerButton('appearance','settings','<path d="M3 7h5m5 0h8M3 17h10m5 0h3"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>','aria-haspopup="dialog"')}
+        ${headerButton('layout','switchToSidebar','<path d="M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Z"/><path d="M15 5v14"/>')}
+        ${headerButton('diagram','flowDiagram','<circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M7 7v10m0-3h5a6 6 0 0 0 6-4"/>','hidden aria-pressed="false" aria-controls="fk-diagram"')}
+        ${headerButton('guide','help','<circle cx="12" cy="12" r="8.5"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.3c-1 .6-1.5 1.2-1.5 2.5m0 2.5h.01"/>')}
+        ${headerButton('off','turnOff','<path d="m6 6 12 12M18 6 6 18"/>')}</header>
         <div id="fk-diagram" role="region" aria-label="${msg('flowDiagram')}" hidden></div>
         <output role="status"></output><small id="key-hint" hidden></small><div id="help" hidden><dl></dl><small>${msg('manualHelp')}</small>
         <button data-bind="card">${msg('linkCard')}</button><button data-bind="add">${msg('linkInsertion')}</button><button data-bind="field">${msg('linkField')}</button></div></section>`;
@@ -302,10 +302,30 @@
     const on=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:abort.signal});
     const finder=document.createElement('div');
     finder.id='finder';finder.hidden=true;
-    finder.innerHTML='<label class="fk-pill-filter" hidden><input type="checkbox">'+msg('includePills')+'</label><input role="combobox" aria-expanded="true" aria-controls="fk-results"><div id="fk-results" role="listbox"></div>';
+    finder.innerHTML='<label class="fk-finder-label" for="fk-query"></label><label class="fk-pill-filter" hidden><input type="checkbox">'+msg('includePills')+'</label><input id="fk-query" role="combobox" aria-expanded="true" aria-controls="fk-results"><div id="fk-results" role="listbox"></div>';
     commands.after(finder);
     const query=finder.querySelector('[role=combobox]'), pillFilter=finder.querySelector('.fk-pill-filter'), includePills=pillFilter.firstChild;
     const results=get('fk-results');
+    const inputPreview=document.createElement('div');inputPreview.id='fk-input-preview';inputPreview.hidden=true;
+    const previewTitle=document.createElement('strong');previewTitle.textContent=msg('stepInputs');
+    const previewList=document.createElement('dl');inputPreview.append(previewTitle,previewList);cardActions.after(inputPreview);
+    let previewFrame=0,previousInputs='';
+    function queueInputs() {
+      if(abort.signal.aborted || previewFrame || !host.hasAttribute('data-native-panel') && inputPreview.hidden) return;
+      previewFrame=requestAnimationFrame(()=>{
+        previewFrame=0;
+        const rows=host.hasAttribute('data-native-panel') && finder.hidden && get('fk-diagram').hidden && state.card?.isConnected
+          ? diagram.inputsFor(state.card,cardOf) : [];
+        const signature=JSON.stringify(rows);
+        if(signature===previousInputs) return;
+        previousInputs=signature;inputPreview.hidden=!rows.length;
+        previewList.replaceChildren(...rows.map(row=>{
+          const pair=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');
+          label.textContent=row.label;value.textContent=row.value;pair.append(label,value);return pair;
+        }));
+      });
+    }
+    abort.signal.addEventListener('abort',()=>cancelAnimationFrame(previewFrame),{once:true});
     let catalog=[], matches=[], cursor=0, origin=null, fieldCard=null;
     const finderHistory=[];
     const lastFieldSearch=new WeakMap();
@@ -394,7 +414,8 @@
     function showFinder(entries,returnTo=deepActive(),owner=null,prompt='',frame=null) {
       commands.hidden=true;fieldCard=owner;
       const logic=owner?.matches(logicCard);
-      query.setAttribute('aria-label',prompt || (logic?msg('findConditions'):msg('findFields')));
+      const label=prompt || (logic?msg('findConditions'):msg('findFields'));
+      query.setAttribute('aria-label',label);finder.querySelector('.fk-finder-label').textContent=label;
       query.placeholder=prompt || (logic?msg('findConditionsHint'):msg('findFieldsHint'));
       origin=returnTo;catalog=entries;finder.hidden=false;query.value=frame?.value || '';
       includePills.checked=!!frame?.includePills;
@@ -543,7 +564,7 @@
             }
           }
         }
-        syncStage();draw();scheduleReveal();diagram.refresh();
+        syncStage();draw();scheduleReveal();diagram.refresh();queueInputs();
       },75);
     }
     function index() {
@@ -559,15 +580,16 @@
       }
       const all=q=>rr.flatMap(r=>Array.from(r.querySelectorAll(q))).filter(el=>el!==host && shown(el));
       const buttons=all(controls+',.select2-container');
-      const named=all(cards).filter(el=>!el.matches('.instance-type-new') &&
+      const named=new Set(all(cards).filter(el=>!el.matches('.instance-type-new') &&
         !(el.matches(triggerCard) && el.querySelector(addTrigger) && !el.querySelector(studioHeader)) &&
-        !ancestor(parent(el),p=>p.matches(pickers)));
+        !ancestor(parent(el),p=>p.matches(pickers))));
       // Numbered, expandable step headers are a fallback when card classes vary.
-      for (const b of buttons) if (/^(?:(?:step|단계)\s*)?\d+[.)\s:：-]+\S/i.test(name(b)) && b.hasAttribute('aria-expanded') && !ancestor(b,n=>named.includes(n))) named.push(b.parentElement || b);
-      cache={roots:rr,all, buttons, cards:[...new Set([...manual.card,...named])].filter(shown)};
+      for (const b of buttons) if (b.hasAttribute('aria-expanded') && /^(?:(?:step|단계)\s*)?\d+[.)\s:：-]+\S/i.test(name(b)) && !ancestor(b,n=>named.has(n))) named.add(b.parentElement || b);
+      const visibleCards=[...new Set([...manual.card,...named])].filter(shown);
+      cache={roots:rr,all,buttons,cards:visibleCards,cardSet:new Set(visibleCards)};
       return cache;
     }
-    function cardOf(el) { const cs=index().cards; return ancestor(el,n=>cs.includes(n)); }
+    function cardOf(el) { const cs=index().cardSet; return ancestor(el,n=>cs.has(n)); }
     function fieldTarget(el) {
       return ancestor(el,n=>n.matches('.select2-container')) || ancestor(el,n=>n.matches(controls)) || el;
     }
@@ -910,7 +932,7 @@
     function insertionTargets() {
       const idx=index();
       if(idx.insertions) return idx.insertions;
-      const list=idx.buttons.filter(b=>!idx.cards.includes(b) && enabled(b) && (additions.test(name(b)) ||
+      const list=idx.buttons.filter(b=>!idx.cardSet.has(b) && enabled(b) && (additions.test(name(b)) ||
         (cardOf(b) && /^\+$/.test(name(b)))) && !ancestor(parent(b),p=>p.matches(pickers)));
       const canonical=list.filter(b=>!b.matches(categoryButtons)).map(b=>
         b.closest('.instance-type-new')?.querySelector('#flow_action_btnToggleAction') || b);
@@ -1118,6 +1140,7 @@
     }
     function fieldChanged(e) {
       const el=e.composedPath()[0];
+      if(!ui.contains(el)) queueInputs();
       if(fieldCard?.contains(el)) invalidate();
       if(!editingField || editingField.el!==el) return;
       const output=ui.querySelector('output'),value=fieldValue(el);
@@ -1717,6 +1740,7 @@
       return '';
     }
     function updateHint() {
+      queueInputs();
       const hint=get('key-hint'), active=deepActive();
       // Header controls must stay under the pointer from pointer-down through click.
       if(active && ui.contains(active) && active.closest('header')) return;
@@ -1764,6 +1788,7 @@
       if (e.composedPath().includes(host) || state.binding) return;
       const el=e.composedPath().find(v=>v instanceof Element);
       if (!el) return;
+      if(!e.isTrusted && el.matches('a[id^="instancegroup_"]')) return;
       if(e.type==='focusin') lastCanvasFocus=el;
       if(e.type==='focusin' && editingField && el!==editingField.el) say(stepTitle(state.card));
       if(state.position && e.type==='focusin') {
@@ -2377,14 +2402,15 @@
       }
       return [...new Set(surfaces)].filter(node=>!surfaces.some(other=>other!==node && other.contains(node)));
     }
+    const currentDiagramStep=()=>state.field?.matches(stageButton)?state.field:state.card;
     const diagram=globalThis.flokyFlowDiagram(ui,()=>({
-      roots:index().roots, navigable:index().cards, current:state.field?.matches(stageButton)?state.field:state.card, cards, studioHeader, triggerCard, logicCard,
+      roots:index().roots, navigable:index().cards, current:currentDiagramStep(), cards, studioHeader, triggerCard, logicCard,
       stageButton, addTrigger, pickers, parent, ancestor, canvasOrder, shown, groupLabel, fieldValue, diagramPropertySurfaces
-    }),goToDiagramStep);
-    on(document,'input',diagram.schedule,true);on(document,'change',diagram.schedule,true);
-    on(document,'focusin',diagram.schedule,true);
+    }),goToDiagramStep,currentDiagramStep);
+    on(document,'input',diagram.input,true);on(document,'change',diagram.input,true);
+    on(document,'focusin',diagram.selection,true);
     abort.signal.addEventListener('abort',diagram.close,{once:true});
-    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette);
+    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette,queueInputs);
     session={arm,docked:()=>host.hasAttribute('data-native-panel'),end(){
       clearIdentities(state.picker);
       clearTimeout(deletion?.timer);clearTimeout(annotationTimer);
@@ -2410,7 +2436,7 @@
   function leaveEditor() {
     let watched=false;
     try {watched=window!==top && !!top.flowKeysStopWatching;} catch { /* Separate origin. */ }
-    stop(!watched);
+    stop(!watched && !session?.docked());
   }
   function stop(notify=false) {
     session?.end();session=null;
@@ -2419,7 +2445,7 @@
       chrome.runtime?.sendMessage('flow-keys-off').catch(()=>{});
     }
   }
-  globalThis.flowKeysController={probe,invoke(toggleSidebar=false){
+  globalThis.flowKeysController={probe,suspend:()=>stop(false),invoke(toggleSidebar=false){
     if(toggleSidebar && session?.docked()) {stop(true);return false;}
     if(session) session.arm();else start();
     return true;

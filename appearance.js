@@ -196,6 +196,7 @@ function locationValue(value,fallback) {
     const dialog = document.createElement('dialog');
     dialog.id='fk-appearance';dialog.lang=msg('languageTag');
     dialog.setAttribute('aria-labelledby','fk-appearance-title');
+    const lineIcon=path=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
     dialog.innerHTML = `
       <style>
 #fk-appearance{--shell:#1b2027;--pane:#242a33;--edge:#414a57;--fg:#f2f4f7;--soft:#bec8d4;--brand:#91c9ff;--control:#303844;--hover:#3a4553;--selected:#344353;--on-brand:#132132;--error:#ffb4a9;color-scheme:dark;
@@ -214,6 +215,7 @@ function locationValue(value,fallback) {
 .fk-side{background:var(--shell);border-right:1px solid var(--edge);padding:20px 10px}
 .fk-side h2{font-size:18px;line-height:1.4;margin:0 8px 18px}
 .fk-side nav{display:grid;gap:5px}
+#fk-appearance :is(.fk-side,.fk-tools) button svg{width:16px;height:16px;flex:none}
 #fk-appearance button,#fk-appearance select,#fk-appearance input{color:var(--fg);background:var(--control);border:1px solid var(--edge);font:inherit;border-radius:5px}
 #fk-appearance button:hover{background:var(--hover)}
 #fk-appearance :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -262,9 +264,9 @@ function locationValue(value,fallback) {
 @media(max-width:560px){#fk-appearance form{display:block}.fk-side{border-right:0;border-bottom:1px solid var(--edge);padding:10px}.fk-side h2{margin:0 4px 8px}.fk-side nav{display:flex;flex-wrap:wrap}.fk-pane{padding:14px}.fk-tile{overflow-wrap:anywhere}}
       </style>
       <form><div class="fk-side"><h2 id="fk-appearance-title" title="${msg('dragWindow')}">${msg('settings')}</h2>
-        <nav aria-labelledby="fk-appearance-title"><button type="button" data-view="look"><span aria-hidden="true">◈</span>${msg('appearance')}</button>
-        <button type="button" data-view="position"><span aria-hidden="true">⊞</span>${msg('positionSettings')}</button>
-        <button type="button" data-view="keys"><span aria-hidden="true">⌨</span>${msg('shortcutSettings')}</button></nav></div>
+        <nav aria-labelledby="fk-appearance-title"><button type="button" data-view="look">${lineIcon('m3 9 9-5 9 5-9 5z M3 14l9 5 9-5')}${msg('appearance')}</button>
+        <button type="button" data-view="position">${lineIcon('M3 5h18v14H3z M15 5v14')}${msg('positionSettings')}</button>
+        <button type="button" data-view="keys">${lineIcon('M3 6h18v12H3z M7 10h1m3 0h1m3 0h1m-8 4h8')}${msg('shortcutSettings')}</button></nav></div>
         <div class="fk-pane"><p id="fk-edit-mode"></p>
           <div data-page="look"><h3>${msg('appearance')}</h3><div class="fk-gallery" role="group" aria-label="${msg('appearancePreset')}"></div>
           <div id="fk-color-editor" hidden><label class="fk-field">${msg('paletteName')}<input id="fk-palette-name" maxlength="60"></label>
@@ -304,14 +306,15 @@ function locationValue(value,fallback) {
       for(const role of roles) p[role]=base[role];
       library.custom.push(p);buildGallery();selectPalette(p,true);
     }
-    function icon(symbol,label,click) {
-      const b=document.createElement('button');b.type='button';b.textContent=symbol;b.title=label;b.setAttribute('aria-label',label);b.onclick=click;
+    function icon(path,label,click) {
+      const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.onclick=click;
+      if(path) b.innerHTML=lineIcon(path);
       return b;
     }
     function buildGallery() {
       gallery.replaceChildren();
       buttons=[studio,...presets.filter(p=>!library.hidden.includes(p.name)),...library.custom].map(makeTile);
-      const addButton=icon('+',msg('addPalette'),()=>createPalette(draft.mode==='studio'?variant(presets[0],editMode):draft));
+      const addButton=icon('',msg('addPalette'),()=>createPalette(draft.mode==='studio'?variant(presets[0],editMode):draft));
       addButton.id='fk-add-palette';addButton.textContent='+ '+msg('customPalette')+' ('+library.custom.length+'/'+paletteLimit+')';
       addButton.disabled=library.custom.length>=paletteLimit;gallery.append(addButton);
     }
@@ -327,12 +330,12 @@ function locationValue(value,fallback) {
         for (const role of baseRoles) {const chip=document.createElement('i');chip.style.backgroundColor=colors[role];strip.append(chip);}
         button.append(strip);
         const tools=document.createElement('span');tools.className='fk-tools';
-        const gear=icon('⚙',msg(p.id?'editPalette':'copyPalette')+' · '+p.name,()=>{
+        const gear=icon(p.id?'M4 20l4-1 12-12-3-3L5 16z':'M9 9h11v11H9z M15 6V4H4v11h2',msg(p.id?'editPalette':'copyPalette')+' · '+p.name,()=>{
           if(p.id) selectPalette(p,true);
           else createPalette(button.getAttribute('aria-pressed')==='true'?draft:paletteColors(p));
         });
         gear.disabled=!p.id && library.custom.length>=paletteLimit;
-        const remove=icon('×',msg('removePalette')+' · '+p.name,()=>{
+        const remove=icon('m6 6 12 12M18 6 6 18',msg('removePalette')+' · '+p.name,()=>{
           const selected=p.id ? draft.paletteId===p.id : button.getAttribute('aria-pressed')==='true';
           if(p.id) library.custom=library.custom.filter(item=>item.id!==p.id);
           else library.hidden.push(p.name);
