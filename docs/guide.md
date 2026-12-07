@@ -63,6 +63,8 @@ Choose a **Color group**, then enter RGB values or a three- or six-digit HEX val
 
 The **Flow diagram** button in the sidebar shows the current draft’s trigger, stages, steps, branches and available condition summaries. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
 
+The active Flow’s name appears as the diagram title below the Floky toolbar. The **Chat** bubble beside **Settings** opens the conversation. Click it again to return to the previous view, or use the diagram icon to open the map directly. Chat answers **Flow summary**, **Selected step**, and step numbers such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows also switches the conversation and draft. Messages stay in Chrome for the sidebar session.
+
 On opening, the sidebar shows **Reading the flow…** while Floky reads the Studio editor. To discover steps inside a folded branch, Floky temporarily opens its gutter arrow, reads the child rows and restores the original folds. While the diagram is open, it remembers those steps and their annotations. Select a hidden step to expand its ancestors and center it on the main board. The corner arrow also opens its properties. If Studio cannot expand a branch, the diagram displays a retry message.
 
 The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Titles, annotations, the legend and zoom controls use the bundled AnonymicePro Nerd Font Propo with system fallback for missing glyphs.
@@ -81,6 +83,7 @@ The table shows the defaults. In **Settings → Keyboard shortcuts**, click the 
 | --- | --- | --- |
 | In Studio or the open Floky sidebar | ⌘+Shift+K / Ctrl+Shift+K | With the sidebar open, turn off Floky. Press again to reopen it. |
 | With the sidebar open | Option+Shift+G / Alt+Shift+G | Show or hide the live flow diagram. |
+| After clicking a diagram card | Enter | Open that step’s properties in Studio and show its details on the card. |
 | On the canvas | ↑ / ↓ | Move between steps, stage positions, and insertion points, including empty branches. |
 | On a step | Enter / F | Open the step or search its fields and controls. |
 | On a collapsed or expanded action | D / A | Duplicate the action or edit its annotation. Both commands also appear as buttons in the Floky panel when Studio offers them. |

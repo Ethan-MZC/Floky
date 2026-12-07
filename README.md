@@ -24,7 +24,9 @@ Step annotations appear directly below their card titles. Clearing an annotation
 
 For example, in the PDI test flow, step **37** is an approval notification under the **false** branch. Clicking its card opens the enclosing **28** and **36** branches and centers step **37** on the board. The **true** branch at **31** stays folded. The sidebar shows **false · #37** so you can distinguish the selected notification from the ones on the other path.
 
-The native Chrome sidebar can keep keyboard focus after a card click. On Windows, press **Ctrl+F6** to return to Studio, then **Enter** to open the selected step’s properties. The arrow on the diagram card opens the same properties directly.
+Click a diagram card, then press **Enter** to open that step’s Studio properties. The sidebar forwards Enter to the selected step, including while Studio unfolds its path. The corner arrow opens the same properties in one click.
+
+The diagram title below the Floky toolbar follows the active Flow. Click the **Chat** bubble beside **Settings** to switch to the conversation. Choose **Flow summary** or **Selected step**, or enter **#37** to read that step’s title, branch, and annotation. Floky answers locally. Each Flow keeps its own conversation and unfinished message during the sidebar session. Click the diagram icon to return to the map.
 
 <img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
 
