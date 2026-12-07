@@ -23,7 +23,8 @@ document.documentElement.lang=chrome.i18n.getMessage('languageTag');
 const params=new URLSearchParams(location.search);
 const allowedTags=new Set('section header strong button svg path circle span output small div details summary label input kbd dl dt dd b'.split(' '));
 const svgTags=new Set(['svg','path','circle']);
-let port,revision=0,stopped=false,retry,lastSelected,lastStep,lastReveal;
+const viewportLayers=new Set(['fk-wires','fk-overview','fk-map-space']);
+let port,revision=0,stopped=false,retry,lastSelected,lastStep,lastReveal,panelGraph;
 function updateHint() {
   resumeHint.hidden=!port || !content.querySelector('header') || !document.hasFocus() ||
     !!ui.activeElement?.matches('input[role=combobox]');
@@ -43,7 +44,7 @@ function render(parent,old,view,acknowledged) {
     return;
   }
   const tag=allowedTags.has(view.tag)?view.tag:(view.tag==='use'?'path':'span');
-  const viewportLayer=view.attrs.class==='fk-wires' || view.attrs.class==='fk-overview';
+  const viewportLayer=viewportLayers.has(view.attrs.class);
   let node=old;
   // Adding or removing an error handler can put a former label at the overlay's index.
   if(node?.localName!==tag || viewportLayer && node.className!==view.attrs.class) {
@@ -60,7 +61,7 @@ function render(parent,old,view,acknowledged) {
     }
   }
   node.flokyControl=view.control;
-  // These two surfaces are drawn from the native panel's measured layout.
+  // The graph and measured SVG layers are updated separately.
   if(viewportLayer) return;
   if(tag==='input') {
     if(acknowledged===revision && node.value!==view.value) node.value=view.value;
@@ -84,18 +85,33 @@ function connect() {
       }
       port?.postMessage({type:'ready'});return;
     }
+    const scheme=message.palette?.scheme || message.scheme;
+    const themeChanged=host.dataset.diagramScheme!==scheme;
     host.dataset.scheme=message.scheme;
-    host.dataset.diagramScheme=message.palette?.scheme || message.scheme;
+    host.dataset.diagramScheme=scheme;
     for(const name of ['surface','ink','focus']) {
       const color=message.palette?.[name];
       if(/^#[a-f\d]{6}$/i.test(color)) host.style.setProperty('--diagram-'+name,color);
       else host.style.removeProperty('--diagram-'+name);
     }
     render(content,content.firstChild,message.section,message.acknowledged);
+    const space=ui.querySelector('.fk-map-space');
+    if(space) {
+      if(message.graph) {
+        render(space,space.firstElementChild,message.graph,message.acknowledged);
+        panelGraph=space.firstElementChild;
+      } else if(panelGraph && panelGraph.parentNode!==space) space.replaceChildren(panelGraph);
+      for(const card of message.cards) {
+        const old=ui.getElementById(card.attrs.id);
+        if(old) render(old.parentElement,old,card,message.acknowledged);
+      }
+    } else panelGraph=null;
     updateHint();
-    const current=ui.querySelector('.fk-node[aria-current=step]');
+    const current=message.selected && ui.getElementById(message.selected);
+    if(lastStep && lastStep!==message.selected) ui.getElementById(lastStep)?.removeAttribute('aria-current');
+    if(current && !current.hasAttribute('aria-current')) current.setAttribute('aria-current','step');
     const pane=ui.querySelector('.fk-diagram-scroll');
-    viewport.update(pane);
+    viewport.update(pane,!!message.graph || message.cards.length>0 || themeChanged);
     if(pane) pane.tabIndex=0;
     if(current && (lastStep!==current.id || lastReveal!==message.reveal)) centerStep(current,!lastStep);
     else if(pane && !current && !lastStep && pane!==lastPane) {
@@ -120,7 +136,7 @@ function connect() {
 }
 function waiting() {
   viewport.update(null);
-  lastStep=null;
+  lastStep=null;panelGraph=null;
   resumeHint.hidden=true;
   const note=document.createElement('p');note.textContent=chrome.i18n.getMessage('panelWaiting');
   content.replaceChildren(note);

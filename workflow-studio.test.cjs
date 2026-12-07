@@ -145,6 +145,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await panel.locator('#layout').click();await page.locator('[data-native-panel]').waitFor({state:'attached'});
     const nativeUi="document.querySelector('main').shadowRoot";
+    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
     // Chrome moves keyboard ownership to the native panel. Resume on blank canvas,
     // away from the original input, and verify where subsequent typing lands.
     await page.locator('.actionContainer').click({position:{x:180,y:240}});
@@ -152,18 +153,28 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.deepEqual(await reason.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]),[2,5,'backward']);
     await page.keyboard.press('Alt+Shift+g');
     await panel.locator('#diagram[aria-pressed=true]').waitFor({state:'attached'});
+    await whenDiagram(g=>!g.hidden);
     assert.equal(await page.evaluate(()=>document.activeElement.id),'reason');
     await page.keyboard.press('Alt+Shift+g');
     await panel.locator('#diagram[aria-pressed=false]').waitFor({state:'attached'});
+    await whenDiagram(g=>g.hidden);
     await page.keyboard.type('X');assert.equal(await reason.inputValue(),'reXw now');
-    await inSidePanel(nativeUi+".querySelector('#diagram').click()");
+    const loadingText=await inSidePanel(`new Promise(resolve=>{
+      const ui=${nativeUi};
+      const pending=new MutationObserver(()=>{
+        const loading=ui.querySelector('#fk-diagram[aria-busy=true] .fk-diagram-loading[role=status]');
+        if(loading) {pending.disconnect();resolve(loading.textContent);}
+      });
+      pending.observe(ui,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy']});
+      ui.querySelector('#diagram').click();
+    })`);
+    assert.equal(loadingText,ui('Reading the flow…','Flow를 읽는 중…'));
     await panel.locator('#fk-diagram .fk-node').first().waitFor({state:'attached'});
     assert.deepEqual(await panel.locator('#fk-diagram .fk-node-title').allTextContents(),
       ['Record Created','Review','Ask For Approval','If: rejected','Log rejection','Else','Notify requester','Finish review']);
     assert.equal(await panel.locator('.fk-lane').first().locator('.fk-node-title').textContent(),'Log rejection');
     assert.deepEqual(await panel.locator('.fk-lane').nth(1).locator('.fk-node-title').allTextContents(),['Else','Notify requester']);
     assert.equal(await panel.locator('.fk-node-note').textContent(),'Message is rejected');
-    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
     // The native panel renders asynchronously in a separate Chrome target.
     function whenDiagram(check,...args) {
       return inSidePanel(`new Promise(resolve=>{
@@ -177,6 +188,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     assert.equal(await whenDiagram(g=>g.clientWidth && g.querySelectorAll('.fk-node').length===8 &&
       getComputedStyle(g.querySelector('.fk-split')).display),'grid');
+    assert.equal(await inSidePanel(nativeGraph+".hasAttribute('aria-busy')"),false);
     for(const width of [280,480,760]) {
       const layout=await whenDiagram((g,width)=>{
         g.getRootNode().host.style.width=width+'px';
@@ -209,10 +221,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           getComputedStyle(graph.querySelector(selector)).fontFamily.startsWith('"Floky UI"'));
     })()`));
     const boardAnnotation=page.locator('[data-step-id=decision] > input');
+    const originalTrigger=await panel.locator('.fk-trigger').elementHandle();
     await boardAnnotation.fill('승인 거절 사유 확인');
     assert(await whenDiagram(g=>g.querySelector('.fk-if .fk-node-title + .fk-node-annotation')?.textContent==='승인 거절 사유 확인'));
     await boardAnnotation.fill('');
     assert(await whenDiagram(g=>!g.querySelector('.fk-if .fk-node-annotation') && g.querySelectorAll('.fk-node-annotation').length===1));
+    assert(await originalTrigger.evaluate(el=>el.isConnected));
     console.log('PASS native diagram annotations follow their owning step, live edits and removal');
     await page.evaluate(()=>document.documentElement.dataset.theme='dark');
     assert(await whenDiagram(g=>g.getRootNode().host.dataset.diagramScheme==='dark'));
@@ -389,6 +403,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
     });
     await panel.locator('.fk-step-number').filter({hasText:/^32$/}).waitFor({state:'attached'});
+    await panel.locator('.fk-node-title').filter({hasText:/^If: approval$/}).waitFor({state:'attached'});
+    const initialStep=await panel.locator('.fk-node').first().elementHandle();
     function nativeStep(number) {
       return whenDiagram((g,number)=>{
         const badge=[...g.querySelectorAll('.fk-step-number')].find(el=>el.textContent===String(number));
@@ -397,6 +413,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     await nativeStep(20);
     await page.waitForFunction(()=>document.activeElement.dataset.stepId==='20' && document.activeElement.hasAttribute('data-flowkeys-card'));
+    assert(await initialStep.evaluate(el=>el.isConnected));
     await page.waitForFunction(()=>{
       const node=document.activeElement.getBoundingClientRect(),pane=document.querySelector('.actionContainer').getBoundingClientRect();
       return Math.abs((node.top+node.bottom-pane.top-pane.bottom)/2)<2;

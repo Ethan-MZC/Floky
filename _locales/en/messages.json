@@ -14,6 +14,8 @@
   "diagramHideDetails": { "message": "Hide diagram details for $1" },
   "diagramNoDetails": { "message": "No properties are visible for this step." },
   "diagramEmpty": { "message": "No flow steps found in this editor." },
+  "diagramLoading": { "message": "Reading the flow…" },
+  "diagramReadFailed": { "message": "Could not read this flow. Close and reopen the diagram to retry." },
   "panelOpenFailed": { "message": "Chrome could not open the side panel. Click the sidebar icon to try again." },
   "panelWaiting": { "message": "Open an editable flow in this tab and activate Floky." },
   "switchToFloating": {

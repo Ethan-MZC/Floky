@@ -2,7 +2,7 @@
 
 Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Navigate the draft from a live diagram beside the board, insert steps with the keyboard, and find fields by name or current value.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.0 release notes](docs/releases/0.26.0.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
+[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.1 release notes](docs/releases/0.26.1.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
 | Find a field in the current step | Try it |
 | --- | --- |

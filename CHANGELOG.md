@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.1
+
+- Show a loading status while opening the flow diagram.
+- Reuse the current cards and connections when selecting a step, send just the edited card for inline annotation changes, and reuse map geometry while zooming.
+
+[0.26.1 release notes](docs/releases/0.26.1.md)
+
 ## 0.26.0
 
 - Switch between a floating Floky window and Chrome’s side panel from the header. Floky remembers the layout in the current profile.

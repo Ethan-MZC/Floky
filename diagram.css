@@ -104,6 +104,12 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35;border-color
   @keyframes fk-select{from{box-shadow:0 0 0 4px color-mix(in srgb,var(--ring) 36%,transparent)}}
 }
 .fk-empty{padding:20px;text-align:center;color:var(--muted-ink)}
+.fk-diagram-loading{display:flex;align-items:center;justify-content:center;gap:9px;padding:32px 12px;color:var(--muted-ink)}
+.fk-diagram-loading::before{content:"";width:14px;height:14px;border:2px solid var(--line-soft);border-top-color:var(--ring);border-radius:50%}
+@media(prefers-reduced-motion:no-preference){
+  .fk-diagram-loading::before{animation:fk-read .8s linear infinite}
+  @keyframes fk-read{to{transform:rotate(360deg)}}
+}
 
 .fk-diagram-scroll{cursor:grab;touch-action:pan-x pan-y;scrollbar-color:var(--rail) transparent}
 .fk-diagram-scroll:active{cursor:grabbing}

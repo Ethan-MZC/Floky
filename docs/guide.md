@@ -63,6 +63,8 @@ Choose a **Color group**, then enter RGB values or a three- or six-digit HEX val
 
 The **Flow diagram** button in the sidebar shows the trigger, stages, steps, branches and condition summaries available in the current editor. It includes collapsed steps when Studio keeps them loaded. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
 
+On opening, the sidebar shows **Reading the flow…** while Floky reads the elements Studio has mounted in the editor, including its accessible shadow roots. Step IDs, row numbers, nesting and branch markers determine the tree. Floky lays out the cards in the side panel and measures them to draw the SVG connections and minimap. Changing the selection or typing an inline annotation keeps the other cards in place.
+
 The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Titles, annotations, the legend and zoom controls use the bundled AnonymicePro Nerd Font Propo with system fallback for missing glyphs.
 
 Drag empty map space or scroll horizontally and vertically to follow a branch. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom at the pointer from 25% to 300%. The lower-left minimap outlines the visible area. Use its **−** and **+** buttons to change scale or click the percentage to return to 100%. The selected-step control at the top brings the current step back into view.

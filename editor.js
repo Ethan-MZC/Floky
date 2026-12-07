@@ -559,15 +559,16 @@
       }
       const all=q=>rr.flatMap(r=>Array.from(r.querySelectorAll(q))).filter(el=>el!==host && shown(el));
       const buttons=all(controls+',.select2-container');
-      const named=all(cards).filter(el=>!el.matches('.instance-type-new') &&
+      const named=new Set(all(cards).filter(el=>!el.matches('.instance-type-new') &&
         !(el.matches(triggerCard) && el.querySelector(addTrigger) && !el.querySelector(studioHeader)) &&
-        !ancestor(parent(el),p=>p.matches(pickers)));
+        !ancestor(parent(el),p=>p.matches(pickers))));
       // Numbered, expandable step headers are a fallback when card classes vary.
-      for (const b of buttons) if (/^(?:(?:step|단계)\s*)?\d+[.)\s:：-]+\S/i.test(name(b)) && b.hasAttribute('aria-expanded') && !ancestor(b,n=>named.includes(n))) named.push(b.parentElement || b);
-      cache={roots:rr,all, buttons, cards:[...new Set([...manual.card,...named])].filter(shown)};
+      for (const b of buttons) if (b.hasAttribute('aria-expanded') && /^(?:(?:step|단계)\s*)?\d+[.)\s:：-]+\S/i.test(name(b)) && !ancestor(b,n=>named.has(n))) named.add(b.parentElement || b);
+      const visibleCards=[...new Set([...manual.card,...named])].filter(shown);
+      cache={roots:rr,all,buttons,cards:visibleCards,cardSet:new Set(visibleCards)};
       return cache;
     }
-    function cardOf(el) { const cs=index().cards; return ancestor(el,n=>cs.includes(n)); }
+    function cardOf(el) { const cs=index().cardSet; return ancestor(el,n=>cs.has(n)); }
     function fieldTarget(el) {
       return ancestor(el,n=>n.matches('.select2-container')) || ancestor(el,n=>n.matches(controls)) || el;
     }
@@ -910,7 +911,7 @@
     function insertionTargets() {
       const idx=index();
       if(idx.insertions) return idx.insertions;
-      const list=idx.buttons.filter(b=>!idx.cards.includes(b) && enabled(b) && (additions.test(name(b)) ||
+      const list=idx.buttons.filter(b=>!idx.cardSet.has(b) && enabled(b) && (additions.test(name(b)) ||
         (cardOf(b) && /^\+$/.test(name(b)))) && !ancestor(parent(b),p=>p.matches(pickers)));
       const canonical=list.filter(b=>!b.matches(categoryButtons)).map(b=>
         b.closest('.instance-type-new')?.querySelector('#flow_action_btnToggleAction') || b);
@@ -2377,12 +2378,13 @@
       }
       return [...new Set(surfaces)].filter(node=>!surfaces.some(other=>other!==node && other.contains(node)));
     }
+    const currentDiagramStep=()=>state.field?.matches(stageButton)?state.field:state.card;
     const diagram=globalThis.flokyFlowDiagram(ui,()=>({
-      roots:index().roots, navigable:index().cards, current:state.field?.matches(stageButton)?state.field:state.card, cards, studioHeader, triggerCard, logicCard,
+      roots:index().roots, navigable:index().cards, current:currentDiagramStep(), cards, studioHeader, triggerCard, logicCard,
       stageButton, addTrigger, pickers, parent, ancestor, canvasOrder, shown, groupLabel, fieldValue, diagramPropertySurfaces
-    }),goToDiagramStep);
-    on(document,'input',diagram.schedule,true);on(document,'change',diagram.schedule,true);
-    on(document,'focusin',diagram.schedule,true);
+    }),goToDiagramStep,currentDiagramStep);
+    on(document,'input',diagram.input,true);on(document,'change',diagram.input,true);
+    on(document,'focusin',diagram.selection,true);
     abort.signal.addEventListener('abort',diagram.close,{once:true});
     globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette);
     session={arm,docked:()=>host.hasAttribute('data-native-panel'),end(){

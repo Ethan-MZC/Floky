@@ -1,10 +1,13 @@
 // Read the mounted Studio canvas, including collapsed descendants, without opening any forms.
-globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
+globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const button=ui.getElementById('diagram'),view=ui.getElementById('fk-diagram');
   const msg=key=>chrome.i18n.getMessage(key);
   const clean=value=>(value || '').replace(/\s+/g,' ').trim();
   const kindNames={action:'Action',trigger:'Trigger',stage:'Stage',subflow:'Subflow'};
-  let signature='',frame=0;
+  let signature='',frame=0,openingFrame=0,selected=null;
+  const annotationFields=':is(input,textarea):is([aria-label*="annotation text field" i],[aria-label*="주석 텍스트"])';
+  const conditionFields='[id="condition_name"],[data-condition-summary],.condition-summary,.condition-row,[data-condition-row]';
+  const displayedAnnotations=new Map();
   const keys=new WeakMap();
   let serial=0,targets=new Map(),highlight=null,followRevision=0,jump=null,detailTarget=null,detailWasVisible=false;
   const notice=document.createElement('div');notice.className='fk-diagram-notice';notice.setAttribute('role','status');
@@ -64,8 +67,6 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
     const all=new Set(candidates),ownerOf=el=>ancestor(el,n=>all.has(n));
     const headers=new Map(),conditions=new Map(),annotations=new Map();
     // Studio keeps a step's annotation in a text control even on a read-only board.
-    const annotationFields=':is(input,textarea):is([aria-label*="annotation text field" i],[aria-label*="주석 텍스트"])';
-    const conditionFields='[id="condition_name"],[data-condition-summary],.condition-summary,.condition-row,[data-condition-row]';
     for(const root of roots) {
       for(const header of root.querySelectorAll(studioHeader)) {
         const owner=ownerOf(header);
@@ -162,14 +163,14 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
         number=Number(spoken?.[1] || count?.textContent.match(/\d+/)?.[0]) || number+1;
         stepNumber=number;
       }
-      const node={id,kind,label:label || 'Step',number:stepNumber,annotation:annotations.get(el),
-        notes,current:el===current,children:[],canOpen:!!opener || !!surfaces.length,
+      const node={id,kind,label:label || 'Step',number:stepNumber,
+        notes,children:[],canOpen:!!opener || !!surfaces.length,
         details:hasDetails ? properties(surfaces,el,ownerOf,context) : null};
       models.set(el,node);
       if(el.matches('.sandwich-top') && el.id) loopHeaders.set(el.id,el);
       for(const id of [el.dataset.stepId,el.dataset.actionInstanceId,el.id]) if(id) byId.set(id,el);
     }
-    const levels=new Map();
+    const levels=new Map(),wrapperOwners=new Map();
     for(const [el,node] of models) {
       const track=ancestor(el,n=>n.matches('.error-handler-section,.errorHandlerContainer,[data-error-handler]'))?errors:forest;
       if(!levels.has(track)) levels.set(track,new Map());
@@ -177,18 +178,25 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
       for(const depth of hierarchy.keys()) if(depth>=level) hierarchy.delete(depth);
       const explicit=byId.get(el.dataset.parentStepId || el.dataset.parentActionInstanceId);
       // Studio also wraps a step and its child container as siblings.
-      const container=ancestor(parent(el),n=>models.has(n) || n.matches('.instance-component-stage-container'));
-      const siblings=Array.from(container?.children || []).filter(child=>models.has(child) && !child.matches(stageButton));
-      const wrapperOwner=siblings.length===1 && siblings[0]!==el ? siblings[0] : null;
       const loopHeader=el.matches('.sandwich-bottom') && loopHeaders.get(el.id);
-      const owner=loopHeader || explicit || hierarchy.get(level-1) || (models.has(container)?container:wrapperOwner);
+      let owner=loopHeader || explicit || hierarchy.get(level-1);
+      if(!owner) {
+        const container=ancestor(parent(el),n=>models.has(n) || n.matches('.instance-component-stage-container'));
+        if(models.has(container)) owner=container;
+        else if(container) {
+          if(!wrapperOwners.has(container)) {
+            const siblings=Array.from(container.children).filter(child=>models.has(child) && !child.matches(stageButton));
+            wrapperOwners.set(container,siblings.length===1 ? siblings[0] : null);
+          }
+          owner=wrapperOwners.get(container);
+        }
+      }
       if(level>0 && node.kind!=='stage' && !loopHeader) hierarchy.set(level,el);
       if(owner && owner!==el && canvasOrder(owner,el)<0 && models.get(owner).kind!=='stage') models.get(owner).children.push(node);
       else track.push(node);
     }
     if(detailTarget && !models.has(detailTarget.el)) detailTarget=null;
-    highlightBoard(models.has(current)?headers.get(current) || current:null);
-    return {forest,errors};
+    return {forest,errors,annotations};
   }
 
   function block(className,text) {
@@ -209,16 +217,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
   function card(node) {
     const el=document.createElement('button');el.type='button';el.id=node.id;
     el.className='fk-node fk-'+node.kind;
-    if(node.current) el.setAttribute('aria-current','step');
     const type=document.createElement('span');type.className='fk-node-kind';
     type.textContent=node.kind==='end' && !/^end flow$/i.test(node.label) ? 'End Flow' : kindNames[node.kind] || 'Flow Logic';
     const title=document.createElement('span');title.className='fk-node-title';title.textContent=node.label;
     el.append(type,title);
-    if(node.annotation) {
-      const annotation=document.createElement('span');
-      annotation.className='fk-node-annotation';annotation.textContent=node.annotation;
-      el.append(annotation);
-    }
     if(node.number) {
       const number=document.createElement('span');number.className='fk-step-number';number.textContent=String(node.number);
       el.prepend(number);
@@ -321,30 +323,63 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
     }
     return stack;
   }
-  function refresh() {
-    if(view.hidden) return;
-    const model=read(),next=JSON.stringify(model);
-    if(next===signature) return;
-    signature=next;
-    const graph=block('fk-graph');
-    if(model.forest.length) graph.append(sequence(model.forest));
-    if(model.errors.length) graph.append(block('fk-lane-label','Error Handler'),sequence(model.errors));
-    if(!graph.childElementCount) graph.append(block('fk-empty',msg('diagramEmpty')));
-    graph.append(block('fk-wires'));
-    const current=graph.querySelector('.fk-node[aria-current=step]');
+  function selection() {
+    if(view.hidden || openingFrame) return;
+    const id=keys.get(currentStep()),target=targets.get(id);
+    const current=target ? ui.getElementById(id) : null;
+    highlightBoard(target?.header || target?.el || null);
+    if(current===selected && locate.disabled===!current) return;
+    selected?.removeAttribute('aria-current');selected=current;
+    current?.setAttribute('aria-current','step');
     const number=current?.querySelector('.fk-step-number')?.textContent;
     const laneName=current?.closest('.fk-lane')?.getAttribute('aria-label');
     locate.disabled=!current;
     locate.lastElementChild.textContent=number ? [laneName,'#'+number].filter(Boolean).join(' · ') : msg('diagramSelection');
-    space.replaceChildren(graph);
-    if(!view.contains(layout)) view.replaceChildren(layout);
+  }
+  function setAnnotation(el,value) {
+    if(value===(displayedAnnotations.get(el) || '')) return;
+    const card=ui.getElementById(keys.get(el));
+    if(!card) return;
+    let note=card.querySelector('.fk-node-annotation');
+    if(!value) {note?.remove();displayedAnnotations.delete(el);return;}
+    if(!note) {
+      note=document.createElement('span');note.className='fk-node-annotation';
+      card.querySelector('.fk-node-title').after(note);
+    }
+    note.textContent=value;displayedAnnotations.set(el,value);
+  }
+  function refresh() {
+    if(view.hidden || openingFrame) return;
+    const {forest,errors,annotations}=read(),next=JSON.stringify([forest,errors]);
+    if(next!==signature) {
+      signature=next;
+      const graph=block('fk-graph');
+      if(forest.length) graph.append(sequence(forest));
+      if(errors.length) graph.append(block('fk-lane-label','Error Handler'),sequence(errors));
+      if(!graph.childElementCount) graph.append(block('fk-empty',msg('diagramEmpty')));
+      graph.append(block('fk-wires'));space.replaceChildren(graph);
+      displayedAnnotations.clear();
+      if(!view.contains(layout)) view.replaceChildren(layout);
+    }
+    for(const el of displayedAnnotations.keys()) if(!annotations.has(el)) setAnnotation(el,'');
+    for(const [el,value] of annotations) setAnnotation(el,value);
+    selection();
+  }
+  function input(event) {
+    if(view.hidden || openingFrame) return;
+    const path=event.composedPath(),field=path[0];
+    if(path.includes(ui.host)) return;
+    const owner=field.matches?.(annotationFields) && stepAt(path);
+    if(owner && !detailTarget) setAnnotation(owner,field.value.trim());
+    else if(detailTarget || path.some(el=>el.matches?.(conditionFields))) schedule();
   }
   function schedule() {
-    if(!view.hidden && !frame) frame=requestAnimationFrame(()=>{frame=0;refresh();});
+    if(!view.hidden && !openingFrame && !frame) frame=requestAnimationFrame(()=>{frame=0;refresh();});
   }
   function close() {
     jump?.abort();jump=null;
-    cancelAnimationFrame(frame);frame=0;view.hidden=true;
+    cancelAnimationFrame(frame);cancelAnimationFrame(openingFrame);frame=openingFrame=0;view.hidden=true;
+    view.removeAttribute('aria-busy');displayedAnnotations.clear();selected=null;
     button.setAttribute('aria-pressed','false');signature='';view.replaceChildren();space.replaceChildren();
     highlightBoard(null);targets.clear();detailTarget=null;notice.textContent='';
   }
@@ -352,18 +387,31 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo)=>{
     if(!view.hidden) {close();return;}
     ui.getElementById('help').hidden=true;
     ui.getElementById('guide').setAttribute('aria-expanded','false');
-    view.hidden=false;button.setAttribute('aria-pressed','true');refresh();
+    view.hidden=false;button.setAttribute('aria-pressed','true');
+    const loading=block('fk-diagram-loading',msg('diagramLoading'));loading.setAttribute('role','status');
+    view.setAttribute('aria-busy','true');view.replaceChildren(loading);
+    ui.host.dispatchEvent(new Event('floky-diagram-loading'));
+    // Let the panel paint the pending state before reading a large Studio board.
+    openingFrame=requestAnimationFrame(()=>{openingFrame=requestAnimationFrame(()=>{
+      openingFrame=0;
+      try {refresh();}
+      catch(error) {
+        signature='';loading.textContent=msg('diagramReadFailed');loading.className='fk-empty';view.replaceChildren(loading);
+        console.error('Floky could not read the Studio diagram',error);
+      } finally {view.removeAttribute('aria-busy');}
+    });});
   };
   function follow() {
     if(view.hidden) return;
     jump?.abort();jump=null;
-    if(detailTarget && detailTarget.el!==canvas().current) detailTarget=null;
-    followRevision++;notice.textContent='';schedule();
+    if(detailTarget && detailTarget.el!==currentStep()) {detailTarget=null;schedule();}
+    followRevision++;if(notice.textContent) notice.textContent='';selection();
     ui.host.dispatchEvent(new Event('floky-diagram-follow'));
   }
   function stepAt(path) {
     if(view.hidden) return null;
     return path.find(el=>targets.has(keys.get(el)));
   }
-  return {refresh,schedule,close,follow,stepAt,get revision(){return followRevision;}};
+  return {refresh,input,selection,close,follow,stepAt,get graph(){return space.firstElementChild;},
+    get selectedId(){return selected?.id;},get revision(){return followRevision;}};
 };
