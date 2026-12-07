@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Floky",
-  "version": "0.25.1",
+  "version": "0.26.0",
   "default_locale": "en",
   "minimum_chrome_version": "125",
   "description": "__MSG_description__",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "icons": {"16":"icons/floky-16.png","32":"icons/floky-32.png","48":"icons/floky-48.png","128":"icons/floky-128.png"},
   "web_accessible_resources": [{
-    "resources": ["fonts/AnonymiceProNerdFontPropo-Regular.ttf", "fonts/AnonymiceProNerdFontPropo-Bold.ttf"],
+    "resources": ["fonts/AnonymiceProNerdFontPropo-Regular.ttf", "fonts/AnonymiceProNerdFontPropo-Bold.ttf", "icons/floky-48.png"],
     "matches": ["https://*.service-now.com/*"]
   }],
   "background": { "service_worker": "worker.js" },

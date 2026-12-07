@@ -1,0 +1,175 @@
+// Keep Studio's editor and its command handlers in their original frame.
+globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette) => {
+  const section=ui.querySelector('section');
+  const layout=ui.getElementById('layout'),layoutKey=globalThis.flokyStorageKeys.panelLayout;
+  let disconnectActive,switching=false,openingFocus=null;
+  function captureFocus() {
+    const active=deepActive(),finder=ui.querySelector('input[role=combobox]');
+    const el=active===finder || active && !ui.contains(active) && active!==document.body && active!==document.documentElement
+      ? active : (!finder.closest('[hidden]') ? finder : canvasFocus());
+    if(!el?.isConnected) return null;
+    const selection=typeof el.selectionStart==='number' ? [el.selectionStart,el.selectionEnd,el.selectionDirection] : null;
+    const dom=el.isContentEditable && el.ownerDocument.getSelection();
+    const range=dom && el.contains(dom.anchorNode) && el.contains(dom.focusNode)
+      ? [dom.anchorNode,dom.anchorOffset,dom.focusNode,dom.focusOffset] : null;
+    return {el,selection,range,finder:el===finder};
+  }
+  function restoreFocus(saved) {
+    if(document.hidden || signal.aborted) return;
+    const el=saved?.el.isConnected && !saved.el.closest('[hidden],:disabled') ? saved.el : canvasFocus();
+    if(!el?.isConnected) return;
+    window.focus();el.focus({preventScroll:true});
+    if(saved?.selection && saved.el===el) el.setSelectionRange(...saved.selection);
+    if(saved?.range && saved.el===el) {
+      const [anchor,start,focus,end]=saved.range;
+      if(el.contains(anchor) && el.contains(focus) && start<=(anchor.length ?? anchor.childNodes.length) &&
+          end<=(focus.length ?? focus.childNodes.length)) el.ownerDocument.getSelection()?.setBaseAndExtent(anchor,start,focus,end);
+    }
+  }
+  function showDocked(docked) {
+    ui.host.toggleAttribute('data-native-panel',docked);
+    ui.getElementById('diagram').hidden=!docked;
+    if(!docked) diagram.close();
+    layout.title=chrome.i18n.getMessage(docked?'switchToFloating':'switchToSidebar');
+    layout.setAttribute('aria-label',layout.title);
+    layout.querySelector('path:last-child').setAttribute('d',docked?'M6 8h12v8H6z M6 10.5h12':'M15 4v16');
+    ui.getElementById('activation-help').textContent=chrome.i18n.getMessage(docked?'turnOff':'openCommands');
+  }
+  layout.onmousedown=e=>e.preventDefault();
+  layout.onclick=async()=>{
+    if(switching) return;
+    switching=true;
+    const docked=ui.host.hasAttribute('data-native-panel');
+    let opened=false;
+    try {
+      if(!docked) {
+        openingFocus=captureFocus();
+        opened=await chrome.runtime.sendMessage('floky-open-panel');
+        if(!opened) throw new Error('panelOpenFailed');
+      }
+      await chrome.storage.local.set({[layoutKey]:docked?'floating':'sidebar'});
+      if(docked) await chrome.runtime.sendMessage('floky-close-panel');
+    } catch(error) {
+      if(opened) chrome.runtime.sendMessage('floky-close-panel').catch(()=>{});
+      ui.querySelector('output').textContent=chrome.i18n.getMessage(error.message==='panelOpenFailed'?'panelOpenFailed':'appearanceSaveFailed');
+    } finally {switching=false;}
+  };
+  function changed(changes,area) {
+    if(area==='local' && changes[layoutKey] && changes[layoutKey].newValue!=='sidebar' && disconnectActive && !switching)
+      chrome.runtime.sendMessage('floky-close-panel').catch(()=>{});
+  }
+  chrome.storage.onChanged.addListener(changed);
+  signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(changed),{once:true});
+  function connect(port) {
+    if(port.name!=='floky-panel' || port.sender?.url?.split('?')[0]!==chrome.runtime.getURL('sidepanel.html')) return;
+    disconnectActive?.();
+    disconnectActive=disconnect;
+    let focusOnOpen=openingFocus || captureFocus();openingFocus=null;
+    // Chrome owns pane focus. A click on empty canvas can resume the old field
+    // without letting the canvas background discard its caret on mousedown.
+    let resumeTarget=focusOnOpen?.finder ? null : focusOnOpen, floatingFinder=null;
+    function rememberCanvas() {
+      const saved=captureFocus();
+      if(saved && !saved.finder) resumeTarget=saved;
+    }
+    function resumeOnFocus() {
+      // Chrome's pane shortcut can land on the document rather than the old control.
+      if(resumeTarget && deepActive()===document.body) restoreFocus(resumeTarget);
+    }
+    function resumeOnCanvas(event) {
+      if(!resumeTarget || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const saved=resumeTarget;resumeTarget=null;
+      const area=event.composedPath()[0];
+      if(!area?.matches?.('main,div,section') || !area.closest('#app-floweditor') ||
+          area.closest('form,article,button,a,label,[role=button],[role=treeitem],[tabindex],[contenteditable],[ng-click],[data-ng-click],.componentInstance,[data-step-id],.drop-target-wrapper')) return;
+      if(!saved.el.isConnected || !saved.el.getClientRects().length) return;
+      event.preventDefault();restoreFocus(saved);
+    }
+    function resumedTyping() {resumeTarget=null;}
+    window.addEventListener('blur',rememberCanvas);
+    window.addEventListener('focus',resumeOnFocus);
+    window.addEventListener('pointerdown',resumeOnCanvas,true);
+    window.addEventListener('keydown',resumedTyping,true);
+    const ids=new WeakMap();
+    let controls=new Map(), sequence=0, acknowledged=0, pending=0;
+    function snapshot(node) {
+      if(node.nodeType===Node.TEXT_NODE) return node.textContent;
+      const tag=node.localName;
+      const view={tag,attrs:{},children:[]};
+      for(const attr of node.attributes) {
+        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
+          view.attrs[attr.name]=attr.value;
+      }
+      if(tag==='strong') delete view.attrs.title;
+      if(node.matches('button.fk-node,button.fk-open')) {
+        // The graph may redraw between a native panel click and its delivery.
+        view.control=node.id;
+      } else if(node.matches('button,input,summary,[data-index]')) {
+        if(!ids.has(node)) ids.set(node,++sequence);
+        view.control=ids.get(node);controls.set(view.control,node);
+      }
+      if(tag==='input') {view.value=node.value;view.checked=node.checked;}
+      if(!node.hidden) view.children=Array.from(node.childNodes,snapshot);
+      return view;
+    }
+    function send() {
+      pending=0;controls=new Map();
+      port.postMessage({section:snapshot(section),scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
+    }
+    function schedule() {if(!pending) pending=requestAnimationFrame(send);}
+    const observer=new MutationObserver(schedule);
+    observer.observe(section,{attributes:true,childList:true,characterData:true,subtree:true});
+    observer.observe(ui.host,{attributes:true,attributeFilter:['data-scheme']});
+    section.addEventListener('input',schedule);
+    ui.host.addEventListener('floky-diagram-follow',schedule);
+    ui.host.addEventListener('floky-diagram-picked',rememberCanvas);
+    port.onMessage.addListener(event=>{
+      if(event.type==='ready') {
+        if(focusOnOpen && !focusOnOpen.finder) restoreFocus(focusOnOpen);
+        focusOnOpen=null;return;
+      }
+      const target=typeof event.control==='string' && /^fk-step-\d+(?:-open)?$/.test(event.control)
+        ? ui.getElementById(event.control) : controls.get(event.control);
+      if(!target || !section.contains(target) || target.closest('[hidden],:disabled') || target.id!=='off' && ui.querySelector('dialog[open]')) return;
+      if(event.type==='input' && target.matches('input[role=combobox]')) {
+        target.value=event.value;acknowledged=event.revision;
+        target.dispatchEvent(new Event('input',{bubbles:true}));
+      } else if(event.type==='key' && target.matches('input[role=combobox]') &&
+          ['ArrowDown','ArrowUp','Enter','Escape','Tab'].includes(event.key)) {
+        if(event.key==='Enter' || event.key==='Escape') window.focus();
+        target.dispatchEvent(new KeyboardEvent('keydown',{key:event.key,bubbles:true,composed:true,cancelable:true}));
+      } else if(event.type==='click') {
+        if(target===layout && Array.isArray(event.selection)) {
+          const finder=ui.querySelector('#finder:not([hidden]) input[role=combobox]');
+          if(finder) floatingFinder={el:finder,selection:event.selection};
+        }
+        if(target.matches('#appearance,[data-index],[data-command],[data-card-action],[data-bind]')) window.focus();
+        target.click();
+      }
+      if(!signal.aborted) schedule();
+    });
+    function detach() {
+      observer.disconnect();cancelAnimationFrame(pending);
+      window.removeEventListener('blur',rememberCanvas);
+      window.removeEventListener('focus',resumeOnFocus);
+      window.removeEventListener('pointerdown',resumeOnCanvas,true);
+      window.removeEventListener('keydown',resumedTyping,true);
+      section.removeEventListener('input',schedule);
+      ui.host.removeEventListener('floky-diagram-follow',schedule);
+      ui.host.removeEventListener('floky-diagram-picked',rememberCanvas);
+      signal.removeEventListener('abort',disconnect);
+      if(disconnectActive===disconnect) {disconnectActive=null;showDocked(false);}
+      if(floatingFinder) {restoreFocus(floatingFinder);floatingFinder=null;}
+    }
+    function disconnect() {detach();port.disconnect();}
+    signal.addEventListener('abort',disconnect,{once:true});
+    port.onDisconnect.addListener(detach);
+    showDocked(true);
+    send();
+    port.postMessage({opening:true,finder:!!focusOnOpen?.finder,selection:focusOnOpen?.finder?focusOnOpen.selection:null});
+  }
+  chrome.runtime.onConnect.addListener(connect);
+  // Studio can replace an embedded editor with a new frame while the shell stays open.
+  chrome.runtime.sendMessage('floky-editor-ready').catch(()=>{});
+  signal.addEventListener('abort',()=>chrome.runtime.onConnect.removeListener(connect),{once:true});
+};

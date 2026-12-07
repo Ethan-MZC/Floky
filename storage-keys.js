@@ -5,6 +5,7 @@ globalThis.flokyStorageKeys = Object.freeze({
   light: 'floky.appearanceLight',
   dark: 'floky.appearanceDark',
   panel: 'floky.panelPosition',
+  panelLayout: 'floky.panelLayout',
   modal: 'floky.modalPosition',
   library: 'floky.paletteLibrary',
   shortcuts: 'floky.shortcuts'

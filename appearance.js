@@ -271,7 +271,8 @@ function locationValue(value,fallback) {
           <label class="fk-field">${msg('colorGroup')}<select id="fk-color-group"></select></label>
           <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th><th>HEX</th></tr></thead><tbody></tbody></table></div>
           <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
-          <div data-page="position"><h3>${msg('positionSettings')}</h3><label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
+          <div data-page="position"><h3>${msg('positionSettings')}</h3>
+          <label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
           <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
           <div data-page="keys"><h3>${msg('shortcutSettings')}</h3><div id="fk-key-rows"></div></div>
           <div class="fk-sample" aria-label="${msg('appearancePreview')}" role="group"><div class="fk-sample-title">5 &nbsp; Ask For Approval</div>
@@ -493,7 +494,8 @@ function locationValue(value,fallback) {
     function applyCurrent() {
       const pref=saved(activeMode);
       apply(pref.mode==='studio' ? null : tokens(pref),activeMode);
-      place(ui.host,pref.panel);place(dialog,pref.modal);
+      place(ui.host,pref.panel);
+      place(dialog,pref.modal);
       dialog.dataset.scheme=activeMode;
     }
     const refreshMode=watchMode(mode=>{
@@ -523,6 +525,7 @@ function locationValue(value,fallback) {
     opener.onclick=()=>{
       refreshMode();
       editMode=activeMode;initial=saved(editMode);
+      panel.disabled=ui.host.hasAttribute('data-native-panel');
       form.querySelector('#fk-edit-mode').textContent=msg(editMode==='light'?'lightAppearance':'darkAppearance');
       const savedLibrary=stored[keys.library];
       libraryRevision=savedLibrary?.revision ?? null;
@@ -602,7 +605,9 @@ function locationValue(value,fallback) {
         await persist(value);
         if(!signal.aborted) {dialog.close();afterClose?.();}
       }
-      catch(error) {alert.textContent=msg(['paletteConflict','shortcutConflict'].includes(error.message)?error.message:'appearanceSaveFailed');}
+      catch(error) {
+        alert.textContent=msg(['paletteConflict','shortcutConflict'].includes(error.message)?error.message:'appearanceSaveFailed');
+      }
       finally {form.inert=false;saving=false;}
     }
     // Explicit defaults in both slots also override legacy and paired palettes.

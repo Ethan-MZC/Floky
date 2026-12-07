@@ -30,5 +30,12 @@ globalThis.flowKeysShortcuts = (() => {
     return valid(map) ? map : {...defaults};
   }
   function display(key) {return key.replace('Mod+',/mac/i.test(navigator.platform)?'⌘+':'Ctrl+');}
-  return {defaults,labels,eventKey,capture,valid,read,display};
+  function isActivation(e) {
+    return !e.isComposing && e.code==='KeyK' && e.shiftKey && !e.altKey &&
+      (/mac/i.test(navigator.platform) ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  }
+  function isDiagram(e) {
+    return !e.isComposing && e.code==='KeyG' && e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey;
+  }
+  return {defaults,labels,eventKey,capture,valid,read,display,isActivation,isDiagram};
 })();
