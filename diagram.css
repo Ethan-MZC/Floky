@@ -1,6 +1,6 @@
 section:has(#diagram[aria-pressed=true]){display:flex;flex-direction:column;height:100%;overflow:hidden}
 section:has(#diagram[aria-pressed=true]) > :not(header,#fk-diagram){display:none}
-header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35;border-color:#5bad8d}
+header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 #fk-diagram{
   --surface:var(--diagram-surface,#fff);--text:var(--diagram-ink,#1c2b3b);--ring:var(--diagram-focus,#315fc2);
   --action:#007869;--logic:#7053ab;--stage:#895b11;--trigger:#38679a;
@@ -44,6 +44,7 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35;border-color
 .fk-mini-lines{fill:none;stroke:var(--rail);stroke-width:6}
 .fk-mini-window{fill:color-mix(in srgb,var(--ring) 15%,transparent);stroke:var(--ring);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .fk-zoom{display:flex;border-top:1px solid var(--line-soft)}
+.fk-zoom svg{width:15px;height:15px;vertical-align:middle;pointer-events:none}
 #fk-diagram .fk-zoom button{flex:1;min-width:0;min-height:26px;padding:2px;border:0;border-radius:0;background:var(--surface);color:var(--text);font:600 12px/1.3 var(--fk-ui-font)}
 #fk-diagram .fk-zoom button:hover{background:var(--paper)}
 #fk-diagram .fk-zoom button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
@@ -71,7 +72,7 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35;border-color
 .fk-card-box:has(>.fk-open) .fk-node-kind{padding-inline-end:4px}
 #fk-diagram .fk-open{display:grid;place-items:center;position:absolute;top:4px;right:4px;width:27px;height:27px;min-height:0;padding:4px;border:0;border-radius:5px;background:transparent;color:var(--muted-ink)}
 #fk-diagram .fk-open:hover,#fk-diagram .fk-open[aria-expanded=true]{color:var(--text);background:var(--line-soft)}
-.fk-open svg{width:16px;height:16px}
+.fk-open svg{width:17px;height:17px;stroke-linecap:round;stroke-linejoin:round}
 #fk-diagram .fk-node.fk-end{border-inline-start:4px solid var(--type)}
 .fk-properties{position:relative;margin:8px 0 0 6px;padding:10px 12px;background:var(--surface);border:1px solid var(--line-soft);border-inline-start:2px solid var(--ring);border-radius:7px;overflow-wrap:anywhere}
 .fk-properties::before{content:"";position:absolute;left:12px;top:-9px;height:8px;border-left:1px solid var(--ring)}
@@ -116,8 +117,9 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35;border-color
 .fk-diagram-scroll:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .fk-node,.fk-open{cursor:pointer}
 .fk-properties{cursor:text}
-#fk-locate{display:inline-flex;align-items:center;gap:5px;min-height:30px;border:1px solid var(--line-soft);border-radius:8px;padding:4px 8px;background:var(--paper);color:var(--text);font:600 12px/1.3 var(--fk-ui-font)}
-#fk-locate svg{width:16px;height:16px}
+#fk-locate{display:inline-flex;align-items:center;gap:5px;min-height:30px;border:0;border-radius:6px;padding:4px 8px;background:transparent;color:var(--text);font:600 12px/1.3 var(--fk-ui-font)}
+#fk-locate:hover{background:var(--paper)}
+#fk-locate svg{width:16px;height:16px;stroke-linecap:round}
 #fk-locate:disabled{opacity:.5}
 #fk-locate:focus-visible{outline:2px solid var(--ring)}
 @container diagram (max-width:440px){

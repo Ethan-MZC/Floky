@@ -1,5 +1,5 @@
 // Keep Studio's editor and its command handlers in their original frame.
-globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette) => {
+globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,queueInputs) => {
   const section=ui.querySelector('section');
   const layout=ui.getElementById('layout'),layoutKey=globalThis.flokyStorageKeys.panelLayout;
   let disconnectActive,switching=false,openingFocus=null;
@@ -32,8 +32,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
     if(!docked) diagram.close();
     layout.title=chrome.i18n.getMessage(docked?'switchToFloating':'switchToSidebar');
     layout.setAttribute('aria-label',layout.title);
-    layout.querySelector('path:last-child').setAttribute('d',docked?'M6 8h12v8H6z M6 10.5h12':'M15 4v16');
+    layout.querySelector('path:last-child').setAttribute('d',docked?'M8 9h8v6H8z':'M15 5v14');
     ui.getElementById('activation-help').textContent=chrome.i18n.getMessage(docked?'turnOff':'openCommands');
+    queueInputs();
   }
   layout.onmousedown=e=>e.preventDefault();
   layout.onclick=async()=>{
@@ -100,7 +101,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette)
       const tag=node.localName;
       const view={tag,attrs:{},children:[]};
       for(const attr of node.attributes) {
-        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
+        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
           view.attrs[attr.name]=attr.value;
       }
       if(tag==='strong') delete view.attrs.title;

@@ -10,21 +10,26 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram)=>{
   const label=msg('workspaceChat');
   const chatControl={tag:'button',attrs:{id:'fk-chat',type:'button','aria-label':label,title:label,
     'aria-controls':'fk-chat-view','aria-pressed':'false'},children:[{tag:'svg',
-    attrs:{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linejoin':'round','aria-hidden':'true'},
-    children:[{tag:'path',attrs:{d:'M20 14a3 3 0 0 1-3 3H9l-5 4V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z M8 8h8 M8 12h5'},children:[]}]}]};
+    attrs:{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.5','aria-hidden':'true'},
+    children:[{tag:'path',attrs:{d:'M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9L4 21v-3.8a2 2 0 0 1-1-1.7v-9a2 2 0 0 1 2-2Z'},children:[]}]}]};
   const thread=make('div','chat-view'),log=make('div','chat-log');
   thread.id='fk-chat-view';
   log.setAttribute('role','log');log.setAttribute('aria-label',msg('workspaceChat'));log.setAttribute('aria-live','polite');
   const status=make('div','chat-status');
   status.setAttribute('role','status');
-  const compose=make('form','chat-compose'),input=make('textarea',''),submit=make('button','',msg('chatSend'));
+  const compose=make('form','chat-compose'),input=make('textarea',''),submit=make('button','chat-send');
+  submit.type='submit';submit.title=msg('chatSend');submit.setAttribute('aria-label',submit.title);
+  submit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';
   input.rows=2;input.maxLength=2000;input.placeholder=msg('chatPlaceholder');input.setAttribute('aria-label',input.placeholder);
   const tools=make('div','chat-prompts');
   for(const key of ['chatSummary','chatSelection']) {
     const button=make('button','',msg(key));button.type='button';
-    button.onclick=()=>ask(button.textContent);tools.append(button);
+    button.onclick=()=>{ask(button.textContent);input.focus();};tools.append(button);
   }
-  const footer=make('div','chat-footer');footer.append(make('small','',msg('chatLocal')),submit);
+  const empty=make('div','chat-empty');
+  const mark=make('img','chat-brand');mark.src='icons/floky-128.png';mark.alt='';
+  empty.append(mark,make('h2','',msg('chatIntro')),make('p','',msg('chatIntroDetail')));
+  const footer=make('div','chat-footer');footer.append(make('small','chat-local',msg('chatLocal')),submit);
   compose.append(input,footer);thread.append(log,status,tools,compose);content.after(thread);
   let flow='',entries=[],pending=null;
   const key=()=> 'floky.chat.'+new URLSearchParams(location.search).get('tab')+'.'+flow;
@@ -38,8 +43,8 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram)=>{
     return el;
   }
   function redraw() {
-    const empty=make('div','chat-empty');
-    empty.append(make('strong','',msg('chatIntro')),make('p','',msg('chatIntroDetail')));
+    if(entries.length) compose.before(tools);
+    else empty.append(tools);
     log.replaceChildren(...(entries.length ? entries.map(bubble) : [empty]));
     log.scrollTop=log.scrollHeight;
   }

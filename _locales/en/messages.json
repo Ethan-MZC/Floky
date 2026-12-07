@@ -22,6 +22,7 @@
   "diagramEnterHint": { "message": "Enter opens this step’s Studio properties." },
   "workspaceWaiting": { "message": "Waiting for flow" },
   "workspaceChat": { "message": "Chat" },
+  "stepInputs": { "message": "Step inputs" },
   "chatSend": { "message": "Send" },
   "chatPlaceholder": { "message": "Ask about this flow…" },
   "chatSummary": { "message": "Flow summary" },

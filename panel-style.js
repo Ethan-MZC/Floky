@@ -10,8 +10,9 @@ globalThis.flokyPanelStyle = `:host{all:initial;--fk-ui-font:"Floky UI",system-u
         :host([data-position^=top]){top:12px;bottom:auto}
         :host([data-position$=left]){left:12px;right:auto}
         header button{display:grid;place-items:center;width:32px;padding:0}
-        header button svg{width:18px;height:18px;pointer-events:none}
-        #guide[aria-expanded=true]{background:#35485f;border-color:#8abbff}
+        header button svg{width:19px;height:19px;pointer-events:none;stroke-linejoin:round;stroke-linecap:round}
+        #guide[aria-expanded=true]{background:#183c35;color:#beffdd}
+        .fk-finder-label,#fk-input-preview{display:none}
         *,*::before,*::after{box-sizing:border-box}
         [hidden]{display:none!important}
         section{width:min(416px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;
@@ -23,8 +24,8 @@ globalThis.flokyPanelStyle = `:host{all:initial;--fk-ui-font:"Floky UI",system-u
         button{font:inherit;font-weight:600;background:#fff;border:1px solid var(--line);border-radius:4px;min-height:30px;
           padding:4px 12px;color:var(--ink);cursor:pointer;transition:background-color .25s cubic-bezier(.4,0,.2,1)}
         button:hover{background:var(--muted)}
-        header button{color:white;background:transparent;border-color:#777;font-size:12px}
-        header button:hover{background:#333}
+        :host header button,:host([data-scheme=dark]) header button{color:#edf5f4;background:transparent;border:0;border-radius:6px;font-size:12px}
+        :host header button:hover,:host([data-scheme=dark]) header button:hover{background:#ffffff1a}
         :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
         header :focus-visible{outline-color:#8abbff}
         output{display:block;padding:8px 12px;background:var(--muted);overflow-wrap:anywhere;font-size:13px}

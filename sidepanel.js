@@ -6,7 +6,6 @@ style.textContent=globalThis.flokyPanelStyle+`
   #panel-content{flex:1;min-height:0;overflow:auto}
   section{width:100%;max-height:none;min-height:100%;border:0;border-radius:0;box-shadow:none}
   header{position:sticky;top:0;z-index:1;cursor:default;touch-action:auto}
-  #fk-results{max-height:50dvh}
   p{padding:12px}
   #resume-hint{margin:0;padding:5px 12px;font:12px/1.45 var(--fk-ui-font);background:var(--muted);border-top:1px solid var(--line)}
 `;
@@ -63,10 +62,11 @@ function render(parent,old,view,acknowledged) {
     if(old) old.replaceWith(node);else parent.append(node);
   }
   const attrs=view.attrs;
-  if(view.tag==='use') attrs.d='M3 8a5 5 0 0 1 5-5h5a5 5 0 1 1 0 10H8a5 5 0 0 1-5-5Z';
+  if(tag==='svg' && attrs.class==='fk-pill') attrs.viewBox='0 0 24 24';
+  if(view.tag==='use') attrs.d='m10 14 4-4m-6 3-2 2a3 3 0 0 0 4 4l3-3m-2-8 3-3a3 3 0 0 1 4 4l-2 2';
   for(const name of node.getAttributeNames()) if(!Object.hasOwn(attrs,name)) node.removeAttribute(name);
   for(const [name,value] of Object.entries(attrs)) {
-    if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|scope|viewBox|d|cx|cy|r|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(name) ||
+    if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(name) ||
         (name==='fill' || name==='stroke') && ['none','currentColor'].includes(value)) {
       if(node.getAttribute(name)!==value) node.setAttribute(name,value);
     }

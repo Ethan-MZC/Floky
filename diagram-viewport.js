@@ -17,6 +17,9 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   const minus=button('−','diagramZoomOut',()=>zoomAt(scale/1.25));
   const reset=button('100%','diagramZoomReset',()=>zoomAt(1));
   const plus=button('+','diagramZoomIn',()=>zoomAt(scale*1.25));
+  for(const [el,path] of [[minus,'M4 12h16'],[plus,'M4 12h16m-8-8v16']]) {
+    el.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  }
   let pane=null,graph=null,frame=0,scale=1;
   const resize=new ResizeObserver(schedule);
 

@@ -22,6 +22,7 @@
   "diagramEnterHint": { "message": "Enter를 누르면 Studio에서 이 단계의 속성이 열립니다." },
   "workspaceWaiting": { "message": "Flow 연결 대기 중" },
   "workspaceChat": { "message": "대화" },
+  "stepInputs": { "message": "단계 입력값" },
   "chatSend": { "message": "보내기" },
   "chatPlaceholder": { "message": "이 Flow에 대해 물어보세요…" },
   "chatSummary": { "message": "Flow 요약" },

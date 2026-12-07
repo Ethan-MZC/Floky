@@ -371,7 +371,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const open=document.createElement('button');open.type='button';open.className='fk-open';open.id=node.id+'-open';
       open.title=chrome.i18n.getMessage(node.details?'diagramHideDetails':'diagramOpenDetails',node.label);
       open.setAttribute('aria-label',open.title);open.setAttribute('aria-expanded',String(!!node.details));
-      open.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 4h6v6m0-6-9 9M10 6H5v13h13v-5"/></svg>';
+      open.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
       box.append(open);
       if(node.details) {
         const info=block('fk-properties');info.id=node.id+'-properties';open.setAttribute('aria-controls',info.id);
@@ -396,7 +396,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   types.append(block('fk-key fk-action','Action'),block('fk-key fk-logic','Flow Logic'),block('fk-key fk-end','End Flow'));
   const locate=document.createElement('button');locate.id='fk-locate';locate.type='button';
   locate.setAttribute('aria-label',msg('diagramLocate'));locate.title=msg('diagramLocate');
-  locate.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span></span>';
+  locate.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg><span></span>';
   legend.append(types,locate);
   const scroll=block('fk-diagram-scroll');
   const space=block('fk-map-space');scroll.append(space);
@@ -579,6 +579,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     if(view.hidden) return null;
     return path.find(el=>targets.has(keys.get(el)));
   }
-  return {refresh,input,selection,close,follow,stepAt,openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
+  function inputsFor(card,ownerOf) {
+    const context=canvas(),surfaces=context.diagramPropertySurfaces(card,card.querySelector(context.studioHeader));
+    return properties(surfaces,card,ownerOf,context).filter(row=>!row.meta);
+  }
+  return {refresh,input,selection,close,follow,stepAt,inputsFor,openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
     get selectedId(){return selected?.id;},get revision(){return followRevision;}};
 };

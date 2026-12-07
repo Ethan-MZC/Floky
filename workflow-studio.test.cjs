@@ -137,7 +137,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
     await waitForFlow(nextUrl);
     assert(await inSidePanel(`${flowPanel}.querySelector('header #appearance + #fk-chat svg')!==null && ${flowPanel}.querySelector('header').getBoundingClientRect().top===0`));
-    await inSidePanel(`(()=>{const panel=${flowPanel};panel.getElementById('fk-chat').click();
+    await inSidePanel(flowPanel+".getElementById('fk-chat').click()");
+    assert.deepEqual(await inSidePanel(`(()=>{const panel=${flowPanel},log=panel.querySelector('.chat-log');
+      return [!!log.querySelector('.chat-brand')?.naturalWidth,log.querySelectorAll('.chat-prompts button').length,
+        !!panel.querySelector('.chat-send[aria-label] svg'),getComputedStyle(panel.getElementById('fk-chat')).borderTopWidth];})()`),[true,2,true,'0px']);
+    await inSidePanel(`(()=>{const panel=${flowPanel};
       panel.querySelector('.chat-prompts button').click();
       const draft=panel.querySelector('textarea');draft.value='Follow up';draft.dispatchEvent(new Event('input'));})()`);
     await mountCanvas(editorUrl);
@@ -177,6 +181,17 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await panel.locator('#layout').click();await page.locator('[data-native-panel]').waitFor({state:'attached'});
     const nativeUi="document.querySelector('main').shadowRoot";
     const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
+    await whenDiagram(g=>g.getRootNode().querySelector('#fk-input-preview dd')?.textContent==='review now');
+    for(const width of [320,620]) {
+      const layout=await whenDiagram((g,width)=>{
+        const ui=g.getRootNode();ui.host.style.width=width+'px';
+        const pair=ui.querySelector('#fk-input-preview dl > div');
+        const [field,value]=Array.from(pair.children,el=>el.getBoundingClientRect());
+        return [pair.firstChild.textContent,value.top>=field.bottom,pair.scrollWidth<=pair.clientWidth];
+      },width);
+      assert.deepEqual(layout,['Reason',width===320,true]);
+    }
+    await inSidePanel("document.querySelector('main').style.removeProperty('width')");
     // Chrome moves keyboard ownership to the native panel. Resume on blank canvas,
     // away from the original input, and verify where subsequent typing lands.
     await page.locator('.actionContainer').click({position:{x:180,y:240}});
@@ -190,6 +205,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await panel.locator('#diagram[aria-pressed=false]').waitFor({state:'attached'});
     await whenDiagram(g=>g.hidden);
     await page.keyboard.type('X');assert.equal(await reason.inputValue(),'reXw now');
+    await whenDiagram(g=>g.getRootNode().querySelector('#fk-input-preview dd')?.textContent==='reXw now');
     const loadingText=await inSidePanel(`new Promise(resolve=>{
       const ui=${nativeUi};
       const pending=new MutationObserver(()=>{
@@ -794,11 +810,18 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         assert.equal(await inSidePanel(nativeRoot+".querySelector('#layout').title"),floatingLabel);
         assert.notEqual(await inSidePanel(nativeRoot+".querySelector('#layout path:last-child').getAttribute('d')"),sidebarIcon);
         assert.equal(await inSidePanel(nativeRoot+".querySelector('[role=combobox]').value"),'nothing found');
+        const fullHeightSearch=()=>whenDiagram(g=>{
+          const root=g.getRootNode();
+          return root.querySelector('#help').hidden && root.querySelector('#fk-results').clientHeight>242 &&
+            root.querySelector('.fk-finder-label').control===root.querySelector('[role=combobox]');
+        });
         assert.equal(await inSidePanel(nativeRoot+".activeElement?.getAttribute('role')"),'combobox');
         assert.deepEqual(await inSidePanel("Array.of('selectionStart','selectionEnd','selectionDirection').map(k=>"+nativeRoot+".activeElement[k])"),[2,5,'backward']);
         const helpWasOpen=(await panel.locator('#guide').getAttribute('aria-expanded'))==='true';
+        if(!helpWasOpen) await fullHeightSearch();
         await inSidePanel(nativeRoot+".querySelector('#guide').click()");
         await panel.locator('#guide[aria-expanded="'+!helpWasOpen+'"]').waitFor({state:'attached'});
+        if(helpWasOpen) await fullHeightSearch();
         await inSidePanel(nativeRoot+".querySelector('#guide').click()");
         await inSidePanel("(()=>{const field="+nativeRoot+".querySelector('[role=combobox]');field.value='order';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
         await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('[role=combobox]').value==='order');
