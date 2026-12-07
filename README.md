@@ -32,6 +32,8 @@ The diagram title below the Floky toolbar follows the active Flow. Click the **C
 
 Select a step to see its available commands and their assigned keys. **Duplicate** (**D**) and **Annotation** (**A**) work with the action collapsed or expanded. While searching fields, expand **Step commands** below the results to access the same buttons.
 
+With a step’s properties open in Studio, the sidebar shows **Step inputs** and updates the values as you edit. Widen the sidebar to compare names and values in columns, or narrow it to stack each value under its name. **Find fields** uses the available panel height and keeps long values readable.
+
 When adding **Flow Logic**, type directly in Studio’s **Search Flow Logics** field. Use the arrow keys to select an enabled result and **Enter** to insert it.
 
 ```mermaid
@@ -57,7 +59,7 @@ Open the **gear** and choose **+ Custom** under **Appearance** to create a named
 
 Under **Keyboard shortcuts**, click a command’s current key and press its replacement. Letters appear in uppercase. Press **Esc** to cancel recording, or **Save** to apply your changes across Studio tabs on this device. The command menu, Help, and canvas hints show your saved keys. To change the shortcut that activates the extension, use `chrome://extensions/shortcuts`.
 
-Floky remembers the sidebar or floating layout in this Chrome profile. The question mark opens Help, and the power icon turns Floky off. With the sidebar open, **⌘+Shift+K** (macOS) or **Ctrl+Shift+K** (Windows) also turns it off. Use **Option+Shift+G** or **Alt+Shift+G** to toggle the diagram while typing in Studio.
+Floky remembers the sidebar or floating layout in this Chrome profile. The question mark opens Help, and the × icon turns Floky off. With the sidebar open, **⌘+Shift+K** (macOS) or **Ctrl+Shift+K** (Windows) also turns it off. Use **Option+Shift+G** or **Alt+Shift+G** to toggle the diagram while typing in Studio.
 
 Floky starts with Studio’s own styling. **Reset both themes** restores that styling and any hidden built-in palettes. Drag the floating **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
 

@@ -5,6 +5,7 @@
 - Show a loading status while opening the flow diagram.
 - Forward Enter from a clicked diagram card to that step’s Studio properties, including during branch expansion.
 - Follow Flow switches in the native sidebar and show the Flow’s name as the diagram title. The chat icon beside Settings opens local summaries, selections and step-number lookups.
+- Show live inputs for the selected open step, adapt field rows to the sidebar width, and use the panel height for search results. Refresh the toolbar icons and give chat a Floky-branded welcome screen and composer.
 - Include steps inside folded Studio branches and expand the selected card’s path on the main board.
 - Reuse the current cards and connections when selecting a step, send just the edited card for inline annotation changes, and reuse map geometry while zooming.
 
