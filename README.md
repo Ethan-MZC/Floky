@@ -8,6 +8,8 @@ Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow
 
 The diagram opens with the first or selected card horizontally centered. Select a step on the Studio board to center its card, even in an outer branch. Resizing the sidebar also recenters the selection.
 
+Double-click a **Subflow** card to unfold its saved steps to the right. Click an internal Action or If card to inspect saved inputs and conditions. Each nested Subflow opens in another column. Use the numbered tabs or click an open call in Studio to move between previews. **Refresh** updates all open calls to the selected Subflow.
+
 Open a card’s corner arrow to inspect its inputs. **Table** shows the display name and table identifier, such as `Task SLA [task_sla]`. **Conditions** shows the field, operator and value, such as `Has breached is true`. A condition that uses a data pill shows its available path. **Create Record** lists each mapped field with its value.
 
 ## Use the sidebar

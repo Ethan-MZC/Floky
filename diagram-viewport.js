@@ -2,8 +2,9 @@
 globalThis.flokyDiagramViewport=(host,ui)=>{
   const svgNS='http://www.w3.org/2000/svg';
   const svg=tag=>document.createElementNS(svgNS,tag);
-  const wires=svg('svg'),mainPath=svg('path');
-  wires.setAttribute('aria-hidden','true');wires.append(mainPath);
+  const wires=svg('svg'),mainPath=svg('path'),callPath=svg('path');
+  callPath.classList.add('fk-call-links');
+  wires.setAttribute('aria-hidden','true');wires.append(mainPath,callPath);
   const mini=svg('svg'),miniPath=svg('path'),nodes=svg('g'),windowRect=svg('rect');
   mini.setAttribute('role','img');mini.setAttribute('aria-label',chrome.i18n.getMessage('diagramOverview'));
   miniPath.classList.add('fk-mini-lines');windowRect.classList.add('fk-mini-window');
@@ -20,11 +21,12 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   for(const [el,path] of [[minus,'M4 12h16'],[plus,'M4 12h16m-8-8v16']]) {
     el.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
   }
-  let pane=null,graph=null,frame=0,scale=1,inset=0,drawnWidth=0;
+  let pane=null,graph=null,frame=0,scale=1,inset=0,drawnWidth=0,previewZoom=false;
   const resize=new ResizeObserver(schedule);
 
   function zoomAt(value,x,y) {
     if(!graph) return;
+    previewZoom=false;
     const next=Math.max(.25,Math.min(3,value));
     if(next===scale) return;
     const area=pane.getBoundingClientRect(),before=graph.getBoundingClientRect();
@@ -36,6 +38,17 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     pane.scrollBy({left:after.left+worldX*scale-x,top:after.top+worldY*scale-y,behavior:'instant'});
     // Edges and minimap nodes use unscaled graph coordinates.
     updateZoomControls();showWindow();
+  }
+  function fitPreview(card,body) {
+    if(!graph || !pane.clientWidth) return;
+    // A small adjustment at default zoom can keep both columns legible.
+    // Respect manual zoom and pan to the first child on narrower panels.
+    if(scale!==1 && !previewZoom) return;
+    const span=body.querySelector('.fk-node,.fk-empty').getBoundingClientRect().right-card.getBoundingClientRect().left;
+    const fit=(pane.clientWidth-52)*scale/span;
+    if(fit>=.8 && fit<scale) {
+      zoomAt(fit);previewZoom=true;
+    }
   }
   function wheel(event) {
     if(!(event.metaKey || event.ctrlKey) || !event.deltaY) return;
@@ -61,8 +74,36 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     const edgeCenter=card ? parseFloat(getComputedStyle(graph).paddingLeft)+card.offsetWidth/2 : width/2;
     inset=Math.max(0,pane.clientWidth/2-Math.min(width/2,edgeCenter)*scale);
     host.style.setProperty('--fk-map-inset',inset+'px');
-    host.style.setProperty('--fk-world-width',Math.ceil(width*scale+2*inset)+'px');
-    host.style.setProperty('--fk-world-height',Math.ceil(graph.offsetHeight*scale)+'px');
+    // A preview has its own column outside the calling diagram. It cannot
+    // widen a parent lane or push the next step below a long Subflow.
+    let worldWidth=width,worldHeight=graph.offsetHeight;
+    const origin=graph.getBoundingClientRect();
+    const columns=[],depths=new Map([[graph,-1]]);
+    for(const body of graph.querySelectorAll('.fk-subflow-body')) {
+      const parent=body.parentElement.closest('.fk-subflow-body,.fk-graph');
+      const depth=depths.get(parent)+1;
+      depths.set(body,depth);
+      (columns[depth]??=[]).push(body);
+    }
+    // Place parents first so nested call positions reflect all expanded inputs.
+    let left=origin.right+32*scale;
+    for(const column of columns) {
+      const rows=column.map(body=>({body,row:body.parentElement.getBoundingClientRect(),
+        node:body.previousElementSibling.firstElementChild.getBoundingClientRect()}));
+      let bottom=origin.top,right=left;
+      for(const {body,row,node} of rows.sort((a,b)=>a.node.top-b.node.top)) {
+        const top=Math.max(bottom,node.top+node.height/2-(11+body.firstElementChild.offsetHeight/2)*scale);
+        body.style.left=(left-row.left)/scale+'px';
+        body.style.top=(top-row.top)/scale+'px';
+        right=Math.max(right,left+body.offsetWidth*scale);
+        bottom=top+(body.offsetHeight+28)*scale;
+      }
+      worldWidth=Math.max(worldWidth,(right-origin.left)/scale+34);
+      worldHeight=Math.max(worldHeight,(bottom-origin.top)/scale+12);
+      left=right+44*scale;
+    }
+    host.style.setProperty('--fk-world-width',Math.ceil(worldWidth*scale+2*inset)+'px');
+    host.style.setProperty('--fk-world-height',Math.ceil(worldHeight*scale)+'px');
   }
   function draw() {
     frame=0;
@@ -76,7 +117,7 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
         pane.scrollBy({left:node.left-area.left+(node.width-pane.clientWidth)/2,behavior:'instant'});
       }
     }
-    const origin=graph.getBoundingClientRect(),segments=[],rectangles=document.createDocumentFragment();
+    const origin=graph.getBoundingClientRect(),segments=[],calls=[],rectangles=document.createDocumentFragment();
     function box(el) {
       const r=el.getBoundingClientRect(),w=r.width/scale,h=r.height/scale;
       const left=(r.left-origin.left)/scale,top=(r.top-origin.top)/scale;
@@ -120,6 +161,10 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
             line(Math.min(...joins),joinY,Math.max(...joins),joinY);
             tail={x:entry.x,y:joinY};
           } else tail=null;
+        } else if(body?.classList.contains('fk-subflow-body')) {
+          const tag=box(body.firstElementChild),y=shape.top+shape.h/2;
+          calls.push(`M${shape.left+shape.w} ${y}H${box(body).left-16}V${tag.top+tag.h/2}H${tag.left}`);
+          sequence(body.lastElementChild,{x:tag.x,y:tag.bottom});
         } else if(body) {
           const tag=body.querySelector(':scope > .fk-lane-label');
           if(tag) {const r=box(tag);connect(tail,r);tail={x:r.x,y:r.bottom};}
@@ -134,11 +179,15 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     }
     for(const stack of graph.querySelectorAll(':scope > .fk-sequence')) sequence(stack,null);
     const d=segments.join('');
-    mainPath.setAttribute('d',d);miniPath.setAttribute('d',d);nodes.replaceChildren(rectangles);
+    mainPath.setAttribute('d',d);callPath.setAttribute('d',calls.join(''));
+    miniPath.setAttribute('d',d+calls.join(''));nodes.replaceChildren(rectangles);
     updateZoomControls();showWindow();
   }
   function update(nextPane,changed) {
     const nextGraph=nextPane?.querySelector('.fk-graph') || null;
+    if(previewZoom && !nextGraph?.querySelector('.fk-subflow-body')) {
+      scale=1;previewZoom=false;host.style.setProperty('--fk-map-zoom','1');
+    }
     if(!changed && nextPane===pane && graph===nextGraph) return;
     if(nextPane!==pane || graph!==nextGraph) {
       resize.disconnect();cancelAnimationFrame(frame);frame=0;
@@ -157,5 +206,5 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     if(overview && mini.parentNode!==overview) overview.append(mini,controls);
     schedule();
   }
-  return {update};
+  return {update,fitPreview};
 };

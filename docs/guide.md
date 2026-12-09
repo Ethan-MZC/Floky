@@ -61,7 +61,19 @@ Choose a **Color group**, then enter RGB values or a three- or six-digit HEX val
 
 ## Keyboard guide
 
-The **Flow diagram** button in the sidebar shows the current draft’s trigger, stages, steps, branches and available condition summaries. Subflow calls appear as individual steps. The highlighted step follows your selection in Studio.
+The **Flow diagram** button in the sidebar shows the current draft’s trigger, stages, steps, branches and available condition summaries. The highlighted step follows your selection in Studio.
+
+Double-click a **Subflow** card to unfold its steps in a column to the right. The parent Flow continues down the page. Double-click a nested Subflow to open another column. The animation follows your system’s reduced-motion setting.
+
+You can leave several calls open. The numbered tabs above the diagram distinguish repeated calls to the same Subflow. Select a tab to pan smoothly to its preview. Studio scrolls to the matching call in the main Flow and highlights it. For a nested Subflow, Studio highlights the outermost call on that path. Scrolling or dragging stops the diagram movement. Use **×** to close a call and its descendants, or select a parent name in the path to fold the active branch back to that level. Other branches remain open.
+
+Click an open call on the Studio board to glide back to its preview at the current zoom. Floky matches the exact call, even when several calls have the same name. Clicking a folded call centers its card and leaves it folded.
+
+Click a step inside a preview or its corner arrow to inspect saved inputs and conditions. Data pills show their source step and field path when available. Multiple details can stay open. To see the inputs passed by the parent Flow, use the arrow on the original call card. A single click on that card still selects it in Studio.
+
+After saving a change to a Subflow, select its tab and click **Refresh** beside the path. Floky reads the selected definition once and updates every open call to it. Expanded fields and unchanged nested calls stay open. If the read fails, the previous preview stays visible so you can retry.
+
+The first expansion reads saved call references and the selected definition through the Table API on the current ServiceNow instance using your signed-in session. No separate instance configuration is required. Repeated calls to the same definition share one in-memory copy while the diagram is open. Each preview keeps its own expanded fields. Closing the diagram or switching Flows clears the cache. If a new call cannot be found, save the parent Flow and try again. Access controls, older definitions and unsupported formats may limit the details shown. Floky masks recognized secret fields, skips script contents and does not fetch runtime results.
 
 The active Flow’s name appears as the diagram title below the Floky toolbar. The **Chat** bubble beside **Settings** opens the conversation. Click it again to return to the previous view, or use the diagram icon to open the map directly. Chat answers **Flow summary**, **Selected step**, and step numbers such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows also switches the conversation and draft. Messages stay in Chrome for the sidebar session.
 
@@ -84,6 +96,7 @@ The table shows the defaults. In **Settings → Keyboard shortcuts**, click the 
 | In Studio or the open Floky sidebar | ⌘+Shift+K / Ctrl+Shift+K | With the sidebar open, turn off Floky. Press again to reopen it. |
 | With the sidebar open | Option+Shift+G / Alt+Shift+G | Show or hide the live flow diagram. |
 | After clicking a diagram card | Enter | Open that step’s properties in Studio and show its details on the card. |
+| With a Subflow card focused | ⌘+Enter / Ctrl+Enter | Expand or collapse its saved steps in the diagram. |
 | On the canvas | ↑ / ↓ | Move between steps, stage positions, and insertion points, including empty branches. |
 | On a step | Enter / F | Open the step or search its fields and controls. |
 | On a collapsed or expanded action | D / A | Duplicate the action or edit its annotation. Both commands also appear as buttons in the Floky panel when Studio offers them. |

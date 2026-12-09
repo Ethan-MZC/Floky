@@ -16,6 +16,38 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 .fk-diagram-layout{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .fk-legend{flex:none;background:var(--surface);border-bottom:1px solid var(--line-soft);padding:9px 14px;display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
 .fk-diagram-heading{margin-inline-end:auto;font-weight:680;font-size:15px;letter-spacing:-.025em}
+.fk-path-row{display:flex;flex:1 1 100%;align-items:center;gap:6px;min-width:0}
+.fk-path-row:has(.fk-path[hidden]){display:none}
+#fk-subflow-refresh{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:28px;
+  padding:4px 8px;border:1px solid var(--line-soft);border-radius:7px;color:var(--action);background:var(--surface);
+  font:600 12px/1.4 var(--fk-ui-font);cursor:pointer}
+#fk-subflow-refresh:hover{background:var(--paper)}
+#fk-subflow-refresh:focus-visible{outline:2px solid var(--ring)}
+#fk-subflow-refresh:disabled{cursor:progress}
+#fk-subflow-refresh svg{width:15px;height:15px;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:no-preference){
+  #fk-subflow-refresh[aria-busy=true] svg{animation:fk-refresh-turn .85s linear infinite}
+}
+@keyframes fk-refresh-turn{to{transform:rotate(360deg)}}
+.fk-path{display:flex;gap:2px 5px;align-items:center;flex-wrap:wrap;flex:1 1 100%;min-width:0;
+  max-height:25vh;overflow:auto;scrollbar-width:thin;font-size:13px;line-height:1.4}
+#fk-diagram .fk-path button,.fk-path [aria-current=page]{max-width:100%;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;padding:3px 4px;min-height:24px;font:inherit;font-weight:600;border:0}
+#fk-diagram .fk-path button{color:var(--action);background:transparent;max-width:min(46cqi,240px)}
+#fk-diagram .fk-path button:hover{background:var(--paper);text-decoration:underline}
+#fk-diagram .fk-path button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.fk-path-divider{color:var(--muted-ink);font-size:17px}
+.fk-path [aria-current=page]{font-weight:700}
+.fk-previews{display:flex;gap:5px;flex:1 1 100%;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:2px 0}
+.fk-preview-tab{display:flex;flex:none;align-items:center;border:1px solid var(--line-soft);border-radius:7px;background:var(--paper)}
+.fk-preview-tab:has([aria-pressed=true]){border-color:var(--action);background:color-mix(in srgb,var(--action) 10%,var(--surface))}
+#fk-diagram .fk-preview-tab button{padding:4px 7px;min-height:26px;max-width:min(55cqi,220px);overflow:hidden;white-space:nowrap;
+  text-overflow:ellipsis;font:600 12px/1.4 var(--fk-ui-font);background:transparent;border:0;color:var(--text);border-radius:6px}
+#fk-diagram .fk-preview-tab button[aria-pressed=true]{color:var(--action)}
+#fk-diagram .fk-preview-tab button:last-child{font-size:16px;line-height:1;padding-inline:6px}
+#fk-diagram .fk-preview-tab button:hover{background:color-mix(in srgb,var(--action) 13%,transparent)}
+#fk-diagram .fk-preview-tab button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.fk-subflow-body :is(.fk-fields dd,.fk-prop-condition){white-space:pre-wrap;overflow-wrap:anywhere}
 .fk-legend-types{display:flex;flex-wrap:wrap;gap:5px 12px}
 .fk-key,.fk-node-kind{display:inline-flex;align-items:center;gap:6px}
 .fk-key{font-size:12px;color:var(--muted-ink);white-space:nowrap}
@@ -58,7 +90,17 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 #fk-diagram .fk-node{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px 8px;
   width:100%;min-width:0;text-align:start;border:1px solid var(--line-soft);border-radius:12px;
   background:var(--surface);color:var(--text);padding:9px 12px 10px;box-shadow:0 1px 2px #0000000d;font:inherit;overflow-wrap:anywhere;transition:none}
-#fk-diagram .fk-node:hover{border-color:var(--type);background:color-mix(in srgb,var(--surface) 95%,var(--type))}
+#fk-diagram button.fk-node:hover{border-color:var(--type);background:color-mix(in srgb,var(--surface) 95%,var(--type))}
+#fk-diagram button.fk-subflow[aria-expanded=true]{border-color:var(--action);background:color-mix(in srgb,var(--surface) 92%,var(--action))}
+.fk-subflow .fk-node-title::after{content:"";display:inline-block;width:6px;height:6px;margin:0 3px 3px 9px;
+  border:solid var(--action);border-width:0 1.6px 1.6px 0;transform:rotate(-45deg)}
+.fk-subflow[aria-expanded=true] .fk-node-title::after{transform:rotate(135deg)}
+.fk-preview-call{position:relative}
+.fk-children.fk-subflow-body{position:absolute;width:max-content;top:0;left:100%;padding:10px 34px 15px;border-radius:13px;
+  border:1px dashed color-mix(in srgb,var(--action) 54%,var(--surface));background:color-mix(in srgb,var(--action) 5%,transparent)}
+.fk-subflow-body>.fk-lane-label{margin-bottom:14px;color:var(--action);max-width:var(--card-width);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.fk-wires .fk-call-links{stroke:var(--action);stroke-width:1.6;stroke-dasharray:5 4}
 #fk-diagram .fk-node[aria-current=step]{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring);background:color-mix(in srgb,var(--surface) 94%,var(--ring))}
 #fk-diagram .fk-node:focus-visible{outline:2px dashed var(--ring);outline-offset:3px}
 .fk-node-kind{font-size:11px;font-weight:600;color:var(--muted-ink);line-height:1.35}
@@ -115,7 +157,7 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 .fk-diagram-scroll{cursor:grab;touch-action:pan-x pan-y;scrollbar-color:var(--rail) transparent}
 .fk-diagram-scroll:active{cursor:grabbing}
 .fk-diagram-scroll:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
-.fk-node,.fk-open{cursor:pointer}
+button.fk-node,.fk-open{cursor:pointer}
 .fk-properties{cursor:text}
 #fk-locate{display:inline-flex;align-items:center;gap:5px;min-height:30px;border:0;border-radius:6px;padding:4px 8px;background:transparent;color:var(--text);font:600 12px/1.3 var(--fk-ui-font)}
 #fk-locate:hover{background:var(--paper)}

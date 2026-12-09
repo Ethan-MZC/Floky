@@ -126,6 +126,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
       title=document.querySelector('#header-title-input')?.value || document.title;
       port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,
+        subflow:diagram.subflowChange,
         scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
       lastGraph=graph;changedCards.clear();
     }
@@ -155,7 +156,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       const target=typeof event.control==='string' && /^fk-step-\d+(?:-open)?$/.test(event.control)
         ? ui.getElementById(event.control) : controls.get(event.control);
       if(!target || !section.contains(target) || target.closest('[hidden],:disabled') || target.id!=='off' && ui.querySelector('dialog[open]')) return;
-      if(event.type==='open-step' && target.matches('button.fk-node') && ui.getElementById(target.id+'-open')) {
+      if(event.type==='toggle-subflow' && target.matches('button.fk-subflow')) {
+        diagram.toggleSubflow(target.id);
+      } else if(event.type==='open-step' && target.matches('button.fk-node') && ui.getElementById(target.id+'-open')) {
         diagram.openStep(target.id);
       } else if(event.type==='input' && target.matches('input[role=combobox]')) {
         target.value=event.value;acknowledged=event.revision;
