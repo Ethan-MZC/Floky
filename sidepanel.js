@@ -28,13 +28,16 @@ const svgTags=new Set(['svg','path','circle']);
 const viewportLayers=new Set(['fk-wires','fk-overview','fk-map-space']);
 let port,revision=0,stopped=false,retry,lastSelected,lastStep,lastReveal,panelGraph;
 let flowUrl='',armedStep=null,boundDocument=null,connection=0,restoreDiagram=false;
+let subflowRevision=0,clickTimer;
 function requestDiagram() {
   const control=ui.getElementById('diagram')?.flokyControl;
   if(control) port?.postMessage({type:'click',control,flowUrl});
 }
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram);
 function updateHint() {
-  resumeHint.textContent=armedStep && ui.activeElement?.id===armedStep && ui.getElementById(armedStep+'-open')
+  resumeHint.textContent=ui.activeElement?.matches('button.fk-subflow') ? ui.activeElement.title :
+    ui.activeElement?.matches('button.fk-substep') ? ui.getElementById(ui.activeElement.id+'-open')?.title :
+    armedStep && ui.activeElement?.id===armedStep && ui.getElementById(armedStep+'-open')
     ? chrome.i18n.getMessage('diagramEnterHint') : resumeText;
   resumeHint.hidden=!port || content.hidden || !ui.getElementById('layout') || !document.hasFocus() ||
     !!ui.activeElement?.matches('input[role=combobox]');
@@ -98,13 +101,19 @@ async function connect() {
   channel.onMessage.addListener(message=>{
     if(port!==channel) return;
     if(message.opening) {
-      if(document.hidden) return;
-      const finder=message.finder && ui.querySelector('#finder:not([hidden]) input[role=combobox]');
-      if(finder && !content.hidden && !ui.activeElement) {
-        finder.focus({preventScroll:true});
-        if(message.selection) finder.setSelectionRange(...message.selection);
+      function ready() {
+        if(port!==channel || stopped) return;
+        const finder=message.finder && ui.querySelector('#finder:not([hidden]) input[role=combobox]');
+        if(finder && !content.hidden && !ui.activeElement) {
+          finder.focus({preventScroll:true});
+          if(message.selection) finder.setSelectionRange(...message.selection);
+        }
+        channel.postMessage({type:'ready'});
       }
-      port?.postMessage({type:'ready'});return;
+      // Chrome can connect a newly created panel before it becomes visible.
+      if(document.hidden) document.addEventListener('visibilitychange',ready,{once:true});
+      else ready();
+      return;
     }
     flowUrl=message.flowUrl;
     const scheme=message.palette?.scheme || message.scheme;
@@ -149,7 +158,16 @@ async function connect() {
     const pane=ui.querySelector('.fk-diagram-scroll');
     viewport.update(pane,!!message.graph || message.cards.length>0 || themeChanged);
     if(pane) pane.tabIndex=0;
-    if(current && (lastStep!==current.id || lastReveal!==message.reveal)) centerStep(current,!lastStep);
+    const change=message.subflow;
+    const anchor=message.graph && change?.revision!==subflowRevision && change?.anchor && ui.getElementById(change.anchor);
+    if(message.graph) subflowRevision=change?.revision || 0;
+    const followPreview=current && lastReveal!==message.reveal && current.id===change?.caller &&
+      current.matches('button.fk-subflow[aria-expanded=true]');
+    if(followPreview) revealSubflow(current,true,false,true);
+    else if(anchor) revealSubflow(anchor,change.open,change.animate);
+    // Studio follows a preview selection without pulling the panel back to
+    // the call card in the middle of its glide to the right-hand branch.
+    else if(current && current.id!==change?.caller && (lastStep!==current.id || lastReveal!==message.reveal)) centerStep(current,!lastStep);
     else if(pane && !current && !lastStep && pane!==lastPane) {
       const first=pane.querySelector('.fk-node');
       if(first) centerStep(first,true);
@@ -180,6 +198,7 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   if(area==='session' && changes[bindingKey]) connect();
 });
 function waiting() {
+  clearTimeout(clickTimer);stopGlide();subflowRevision=0;
   viewport.update(null);
   lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
   workspace.bind('', '');
@@ -189,9 +208,72 @@ function waiting() {
   const note=document.createElement('p');note.setAttribute('role','status');note.textContent=chrome.i18n.getMessage('panelWaiting');
   content.replaceChildren(note);
 }
-let lastPane,pan;
+let lastPane,pan,glideFrame=0;
 const viewport=globalThis.flokyDiagramViewport(host,ui);
+function stopGlide() {
+  cancelAnimationFrame(glideFrame);glideFrame=0;
+}
+// Move both axes on one timeline even for calls many screens apart. A new
+// destination starts at the current position, and manual input always wins.
+function glideTo(pane,left,top,motion) {
+  stopGlide();
+  const x=pane.scrollLeft,y=pane.scrollTop;
+  const dx=Math.max(0,Math.min(x+left,pane.scrollWidth-pane.clientWidth))-x;
+  const dy=Math.max(0,Math.min(y+top,pane.scrollHeight-pane.clientHeight))-y;
+  const screens=Math.hypot(dx/pane.clientWidth,dy/pane.clientHeight);
+  if(!motion || screens<.015) {
+    pane.scrollTo({left:x+dx,top:y+dy,behavior:'instant'});return;
+  }
+  const duration=Math.min(680,240+145*Math.sqrt(screens));
+  let start;
+  function tick(now) {
+    glideFrame=0;
+    if(!pane.isConnected || !pane.clientWidth) return;
+    start??=now;
+    const t=Math.min(1,(now-start)/duration),progress=t*t*(3-2*t);
+    pane.scrollTo({left:x+dx*progress,top:y+dy*progress,behavior:'instant'});
+    if(t<1) glideFrame=requestAnimationFrame(tick);
+  }
+  glideFrame=requestAnimationFrame(tick);
+}
+for(const type of ['pointerdown','wheel','keydown','touchstart'])
+  ui.addEventListener(type,stopGlide,{capture:true,passive:true});
+function revealSubflow(card,open,animate,revisit=false) {
+  const pane=card.closest('.fk-diagram-scroll');
+  if(!pane.clientWidth) return;
+  const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const body=open && ui.getElementById(card.id+'-body');
+  if(body && !revisit) viewport.fitPreview(card,body);
+  const area=pane.getBoundingClientRect(),rect=card.getBoundingClientRect();
+  if(!revisit) {armedStep=card.id;card.focus({preventScroll:true});}
+  let left=rect.left-area.left+(rect.width-pane.clientWidth)/2;
+  let top=rect.top-area.top-(open?24:(pane.clientHeight-rect.height)/2);
+  if(body) {
+    const branch=body.getBoundingClientRect();
+    if(branch.top-rect.top>pane.clientHeight/3) top=branch.top-area.top-24;
+    // Keep the caller alongside the first child when both fit. On a narrow
+    // panel pan to the branch, with the caller still available via the path.
+    const first=body.querySelector('.fk-node,.fk-empty').getBoundingClientRect();
+    const right=branch.right-rect.left+48<=pane.clientWidth ? branch.right : first.right;
+    left=right-rect.left+48<=pane.clientWidth ? (rect.left+right-pane.clientWidth)/2-area.left :
+      first.left-area.left+(first.width-pane.clientWidth)/2;
+    const path=ui.querySelector('.fk-path');
+    path.scrollTop=path.scrollHeight;
+    const tab=ui.querySelector('.fk-preview-tab [aria-controls="'+body.id+'"]');
+    tab?.scrollIntoView({block:'nearest',inline:'nearest',behavior:motion?'smooth':'instant'});
+  }
+  if(body && motion && animate) {
+    // Keep measured card geometry fixed while the preview opens to the right.
+    body.animate([{clipPath:'inset(0 100% 0 0)',opacity:0},{clipPath:'inset(0)',opacity:1}],
+      {duration:500,easing:'cubic-bezier(.22,.7,.3,1)'});
+    for(const [index,child] of [...body.querySelectorAll('.fk-card-box')].slice(0,10).entries())
+      child.animate([{opacity:0,clipPath:'inset(0 80% 0 0)'},{opacity:1,clipPath:'inset(0)'}],
+        {delay:70+index*32,duration:240,easing:'ease-out',fill:'backwards'});
+  }
+  glideTo(pane,left,top,motion);
+}
 function centerStep(card,instant=false) {
+  stopGlide();
   const pane=card.closest('.fk-diagram-scroll'),box=pane.getBoundingClientRect(),node=card.getBoundingClientRect();
   pane.scrollBy({top:node.top-box.top+(node.height-pane.clientHeight)/2,
     left:node.left-box.left+(node.width-pane.clientWidth)/2,
@@ -209,7 +291,16 @@ ui.addEventListener('pointermove',event=>{
   if(pan?.id===event.pointerId) pan.pane.scrollTo(pan.left+pan.x-event.clientX,pan.top+pan.y-event.clientY);
 });
 ui.addEventListener('lostpointercapture',event=>{if(pan?.id===event.pointerId) pan=null;});
+function toggleSubflow(card) {
+  clearTimeout(clickTimer);
+  port?.postMessage({type:'toggle-subflow',control:card.id,flowUrl});
+}
+ui.addEventListener('dblclick',event=>{
+  const card=event.target.closest('button.fk-subflow');
+  if(card && !event.button) {event.preventDefault();toggleSubflow(card);}
+});
 ui.addEventListener('click',event=>{
+  clearTimeout(clickTimer);
   if(event.target.closest('#fk-locate')) {
     const current=ui.querySelector('.fk-node[aria-current=step]');
     if(current) centerStep(current);
@@ -219,6 +310,24 @@ ui.addEventListener('click',event=>{
   if(control && !control.matches('input[role=combobox]')) {
     armedStep=control.matches('.fk-node') ? control.id : null;
     updateHint();
+    if(control.matches('.fk-preview-tab [aria-controls]')) {
+      const body=ui.getElementById(control.getAttribute('aria-controls'));
+      const card=body?.previousElementSibling?.querySelector('button.fk-subflow');
+      if(card) revealSubflow(card,true,false,true);
+    }
+    if(control.matches('button.fk-subflow')) {
+      if(control.classList.contains('fk-substep') && !event.detail) {toggleSubflow(control);return;}
+      // A Studio selection recenters the map and can move the second click
+      // off the card. Let a double-click finish before forwarding a single.
+      if(event.detail) {
+        const id=control.id,url=flowUrl;
+        if(event.detail===1) clickTimer=setTimeout(()=>{
+          if(armedStep===id && flowUrl===url && ui.getElementById(id)?.matches('button.fk-subflow'))
+            port?.postMessage({type:'click',control:id,flowUrl});
+        },320);
+        return;
+      }
+    }
     if(control.matches('summary')) event.preventDefault();
     const finder=control.id==='layout' && ui.querySelector('#finder:not([hidden]) input[role=combobox]');
     const selection=finder ? [finder.selectionStart,finder.selectionEnd,finder.selectionDirection] : null;
@@ -230,9 +339,15 @@ ui.addEventListener('input',event=>{
 });
 ui.addEventListener('keydown',event=>{
   const card=event.target.closest('.fk-node');
-  if(event.key==='Enter' && !event.isComposing && event.keyCode!==229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
-      card && armedStep===card.id && !content.hidden && ui.getElementById(card.id+'-open')) {
+  if(card?.matches('button.fk-subflow') && event.key==='Enter' && !event.isComposing &&
+      !event.altKey && !event.shiftKey && (event.ctrlKey || event.metaKey || card.classList.contains('fk-substep'))) {
     event.preventDefault();
+    if(!event.repeat) toggleSubflow(card);
+    return;
+  }
+  if(event.key==='Enter' && !event.isComposing && event.keyCode!==229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      card && !card.classList.contains('fk-substep') && armedStep===card.id && !content.hidden && ui.getElementById(card.id+'-open')) {
+    event.preventDefault();clearTimeout(clickTimer);
     if(!event.repeat) port?.postMessage({type:'open-step',control:card.id,flowUrl});
     return;
   }

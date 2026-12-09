@@ -98,7 +98,7 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram)=>{
     entries.push({role,text});entries=entries.slice(-60);redraw();save();
   }
   function answer(question,graph) {
-    const cards=Array.from(graph.querySelectorAll('button.fk-node'));
+    const cards=Array.from(graph.querySelectorAll('button.fk-node:not(.fk-substep)'));
     const number=question.match(/(?:#\s*|\bstep\s+|^\s*)(\d+)\b|(\d+)\s*번/i);
     if(number || question===msg('chatSelection') || /selected|current step|선택|현재 단계/i.test(question)) {
       const card=number ? cards.find(n=>n.querySelector('.fk-step-number')?.textContent===(number[1] || number[2])) : graph.querySelector('.fk-node[aria-current=step]');

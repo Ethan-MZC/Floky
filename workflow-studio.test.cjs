@@ -9,7 +9,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 (async()=>{
   const ctx=await chromium.launchPersistentContext('',{
     channel:'chromium',executablePath:process.env.FK_BROWSER,headless:true,
-    locale, viewport:null,args:['--window-size=1280,900','--lang='+locale,'--enable-unsafe-extension-debugging','--load-extension='+extension],ignoreDefaultArgs:['--disable-extensions']
+    // Extensions.loadUnpacked below installs the extension once. Loading it
+    // during startup too can leave Playwright holding a stopped worker.
+    locale, viewport:null,args:['--window-size=1280,900','--lang='+locale,'--enable-unsafe-extension-debugging'],ignoreDefaultArgs:['--disable-extensions']
   });
   try {
     const dev=await ctx.browser().newBrowserCDPSession();
@@ -162,7 +164,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForTimeout(650);
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
     console.log('PASS native diagram reconnects across Flow switches, per-flow chat and draft restore, execution return and explicit off');
-    await page.goto(fixture);
+    const rootFlow='a'.repeat(32);
+    await page.goto(fixture+'?sysId='+rootFlow);
     await page.evaluate(()=>{
       document.body.innerHTML=`<main id="app-floweditor"><section class="trigger-section"><article class="componentInstance"><a id="flow_trigger_expand_form">Record Created</a></article></section>
         <div class="actionContainer"><div class="stage-container"><button id="addStageBtn-1">Review</button></div>
@@ -359,7 +362,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       document.querySelector('.actionContainer').innerHTML=`<div role="tree">
         <div role="treeitem" aria-level="1" data-step-id="loop" data-logic-type="for_each">For Each item</div>
         <div role="treeitem" aria-level="2" class="instance-type-action">If needed, notify owner</div>
-        <div role="treeitem" aria-level="1" class="instance-type-subflow">Audit</div></div>
+        <div role="treeitem" aria-level="1" class="instance-type-subflow" data-step-id="audit">Audit</div></div>
         <article data-step-id="parallel" data-logic-type="parallel">In parallel
           <article data-step-id="one">Notify team</article><article data-step-id="two">Update record</article></article>
         <div data-error-handler><article data-step-id="error">Send incident</article></div>`;
@@ -369,6 +372,249 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await panel.locator('.fk-subflow .fk-node-title').textContent(),'Audit');
     assert.deepEqual(await panel.locator('.fk-parallel-lanes > .fk-lane .fk-node-title').allTextContents(),['Notify team','Update record']);
     assert.equal(await panel.locator('.fk-graph > .fk-lane-label + .fk-sequence .fk-node-title').textContent(),'Send incident');
+    {
+      const audit='b'.repeat(32),verify='c'.repeat(32);
+      const action='sys_hub_action_instance_v2',logic='sys_hub_flow_logic_instance_v2',call='sys_hub_sub_flow_instance_v2';
+      const ref=(value,display_value)=>({value,display_value});
+      const packed=entries=>require('node:zlib').gzipSync(JSON.stringify(entries)).toString('base64');
+      const definitions=[
+        {flow:rootFlow,sys_class_name:call,ui_id:'audit',subflow:ref(audit,'Audit')},
+        {flow:rootFlow,sys_class_name:call,ui_id:'repeat',subflow:ref(audit,'Audit')},
+        {flow:audit,sys_class_name:call,ui_id:'check',order:'2',parent_ui_id:'branch',subflow:ref(verify,'Verify')},
+        {flow:audit,sys_class_name:logic,ui_id:'branch',order:'1',logic_definition:ref('if','If'),
+          values:JSON.stringify([{name:'condition',value:'{{subflow.status}}=pending^ORpriority=1^active=true^NQcount>3'}])},
+        {flow:audit,sys_class_name:action,ui_id:'after',order:'10',action_type_parent:ref('log','Log'),comment:'Audit complete',
+          values:packed([{name:'message',parameter:{label:'Message'},value:'{{check.output}}'},
+            {name:'variables',children:[{parameter:{label:'Enabled'},value:false},{name:'Count',value:0}]},
+            {name:'fields',parameter:{type:'template_value'},value:'status=open^notes=a^^b'},
+            {name:'api_key',value:'must-not-be-shown'},{name:'dynamic',scriptActive:true,value:'doNotRun()'}])},
+        {flow:verify,sys_class_name:call,ui_id:'again',order:'1',subflow:ref(audit,'Audit')},
+        {flow:verify,sys_class_name:logic,ui_id:'done',order:'2',logic_definition:ref('end','End'),values:'not-valid-data'}
+      ];
+      const api=/\/api\/now\/table\/sys_hub_/;
+      const requests=[];
+      let denied=true;
+      await ctx.route(api,async route=>{
+        const req=route.request(),url=new URL(req.url()),table=url.pathname.split('/').pop();
+        const params=url.searchParams,fields=params.get('sysparm_fields').split(',');
+        const [flow,uid]=params.get('sysparm_query').split('^').map(part=>part.split('=')[1]);
+        requests.push([req.method(),url.origin,flow,table,fields]);
+        if(denied) return route.fulfill({status:403,body:''});
+        const records=definitions.filter(r=>r.flow===flow && (!uid || uid===r.ui_id) &&
+          (table==='sys_hub_flow_component' || table===r.sys_class_name));
+        await route.fulfill({json:{result:records.map(row=>Object.fromEntries(fields.map(key=>
+          [key,typeof row[key]==='object'?row[key]:ref(row[key] ?? '',row[key] ?? '')])))}});
+      });
+      const doubleClickCall=selector=>whenDiagram((g,selector)=>{
+        const card=g.querySelector(selector);
+        if(!card) return false;
+        for(const [type,detail] of [['click',1],['click',2],['dblclick',2]])
+          card.dispatchEvent(new MouseEvent(type,{bubbles:true,detail}));
+        return true;
+      },selector);
+      const startUrl=page.url();
+      const callLayout=g=>{
+        const call=g.querySelector('button.fk-subflow'),next=call.closest('.fk-unit').nextElementSibling.querySelector('.fk-node');
+        const a=call.getBoundingClientRect(),b=next.getBoundingClientRect();
+        return [b.x-a.x,b.top-a.bottom];
+      };
+      const beforeExpansion=await whenDiagram(callLayout);
+      await doubleClickCall('button.fk-subflow');
+      await whenDiagram(g=>/access|조회 권한/.test(g.querySelector('.fk-diagram-notice').textContent));
+      assert.equal(await panel.locator('.fk-substep').count(),0);
+      denied=false;
+      // Observe the animation on the first rendered frame, independent of
+      // how long the simulated ServiceNow lookup takes.
+      const expandWithMotion=reduce=>inSidePanel(async send=>{
+        await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:reduce?'reduce':'no-preference'}]});
+        try {
+          const expression=`new Promise(resolve=>{
+            const graph=${nativeGraph},card=graph.querySelector('button.fk-subflow');
+            const observer=new MutationObserver(()=>{
+              const body=graph.querySelector('.fk-subflow-body');
+              if(!body) return;
+              observer.disconnect();
+              resolve(body.getAnimations().some(a=>a.effect.getKeyframes()[0].clipPath?.includes('100%')));
+            });
+            observer.observe(graph,{subtree:true,childList:true});
+            card.focus();
+            card.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key:'Enter',ctrlKey:true}));
+          })`;
+          return (await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true})).result.value;
+        } finally {await send('Emulation.setEmulatedMedia',{features:[]});}
+      });
+      assert.equal(await expandWithMotion(false),true);
+      assert.deepEqual(await whenDiagram(g=>g.querySelector('.fk-true .fk-substep.fk-subflow') &&
+        [...g.querySelectorAll('.fk-substep .fk-node-title')].map(n=>n.textContent)),['If','Verify','Log']);
+      assert(await whenDiagram(g=>g.querySelector('.fk-subflow-body .fk-node-annotation')?.textContent==='Audit complete' &&
+        g.querySelector('.fk-path [aria-current=page]')?.textContent==='Audit' &&
+        g.querySelector('button.fk-subflow').getAttribute('aria-expanded')==='true'));
+      const loaded=requests.length;
+      await page.waitForFunction(()=>document.querySelector('[data-step-id=audit][data-floky-diagram-selected]'));
+      assert.equal(await whenDiagram(g=>g.querySelector('#fk-subflow-refresh:not([hidden])')?.textContent),
+        ui('Refresh','새로고침'));
+      await inSidePanel(nativeGraph+".querySelector('.fk-substep.fk-if').click()");
+      assert.equal(await whenDiagram(g=>g.querySelector('.fk-subflow-body .fk-prop-condition')?.textContent),
+        '(Subflow → status = pending\nOR priority = 1)\nAND active = true\nOR\ncount > 3');
+      await inSidePanel(nativeGraph+".querySelector('.fk-substep.fk-action + .fk-open').click()");
+      assert.deepEqual(await whenDiagram(g=>g.querySelector('.fk-substep.fk-action[aria-expanded=true]') &&
+        [...g.querySelectorAll('.fk-subflow-body dd')].map(el=>el.textContent)),
+        ['#2 Verify → output','false','0','status = open\nnotes = a^b','••••••','[Script]']);
+      assert.equal(loaded,requests.length);
+      await doubleClickCall('.fk-substep.fk-subflow');
+      await whenDiagram(g=>g.querySelectorAll('.fk-subflow-body').length===2 &&
+        g.querySelector('.fk-path [aria-current=page]').textContent==='Verify');
+      assert.deepEqual(await whenDiagram(callLayout),beforeExpansion);
+      assert(await whenDiagram(g=>{
+        const branches=[...g.querySelectorAll('.fk-subflow-body')];
+        const space=g.querySelector('.fk-map-space').getBoundingClientRect();
+        return g.querySelector('.fk-call-links')?.getAttribute('d')?.split('M').length===3 && branches.every(body=>{
+          const card=body.previousElementSibling.firstElementChild.getBoundingClientRect(),box=body.getBoundingClientRect();
+          const label=body.firstElementChild.getBoundingClientRect();
+          return box.left>card.right && Math.abs(label.top+label.height/2-card.top-card.height/2)<2 &&
+            space.right>=box.right && space.bottom>=box.bottom;
+        });
+      }));
+      await inSidePanel(nativeGraph+".querySelector('.fk-substep.fk-end').click()");
+      await whenDiagram(g=>g.querySelector('.fk-subflow-body .fk-prop-empty')?.textContent);
+      assert.equal(await panel.locator('.fk-subflow-body .fk-properties').count(),3);
+      await doubleClickCall('.fk-subflow-body .fk-subflow-body button.fk-subflow');
+      await whenDiagram(g=>/already appears|이미 포함/.test(g.querySelector('.fk-diagram-notice').textContent));
+      await inSidePanel(nativeGraph+".querySelector('.fk-path button:last-of-type').click()");
+      await whenDiagram(g=>g.querySelectorAll('.fk-subflow-body').length===1 &&
+        g.querySelector('.fk-path [aria-current=page]').textContent==='Audit');
+      await page.evaluate(()=>{
+        const list=document.querySelector('.actionContainer');
+        for(let i=0;i<55;i++) list.insertAdjacentHTML('beforeend','<article data-step-id="spacer'+i+'">Review '+i+'</article>');
+        list.insertAdjacentHTML('beforeend','<article data-step-id="repeat" class="instance-type-subflow">Audit</article>');
+      });
+      await whenDiagram(g=>g.querySelectorAll('button.fk-subflow:not(.fk-substep)').length===2);
+      const beforeRepeat=requests.length;
+      await doubleClickCall('button.fk-subflow:not(.fk-substep)[aria-expanded=false]');
+      await whenDiagram(g=>g.querySelectorAll('.fk-preview-tab').length===2 &&
+        g.querySelectorAll('.fk-subflow-body').length===2);
+      assert(await whenDiagram(g=>{
+        const [a,b]=[...g.querySelectorAll('.fk-subflow-body')].map(body=>body.getBoundingClientRect());
+        const names=[...g.querySelectorAll('.fk-preview-tab button:first-child')].map(el=>el.textContent);
+        return a.bottom<b.top && names[0]!==names[1] && names.every(name=>name.endsWith('Audit'));
+      }));
+      const both=requests.length;
+      assert.equal(both,beforeRepeat,'a second call site must reuse the definition without a lookup');
+      await page.waitForFunction(()=>document.querySelector('[data-step-id=repeat][data-floky-diagram-selected]'));
+      const travel=await inSidePanel(`new Promise(resolve=>{
+        const g=${nativeGraph},pane=g.querySelector('.fk-diagram-scroll');
+        pane.scrollTop=pane.scrollHeight;
+        const start=pane.scrollTop,frames=new Set(),time=performance.now();
+        const child=g.querySelector('.fk-substep');
+        g.querySelector('.fk-preview-tab button').click();
+        const sample=now=>{
+          frames.add(pane.scrollTop);
+          if(now-time<850) return requestAnimationFrame(sample);
+          resolve([(start-pane.scrollTop)/pane.clientHeight,frames.size,child.isConnected]);
+        };
+        requestAnimationFrame(sample);
+      })`);
+      assert(travel[0]>2 && travel[1]>3 && travel[2],'smooth long-distance tab switch without graph replacement: '+travel);
+      await whenDiagram(g=>g.querySelector('.fk-preview-tab:first-child [aria-pressed=true]') &&
+        g.querySelector('button.fk-subflow[aria-current=step]')===g.querySelector('button.fk-subflow'));
+      await page.waitForFunction(()=>document.querySelector('[data-step-id=audit][data-floky-diagram-selected]'));
+      // Real board clicks must follow the call site, even for two identical
+      // definitions and when clicking the same step again after panning away.
+      const followBoardCall=async (id,index)=>{
+        await page.locator('[data-step-id='+id+']').click();
+        await whenDiagram((g,index)=>{
+          const card=g.querySelectorAll('button.fk-subflow:not(.fk-substep)')[index];
+          const active=g.querySelector('.fk-preview-tab [aria-pressed=true]');
+          const body=g.getRootNode().getElementById(card.id+'-body');
+          const area=g.querySelector('.fk-diagram-scroll').getBoundingClientRect();
+          const first=body.querySelector('.fk-substep').getBoundingClientRect();
+          return active?.getAttribute('aria-controls')===body.id && card.matches('[aria-current=step]') &&
+            first.top>=area.top && first.bottom<=area.bottom && first.left>=area.left && first.right<=area.right;
+        },index);
+      };
+      await followBoardCall('repeat',1);
+      await inSidePanel(nativeGraph+".querySelector('.fk-diagram-scroll').scrollTo(0,0)");
+      await followBoardCall('repeat',1);
+      await followBoardCall('audit',0);
+      assert.equal(requests.length,both,'board clicks should reuse the open preview');
+      await inSidePanel(nativeGraph+".querySelector('.fk-preview-tab:last-child button:last-child').click()");
+      await whenDiagram(g=>g.querySelectorAll('.fk-subflow-body').length===1 &&
+        g.querySelectorAll('.fk-subflow-body .fk-properties').length===2);
+      await page.locator('[data-step-id=repeat]').click();
+      await whenDiagram(g=>g.querySelector('button.fk-subflow[aria-current=step][aria-expanded=false]') &&
+        g.querySelectorAll('.fk-subflow-body').length===1);
+      assert.equal(both,requests.length);
+      await inSidePanel(nativeGraph+".querySelector('.fk-path button').click()");
+      await whenDiagram(g=>g.querySelector('.fk-path').hidden && !g.querySelector('.fk-substep'));
+      assert.equal(await expandWithMotion(true),false);
+      assert.equal(requests.length,both,'reopening a collapsed preview uses the same source data');
+      await doubleClickCall('button.fk-subflow');
+      await whenDiagram(g=>!g.querySelector('.fk-subflow-body') && !g.querySelector('.fk-diagram-heading').hidden);
+      assert.equal(page.url(),startUrl);
+      assert(requests.every(([method,origin,,,fields])=>method==='GET' && origin===new URL(startUrl).origin &&
+        fields.every(field=>!/(?:script|input|output)/.test(field))));
+      assert.deepEqual(requests.filter(r=>r[2]===rootFlow).map(r=>r[3]),[call,call],'one rejected lookup and one retry');
+      assert.deepEqual(requests.filter(r=>r[3]==='sys_hub_flow_component').map(r=>r[2]),[audit,verify]);
+      // A new diagram is a fresh read. Even simultaneous opens share in-flight
+      // requests, but each call site gets its own expandable fields.
+      const toggleDiagram=()=>inSidePanel(nativeUi+".getElementById('diagram').click()");
+      await toggleDiagram();await whenDiagram(g=>g.hidden);
+      await toggleDiagram();await whenDiagram(g=>!g.hidden && g.querySelectorAll('button.fk-subflow').length===2);
+      await whenDiagram(g=>{
+        for(const card of g.querySelectorAll('button.fk-subflow')) card.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+        return true;
+      });
+      await whenDiagram(g=>g.querySelectorAll('.fk-subflow-body').length===2);
+      assert.equal(requests.slice(both).filter(r=>r[2]===rootFlow).length,1);
+      assert.equal(requests.slice(both).filter(r=>r[2]===audit).length,4);
+      const refreshPreview=()=>inSidePanel(nativeGraph+".querySelector('#fk-subflow-refresh').click()");
+      await inSidePanel(nativeGraph+".querySelector('.fk-substep.fk-action').click()");
+      await whenDiagram(g=>g.querySelector('.fk-substep.fk-action[aria-expanded=true]'));
+      await doubleClickCall('.fk-substep.fk-subflow');
+      await whenDiagram(g=>g.querySelectorAll('.fk-preview-tab').length===3);
+      await inSidePanel(nativeGraph+".querySelector('.fk-preview-tab:nth-child(2) button').click()");
+      await page.waitForFunction(()=>document.querySelector('[data-step-id=repeat][data-floky-diagram-selected]'));
+      await inSidePanel(nativeGraph+".querySelector('.fk-preview-tab:last-child button').click()");
+      await page.waitForFunction(()=>document.querySelector('[data-step-id=audit][data-floky-diagram-selected]'));
+      await inSidePanel(nativeGraph+".querySelector('.fk-preview-tab:first-child button').click()");
+      await whenDiagram(g=>g.querySelector('.fk-preview-tab:first-child [aria-pressed=true]'));
+      // Both clicks use the same panel snapshot, before a round trip to Studio.
+      await inSidePanel(`(()=>{
+        const tabs=${nativeGraph}.querySelectorAll('.fk-preview-tab [aria-controls]');
+        tabs[1].click();tabs[2].click();
+      })()`);
+      await whenDiagram(g=>g.querySelector('.fk-preview-tab:last-child [aria-pressed=true]') &&
+        g.querySelector('button.fk-subflow[aria-current=step]')===g.querySelector('button.fk-subflow'));
+      await inSidePanel(nativeGraph+".querySelector('.fk-preview-tab:first-child button').click()");
+      await whenDiagram(g=>g.querySelector('.fk-preview-tab:first-child [aria-pressed=true]'));
+      denied=true;
+      await refreshPreview();
+      await whenDiagram(g=>/Refresh failed|새로고침에 실패/.test(g.querySelector('.fk-diagram-notice').textContent));
+      assert.equal(await panel.locator('.fk-subflow-body').count(),3);
+      denied=false;
+      const beforeRefresh=requests.length;
+      const log=definitions.find(row=>row.ui_id==='after');
+      log.comment='Updated audit';log.values=packed([{name:'message',value:'Updated input'}]);
+      await refreshPreview();
+      await whenDiagram(g=>[...g.querySelectorAll('.fk-substep .fk-node-annotation')].filter(n=>n.textContent==='Updated audit').length===2 &&
+        g.querySelector('.fk-subflow-body dd')?.textContent==='Updated input' &&
+        g.querySelectorAll('.fk-subflow-body').length===3 && !g.querySelector('.fk-diagram-notice').textContent);
+      assert.deepEqual(requests.slice(beforeRefresh).map(r=>r[2]),[audit,audit,audit,audit]);
+      await doubleClickCall('button.fk-subflow:not(.fk-substep)');
+      await whenDiagram(g=>g.querySelectorAll('.fk-subflow-body').length===1);
+      await doubleClickCall('button.fk-subflow:not(.fk-substep)');
+      await whenDiagram(g=>[...g.querySelectorAll('.fk-substep .fk-node-annotation')].filter(n=>n.textContent==='Updated audit').length===2);
+      assert.equal(requests.length,beforeRefresh+4,'reopening must use the refreshed cache');
+      console.log('PASS shared Subflow refresh, preserved details and children, failed refresh retry, Studio caller selection');
+      await whenDiagram(g=>{
+        for(const card of g.querySelectorAll('button.fk-subflow:not(.fk-substep)')) card.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+        return true;
+      });
+      await whenDiagram(g=>!g.querySelector('.fk-subflow-body'));
+      await ctx.unroute(api);
+      console.log('PASS shared Subflow cache, concurrent reads, reset on diagram close, smooth long-distance navigation');
+      console.log('PASS right-side nested Subflows, branch order, reduced motion, keyboard, access retry, recursion, breadcrumbs and collapse');
+    }
     await page.evaluate(()=>{
       document.querySelector('.actionContainer').innerHTML=`<article data-step-id="d">If: group empty
         <span class="condition-summary">Look Up Records → Count is 0</span>
@@ -799,25 +1045,31 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const target=targetInfos.find(t=>t.url.startsWith('chrome-extension://'+id+'/sidepanel.html?'));
       assert(target,'native side panel target');
       const {sessionId}=await dev.send('Target.attachToTarget',{targetId:target.targetId});
-      let receive,timer;
-      try {
+      let sequence=0;
+      async function send(method,params) {
+        const id=++sequence;
+        let receive,timer;
         const reply=new Promise((resolve,reject)=>{
-          timer=setTimeout(()=>reject(new Error('No response from native panel')),6000);
+          timer=setTimeout(()=>reject(new Error('No response from native panel for '+(params?.expression || method).slice(-500))),6000);
           receive=event=>{
             if(event.sessionId!==sessionId) return;
             const data=JSON.parse(event.message);
-            if(data.id===1) resolve(data);
+            if(data.id===id) resolve(data);
           };
           dev.on('Target.receivedMessageFromTarget',receive);
         });
-        if(platform) await dev.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id:2,method:'Emulation.setUserAgentOverride',
-          params:{platform,userAgent:await page.evaluate(()=>navigator.userAgent)}})});
-        await dev.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id:1,method:'Runtime.evaluate',
-          params:{expression,returnByValue:true,userGesture:true,awaitPromise:true}})});
-        const response=await reply;
-        assert(!response.error && !response.result.exceptionDetails,JSON.stringify(response));
-        return response.result.result.value;
-      } finally {clearTimeout(timer);dev.off('Target.receivedMessageFromTarget',receive);await dev.send('Target.detachFromTarget',{sessionId});}
+        try {
+          await dev.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id,method,params})});
+          const response=await reply;
+          if(response.error || response.result.exceptionDetails) assert.fail(JSON.stringify(response));
+          return response.result;
+        } finally {clearTimeout(timer);dev.off('Target.receivedMessageFromTarget',receive);}
+      }
+      try {
+        if(platform) await send('Emulation.setUserAgentOverride',{platform,userAgent:await page.evaluate(()=>navigator.userAgent)});
+        if(typeof expression==='function') return await expression(send);
+        return (await send('Runtime.evaluate',{expression,returnByValue:true,userGesture:true,awaitPromise:true})).result.value;
+      } finally {await dev.send('Target.detachFromTarget',{sessionId});}
     }
     const nativeRoot="document.querySelector('main').shadowRoot";
     assert.deepEqual(await panel.locator('header button').evaluateAll(buttons=>buttons.map(button=>[button.id,

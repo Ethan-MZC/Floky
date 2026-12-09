@@ -1,4 +1,4 @@
-importScripts('storage-keys.js','shortcuts.js');
+importScripts('storage-keys.js','shortcuts.js','subflow-reader.js');
 const editorFiles=['storage-keys.js','shortcuts.js','panel-style.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
 const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
@@ -194,6 +194,15 @@ function visibleAssigneeIds() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if(message?.type==='floky-subflow' && sender.tab?.id && sender.documentId &&
+      /^https:\/\/[^/]+\.service-now\.com\//i.test(sender.url || '')) {
+    const {flow,part}=message;
+    if(!/^[a-f0-9]{32}$/i.test(flow) || !['calls','legacyCalls','steps'].includes(part)) return;
+    chrome.scripting.executeScript({target:{tabId:sender.tab.id,documentIds:[sender.documentId]},
+      world:'MAIN',func:readSubflow,args:[flow,part]})
+      .then(results=>respond(results[0]?.result),()=>respond(null));
+    return true;
+  }
   if(sender.tab?.id && message==='floky-editor-ready') {
     Promise.all([chrome.storage.session.set({[editorKey(sender.tab.id)]:sender.documentId}),
       chrome.sidePanel.setOptions({tabId:sender.tab.id,path:panelPath(sender.tab.id),enabled:true})])

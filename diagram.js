@@ -19,6 +19,25 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const keys=new WeakMap();
   const stableIds=new Map();
   let history=new Map(),activeEditor,activeUrl,scan=null;
+  // Key previews by call site, including repeated calls to the same definition.
+  const previews=new Map(),pendingCalls=new Map();
+  // Cache only source data in this editor document. Each expansion builds
+  // fresh display nodes so focus, expanded inputs and descendants stay local.
+  const subflowReads=new Map(),refreshes=new Map();
+  let previewCaller=null,refreshedFlow=null,refreshTimer;
+  let path=[],subflowRevision=0,anchor=null,animatePreview=false,detailRevision=0;
+  const expanded=id=>previews.get(id);
+  const ownerOfStep=id=>[...previews.values()].find(level=>level.nodes.has(id));
+  function routeTo(level) {
+    const route=[];
+    for(;level;level=level.parent) route.unshift(level);
+    return route;
+  }
+  function resetSubflows() {
+    path=[];pendingCalls.clear();previews.clear();subflowReads.clear();anchor=null;
+    refreshes.clear();clearTimeout(refreshTimer);refreshedFlow=previewCaller=null;
+    notice.textContent='';renderPath();
+  }
   const failedFolds=new Set();
   let serial=0,targets=new Map(),highlight=null,followRevision=0,jump=null,detailTarget=null,detailWasVisible=false;
   const notice=document.createElement('div');notice.className='fk-diagram-notice';notice.setAttribute('role','status');
@@ -164,6 +183,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const editor=ancestor(current,el=>editors.includes(el)) || editors.find(el=>el.getClientRects().length);
     if(activeEditor!==editor || activeUrl!==location.href) {
       scan?.abort();jump?.abort();jump=null;
+      resetSubflows();
       activeEditor=editor;activeUrl=location.href;stableIds.clear();history.clear();failedFolds.clear();
     }
     const items=new Set(navigable);
@@ -286,6 +306,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const node={id,kind,label:label || 'Step',number:stepNumber,
         notes,children:[],canOpen:!!opener || !!surfaces.length,
         details:hasDetails ? properties(surfaces,el,ownerOf,context) : null};
+      if(kind==='subflow') node.call=el.querySelector('[data-instanceid]')?.dataset.instanceid ||
+        instance?.replace(/_actionUiUId$/i,'');
       models.set(el,node);
       if(el.matches('.sandwich-top') && el.id) loopHeaders.set(el.id,el);
       for(const id of [el.dataset.stepId,el.dataset.actionInstanceId,el.id]) if(id) byId.set(id,el);
@@ -451,12 +473,26 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     return fields;
   }
   function card(node) {
-    const el=document.createElement('button');el.type='button';el.id=node.id;
-    el.className='fk-node fk-'+node.kind;
+    const passive=node.remote && node.kind!=='subflow' && !node.canOpen;
+    const el=document.createElement(passive?'div':'button');el.id=node.id;
+    if(!passive) el.type='button';
+    el.className='fk-node fk-'+node.kind+(node.remote?' fk-substep':'');
+    if(node.remote && node.canOpen && node.kind!=='subflow') {
+      el.setAttribute('aria-expanded',String(!!node.details));
+      if(node.details) el.setAttribute('aria-controls',node.id+'-properties');
+    }
+    if(node.kind==='subflow') {
+      const open=!!expanded(node.id);
+      el.setAttribute('aria-expanded',String(open));
+      if(open) el.setAttribute('aria-controls',node.id+'-body');
+      el.title=msg(open?'subflowCollapse':'subflowExpand');
+      el.setAttribute('aria-description',el.title);
+    }
     const type=document.createElement('span');type.className='fk-node-kind';
     type.textContent=node.kind==='end' && !/^end flow$/i.test(node.label) ? 'End Flow' : kindNames[node.kind] || 'Flow Logic';
     const title=document.createElement('span');title.className='fk-node-title';title.textContent=node.label;
     el.append(type,title);
+    if(node.note) el.append(block('fk-node-annotation',node.note));
     if(node.number) {
       const number=document.createElement('span');number.className='fk-step-number';number.textContent=String(node.number);
       el.prepend(number);
@@ -465,7 +501,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const box=block('fk-card-box');box.append(el);
     if(node.canOpen) {
       const open=document.createElement('button');open.type='button';open.className='fk-open';open.id=node.id+'-open';
-      open.title=chrome.i18n.getMessage(node.details?'diagramHideDetails':'diagramOpenDetails',node.label);
+      open.title=chrome.i18n.getMessage(node.details?'diagramHideDetails':node.remote?'subflowDetails':'diagramOpenDetails',node.label);
       open.setAttribute('aria-label',open.title);open.setAttribute('aria-expanded',String(!!node.details));
       open.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
       box.append(open);
@@ -473,22 +509,33 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         const info=block('fk-properties');info.id=node.id+'-properties';open.setAttribute('aria-controls',info.id);
         const title=(kindNames[node.kind] || 'Flow Logic')+' Properties';
         info.setAttribute('role','group');info.setAttribute('aria-label',title);info.append(block('fk-prop-heading',title));
-        const meta=node.details.filter(row=>row.meta),inputs=node.details.filter(row=>!row.meta);
+        const meta=node.details.filter(row=>row.meta),inputs=node.details.filter(row=>!row.meta && !(node.remote && row.condition));
         if(meta.length) info.append(fieldList(meta));
         const notes=node.notes.filter(note=>!inputs.some(row=>row.condition && row.value===note));
+        if(node.remote) for(const row of node.details) if(row.condition) notes.push(row.value);
         if(notes.length) {
           info.append(block('fk-prop-section','Conditions'));
           for(const note of notes) info.append(block('fk-prop-condition',note));
         }
         if(inputs.length) info.append(block('fk-prop-section','Inputs'),fieldList(inputs));
-        if(!node.details.length && !node.notes.length) info.append(block('fk-prop-empty',msg('diagramNoDetails')));
+        if(node.unavailable) info.append(block('fk-prop-empty',msg('subflowUnavailable')));
+        else if(!node.details.length && !node.notes.length) info.append(block('fk-prop-empty',msg('diagramNoDetails')));
         box.append(info);
       }
     }
     return box;
   }
   const legend=block('fk-legend');
-  legend.append(block('fk-diagram-heading',msg('flowDiagram')));
+  const heading=block('fk-diagram-heading',msg('flowDiagram'));
+  const crumbs=block('fk-path');crumbs.hidden=true;crumbs.setAttribute('role','navigation');
+  crumbs.setAttribute('aria-label',msg('subflowPath'));
+  const pathRow=block('fk-path-row'),reload=document.createElement('button');
+  reload.id='fk-subflow-refresh';reload.type='button';
+  reload.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.4 5M20 4v6h-6"/></svg><span aria-live="polite"></span>';
+  reload.hidden=true;pathRow.append(crumbs,reload);
+  const tabs=block('fk-previews');tabs.hidden=true;tabs.setAttribute('role','group');
+  tabs.setAttribute('aria-label',msg('subflowOpenList'));
+  legend.append(heading,pathRow,tabs);
   const types=block('fk-legend-types');types.setAttribute('role','group');types.setAttribute('aria-label',msg('diagramLegend'));
   types.append(block('fk-key fk-action','Action'),block('fk-key fk-logic','Flow Logic'),block('fk-key fk-end','End Flow'));
   const locate=document.createElement('button');locate.id='fk-locate';locate.type='button';
@@ -504,13 +551,246 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   view.addEventListener('click',event=>{
     const control=event.target.closest('button');
     if(!control) return;
+    if(control===reload) {refreshDefinition();return;}
+    if(crumbs.contains(control)) {closePreview(path[control.depth]);return;}
+    if(tabs.contains(control)) {
+      const level=expanded(control.preview);
+      if(level) {
+        if(control.closePreview) closePreview(level,false,true);
+        else {
+          // The panel can pan to an existing card without rebuilding the graph.
+          path=routeTo(level);renderPath();syncCaller(level);
+        }
+      }
+      return;
+    }
     const open=control.classList.contains('fk-open'),id=open?control.id.slice(0,-5):control.id;
+    const owner=ownerOfStep(id),step=owner?.nodes.get(id);
+    if(step) {
+      if(step.kind==='subflow' && !open) syncCaller(owner);
+      else if(step.canOpen) {
+        step.details=step.details?null:step.inputs;
+        path=routeTo(owner);renderPath();detailRevision++;schedule();
+      }
+      return;
+    }
     pick(id,open);
   });
-  async function pick(id,open,openOnly=false) {
+  function syncCaller(level) {
+    // Only the outermost call exists on the current Studio board.
+    const root=routeTo(level)[0];
+    if(root) pick(root.id,false,false,true);
+  }
+  function renderRefresh() {
+    const level=path.at(-1);
+    if(!level) return;
+    const busy=refreshes.has(level.flow),done=refreshedFlow===level.flow;
+    reload.disabled=busy;reload.setAttribute('aria-busy',String(busy));
+    reload.title=chrome.i18n.getMessage('subflowRefreshTitle',level.label);
+    reload.setAttribute('aria-label',reload.title);
+    reload.lastElementChild.textContent=msg(busy?'subflowRefreshing':done?'subflowRefreshed':'subflowRefresh');
+  }
+  function renderPath() {
+    tabs.hidden=previews.size<2;tabs.replaceChildren();
+    if(!tabs.hidden) for(const level of previews.values()) {
+      // Keep the bridge control IDs stable across tab switches. A second
+      // click may reach Studio before the panel receives the updated path.
+      if(!level.tab) {
+        const jump=document.createElement('button'),close=document.createElement('button');
+        jump.type=close.type='button';jump.preview=close.preview=level.id;close.closePreview=true;
+        jump.setAttribute('aria-controls',level.id+'-body');close.textContent='×';
+        level.tab=block('fk-preview-tab');level.tab.append(jump,close);
+      }
+      const [jump,close]=level.tab.children;
+      const route=routeTo(level),name='#'+route.map(item=>item.number).join('.')+' '+level.label;
+      jump.textContent=name;jump.title=route.map(item=>'#'+item.number+' '+item.label).join(' › ');
+      jump.setAttribute('aria-pressed',String(path.at(-1)===level));
+      close.title=chrome.i18n.getMessage('subflowClose',name);close.setAttribute('aria-label',close.title);
+      tabs.append(level.tab);
+    }
+    heading.hidden=!!path.length;reload.hidden=crumbs.hidden=!path.length;crumbs.replaceChildren();
+    if(!path.length) return;
+    renderRefresh();
+    const names=[document.querySelector('#header-title-input')?.value || document.title || msg('flowDiagram'),
+      ...path.map(level=>level.label)];
+    for(const [depth,name] of names.entries()) {
+      if(depth) {
+        const separator=block('fk-path-divider','›');separator.setAttribute('aria-hidden','true');crumbs.append(separator);
+      }
+      const current=depth===path.length;
+      const item=document.createElement(current?'span':'button');
+      if(current) item.setAttribute('aria-current','page');
+      else {item.type='button';item.depth=depth;}
+      item.textContent=name;item.title=name;crumbs.append(item);
+    }
+  }
+  function activatePreview(level,id,animate=false) {
+    path=routeTo(level);anchor=id;animatePreview=animate;
+    notice.textContent=pendingCalls.size?msg('subflowLoading'):'';
+    subflowRevision++;renderPath();schedule();
+  }
+  function closePreview(level,removed=false,fromTab=false) {
+    if(!level) return;
+    const active=path.includes(level);
+    for(const [id,item] of previews) if(routeTo(item).includes(level)) previews.delete(id);
+    for(const [id,item] of pendingCalls) if(routeTo(item.parent).includes(level)) pendingCalls.delete(id);
+    const next=active ? level.parent || [...previews.values()].at(-1) : path.at(-1);
+    activatePreview(next,fromTab && next?next.id:removed || !active?null:level.id);
+  }
+  function savedField(field,byId) {
+    // Split the encoded query before expanding pills. Preserve escaped carets,
+    // OR groups, and the distinct top-level OR introduced by ^NQ.
+    const pill=(_,reference)=>{
+      const [source,...parts]=reference.split('.');
+      const step=byId.get(source);
+      const name=step?'#'+step.order+' '+step.label:source==='subflow'?'Subflow':source;
+      return [name,...parts].join(' → ');
+    };
+    const resolve=text=>text.replace(/\{\{([^{}]+)\}\}/g,pill);
+    if(!field.condition && !field.template) return {...field,value:resolve(field.value)};
+    const groups=[[[]]];
+    for(let term of field.value.replace(/\^\^/g,'\u0000').split('^')) {
+      if(!term || term==='EQ') continue;
+      if(term.startsWith('NQ')) {groups.push([[]]);term=term.slice(2);}
+      const group=groups.at(-1);
+      if(term.startsWith('OR') && !term.startsWith('ORDERBY')) term=term.slice(2);
+      else if(group.at(-1).length) group.push([]);
+      term=term.replaceAll('\u0000','^').replace(/(!=|>=|<=|=|>|<|ISNOTEMPTY|ISEMPTY|NOT LIKE|LIKE|NOT IN|STARTSWITH|ENDSWITH)/,' $1 ').trim();
+      group.at(-1).push(resolve(term));
+    }
+    const value=groups.map(group=>group.map(terms=>terms.length>1?'('+terms.join('\nOR ')+')':terms[0])
+      .join(field.template?'\n':'\nAND ')).join('\nOR\n');
+    return {...field,value:value || field.value};
+  }
+  function savedSteps(steps,previous) {
+    const forest=[],nodes=new Map(),byId=new Map(steps.map(step=>[step.id,step]));
+    const prior=new Map(Array.from(previous?.nodes.values() || [],node=>[node.call,node]));
+    for(const step of steps) {
+      const type=step.label.toLowerCase().replace(/[\s_-]/g,'');
+      const kind=step.type!=='logic'?step.type:({
+        if:'if',elseif:'elseif',else:'else',foreach:'loop',dountil:'loop',while:'loop',
+        parallel:'parallel',dothefollowinginparallel:'parallel',end:'end',endflow:'end',endsubflow:'end'
+      })[type] || 'logic';
+      const inputs=(step.inputs || []).map(field=>savedField(field,byId));
+      const old=prior.get(step.id);
+      const node={id:old?.id || 'fk-step-'+(++serial),kind,label:step.label,number:step.order,call:step.id,target:step.target,
+        inputs,unavailable:step.unavailable,canOpen:!!inputs.length || step.unavailable,
+        remote:true,note:step.note,notes:[],children:[]};
+      if(old?.details && old.kind===kind && node.canOpen) node.details=inputs;
+      const owner=nodes.get(step.parent);
+      if(step.parent && !owner) throw new Error('Invalid Subflow hierarchy');
+      (owner?owner.children:forest).push(node);
+      nodes.set(step.id,node);
+    }
+    return {forest,nodes:new Map([...nodes.values()].map(node=>[node.id,node]))};
+  }
+  async function refreshDefinition() {
+    const flow=path.at(-1)?.flow;
+    if(!flow || refreshes.has(flow)) return;
+    // Stage the new definition before replacing the last good copy. A failed
+    // read or an invalid hierarchy must leave every open call usable.
+    const request=chrome.runtime.sendMessage({type:'floky-subflow',flow,part:'steps'}).catch(()=>null);
+    refreshes.set(flow,request);refreshedFlow=null;notice.textContent='';renderRefresh();
+    try {
+      const result=await request;
+      if(refreshes.get(flow)!==request || activeUrl!==location.href) return;
+      if(result?.flow!==flow || !Array.isArray(result.steps)) throw new Error('Invalid Subflow response');
+      const updates=[...previews.values()].filter(level=>level.flow===flow)
+        .map(level=>[level,savedSteps(result.steps,level)]);
+      subflowReads.set('steps:'+flow,request);
+      for(const part of ['calls','legacyCalls']) subflowReads.delete(part+':'+flow);
+      for(const [level,data] of updates) {
+        Object.assign(level,data);
+        for(const child of previews.values()) if(child.parent===level) {
+          const node=level.nodes.get(child.id);
+          if(node?.kind!=='subflow' || node.target!==child.flow) closePreview(child,true);
+          else {child.number=node.number;child.label=node.label;}
+        }
+        for(const [id,call] of pendingCalls) if(call.parent===level) pendingCalls.delete(id);
+      }
+      // Keep the user's current branch and viewport, even if they switched
+      // tabs while the request was pending.
+      detailRevision++;renderPath();schedule();
+      refreshedFlow=flow;clearTimeout(refreshTimer);
+      refreshTimer=setTimeout(()=>{refreshedFlow=null;renderRefresh();},1800);
+    } catch {
+      if(refreshes.get(flow)===request && path.at(-1)?.flow===flow) notice.textContent=msg('subflowRefreshFailed');
+    } finally {
+      if(refreshes.get(flow)===request) {refreshes.delete(flow);renderRefresh();}
+    }
+  }
+  function readSaved(flow,part) {
+    const key=part+':'+flow;
+    if(subflowReads.has(key)) return subflowReads.get(key);
+    // Store the in-flight request too. Two cards can be expanded before
+    // either request finishes. Never retain errors or empty definitions.
+    const request=chrome.runtime.sendMessage({type:'floky-subflow',flow,part}).catch(()=>null);
+    subflowReads.set(key,request);
+    request.then(result=>{
+      const valid=part==='steps'?result?.flow===flow && result.steps?.length:result?.calls?.length;
+      if(!valid && subflowReads.get(key)===request) subflowReads.delete(key);
+    });
+    return request;
+  }
+  async function resolveCall(flow,node,active) {
+    if(node.target) return {flow:node.target};
+    for(const part of ['calls','legacyCalls']) {
+      const key=part+':'+flow,known=subflowReads.has(key);
+      let request=readSaved(flow,part),result=await request;
+      if(!active() || !result?.calls) return {error:'subflowFailed'};
+      let matches=result.calls.filter(call=>call.id===node.call);
+      // Studio may have saved a new or renamed call since the index was read.
+      if(known && (!matches.length || matches[0].name && clean(matches[0].name)!==clean(node.label))) {
+        if(subflowReads.get(key)===request) subflowReads.delete(key);
+        result=await readSaved(flow,part);
+        if(!active() || !result?.calls) return {error:'subflowFailed'};
+        matches=result.calls.filter(call=>call.id===node.call);
+      }
+      if(matches.length===1) return matches[0];
+      if(matches.length>1) break;
+    }
+    return {error:'subflowMissing'};
+  }
+  async function toggleSubflow(id) {
+    if(view.hidden || scan || !ui.getElementById(id)?.matches('button.fk-subflow')) return;
+    if(expanded(id)) {closePreview(expanded(id));return;}
+    if(pendingCalls.delete(id)) {if(!pendingCalls.size) notice.textContent='';return;}
+    const parent=ownerOfStep(id),node=parent?parent.nodes.get(id):history.get(id)?.node;
+    if(node?.kind!=='subflow') return;
+    const root=location.href.match(/(?:#\/flow-designer\/|sysId%3D|[?&]sysId=|\/builder\/flow\/)([a-f0-9]{32})\b/i)?.[1];
+    const ancestors=[root,...routeTo(parent).map(level=>level.flow)];
+    const request={parent};pendingCalls.set(id,request);
+    const active=()=>pendingCalls.get(id)===request && location.href===activeUrl && !view.hidden;
+    // Cached expansions finish before the next frame without flashing a loading banner.
+    const loading=setTimeout(()=>{if(active()) notice.textContent=msg('subflowLoading');},120);
+    try {
+      if(!root || !node.call) {notice.textContent=msg('subflowMissing');return;}
+      const ref=await resolveCall(ancestors.at(-1),node,active);
+      if(!active()) return;
+      if(!/^[a-f0-9]{32}$/i.test(ref.flow) || ref.name && clean(ref.name)!==clean(node.label)) {
+        notice.textContent=msg(ref.error || 'subflowMissing');return;
+      }
+      if(ancestors.includes(ref.flow)) {notice.textContent=msg('subflowCycle');return;}
+      const result=await readSaved(ref.flow,'steps');
+      if(!active()) return;
+      if(!result?.steps || !result.steps.length) {
+        notice.textContent=msg(result?.error || (result?.steps?'subflowEmpty':'subflowFailed'));return;
+      }
+      const current=parent ? node : history.get(id)?.node;
+      if(current?.call!==node.call || current.label!==node.label || result.flow!==ref.flow) {
+        notice.textContent=msg('subflowMissing');return;
+      }
+      const level={id,parent,flow:result.flow,label:node.label,number:current.number,call:node.call,...savedSteps(result.steps)};
+      pendingCalls.delete(id);previews.set(id,level);
+      activatePreview(level,id,true);syncCaller(level);
+    } catch {if(pendingCalls.get(id)===request) notice.textContent=msg('subflowFailed');}
+    finally {clearTimeout(loading);if(pendingCalls.get(id)===request) pendingCalls.delete(id);}
+  }
+  async function pick(id,open,openOnly=false,fromPreview=false) {
     if(openOnly && jump?.step===id) {jump.openDetails=true;return;}
     let target=targets.get(id);
     if(!target || scan || view.hidden) return;
+    previewCaller=fromPreview?id:null;
     jump?.abort();
     jump=null;
     if(open && detailTarget && detailTarget.el===target.el) {
@@ -562,6 +842,12 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         stops=Array.from(split.children).every(path=>path.classList.contains('fk-stops'));
         split.classList.toggle('fk-stops',stops);
         unit.append(split);
+      } else if(node.kind==='subflow' && expanded(node.id)) {
+        const level=expanded(node.id),body=block('fk-children fk-subflow-body');
+        unit.classList.add('fk-preview-call');
+        body.id=node.id+'-body';body.setAttribute('role','group');body.setAttribute('aria-label',node.label);
+        body.append(block('fk-lane-label','#'+node.number+' · '+node.label),
+          level.forest.length?sequence(level.forest):block('fk-empty',msg('subflowEmpty')));unit.append(body);
       } else if(node.children.length || node.kind==='loop') {
         const body=block('fk-children');
         if(node.kind==='loop') body.append(block('fk-lane-label','Loop body'));
@@ -609,7 +895,12 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const incomplete=msg('diagramIncomplete');
     if(failedFolds.size && !notice.textContent) notice.textContent=incomplete;
     else if(!failedFolds.size && notice.textContent===incomplete) notice.textContent='';
-    const next=JSON.stringify([forest,errors]);
+    for(const level of previews.values()) if(!level.parent) {
+      const caller=history.get(level.id)?.node;
+      if(caller?.call!==level.call || caller?.label!==level.label) closePreview(level,true);
+      else if(level.number!==caller.number) {level.number=caller.number;renderPath();}
+    }
+    const next=JSON.stringify([forest,errors,subflowRevision,detailRevision]);
     if(next!==signature) {
       signature=next;
       const graph=block('fk-graph');
@@ -640,6 +931,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     if(!view.hidden && !openingFrame && !frame) frame=requestAnimationFrame(()=>{frame=0;refresh();});
   }
   function close() {
+    resetSubflows();
     jump?.abort();jump=null;scan?.abort();
     history.clear();failedFolds.clear();stableIds.clear();
     cancelAnimationFrame(frame);cancelAnimationFrame(openingFrame);frame=openingFrame=0;view.hidden=true;
@@ -667,6 +959,11 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   };
   function follow() {
     if(view.hidden) return;
+    // Studio already selected this exact call. Only change the preview route,
+    // without selecting Studio again or opening another copy of the Subflow.
+    const level=expanded(keys.get(currentStep()));
+    previewCaller=level?.id || null;
+    if(level) {path=routeTo(level);renderPath();}
     jump?.abort();jump=null;
     if(detailTarget && detailTarget.el!==currentStep()) {detailTarget=null;schedule();}
     followRevision++;if(notice.textContent) notice.textContent='';selection();
@@ -680,6 +977,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const context=canvas(),surfaces=context.diagramPropertySurfaces(card,card.querySelector(context.studioHeader));
     return properties(surfaces,card,ownerOf,context).filter(row=>!row.meta);
   }
-  return {refresh,input,selection,close,follow,stepAt,inputsFor,openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
+  return {refresh,input,selection,close,follow,stepAt,inputsFor,toggleSubflow,
+    get subflowChange(){return {revision:subflowRevision,anchor,open:!!expanded(anchor),animate:animatePreview,caller:previewCaller};},
+    openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
     get selectedId(){return selected?.id;},get revision(){return followRevision;}};
 };
