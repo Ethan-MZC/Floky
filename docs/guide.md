@@ -94,7 +94,7 @@ The active Flow’s name appears as the diagram title below the Floky toolbar. T
 
 On opening, the sidebar shows **Reading the flow…** while Floky reads the Studio editor. To discover steps inside a folded branch, Floky temporarily opens its gutter arrow, reads the child rows and restores the original folds. While the diagram is open, it remembers those steps and their annotations. Select a hidden step to expand its ancestors and center it on the main board. The corner arrow also opens its properties. If Studio cannot expand a branch, the diagram displays a retry message.
 
-The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Diagram labels and controls use the font for the selected design.
+Each card displays the step’s Studio icon when available. Otherwise, a built-in symbol identifies the step type, including branches, loops and End Flow. The step number sits outside the card. The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Diagram labels and controls use the font for the selected design.
 
 Drag empty map space or scroll horizontally and vertically to follow a branch. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom at the pointer from 25% to 300%. The lower-left minimap outlines the visible area. Use its **−** and **+** buttons to change scale or click the percentage to return to 100%. The selected-step control at the top brings the current step back into view.
 

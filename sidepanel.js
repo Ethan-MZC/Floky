@@ -91,6 +91,11 @@ function render(parent,old,view,acknowledged) {
     }
   }
   node.flokyControl=view.control;
+  // Only the diagram's bounded PNG raster may cross from Studio. In
+  // particular, never forward a page-provided src, href or style.
+  if(tag==='span' && node.classList.contains('fk-icon-native') && typeof view.icon==='string' &&
+      view.icon.length<56000 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(view.icon))
+    node.style.backgroundImage='url("'+view.icon+'")';
   // The graph and measured SVG layers are updated separately.
   if(viewportLayer) return;
   if(tag==='input') {

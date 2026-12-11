@@ -608,7 +608,7 @@
         const ob=new MutationObserver(invalidate);
         ob.observe(r,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','aria-expanded','aria-disabled','disabled','readonly','aria-label','class','style',
           'aria-level','data-parent-step-id','data-parent-action-instance-id','data-logic-type','data-condition-summary',
-          'data-position-depth','data-depth','data-flow-logic-type']});
+          'data-position-depth','data-depth','data-flow-logic-type','data-spoke','data-spoke-name','src','href','xlink:href']});
         observed.set(r,ob);
       }
       const all=q=>rr.flatMap(r=>Array.from(r.querySelectorAll(q))).filter(el=>el!==host && shown(el));

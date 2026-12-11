@@ -21,6 +21,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await ctx.route('https://dev-test.service-now.com/**', route=>route.fulfill({contentType:'text/html',body:html}));
     await ctx.route('**/images/icon-data-pill-picker.svg',route=>route.fulfill({contentType:'image/svg+xml',
       body:'<svg xmlns="http://www.w3.org/2000/svg"><symbol id="icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></symbol></svg>'}));
+    await ctx.route('**/images/qa-spoke.svg*',route=>route.fulfill({contentType:'image/svg+xml',
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#672bcc" d="M16 2 30 16 16 30 2 16Z"/></svg>'}));
+    await ctx.route('**/images/qa-missing.svg',route=>route.fulfill({status:404,body:''}));
     const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));await page.goto(fixture);
     await page.evaluate(()=>{
       const root=document.querySelector('test-canvas').attachShadow({mode:'open'});
@@ -245,6 +248,74 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await whenDiagram(g=>g.clientWidth && g.querySelectorAll('.fk-node').length===8 &&
       getComputedStyle(g.querySelector('.fk-split')).display),'grid');
     assert.equal(await inSidePanel(nativeGraph+".hasAttribute('aria-busy')"),false);
+    assert.deepEqual(await whenDiagram(g=>Array.from(g.querySelectorAll('.fk-node>.fk-step-icon'),n=>n.classList[1])),
+      ['fk-icon-servicenow','fk-icon-stage','fk-icon-servicenow','fk-icon-if','fk-icon-servicenow','fk-icon-else','fk-icon-action','fk-icon-action']);
+    await page.evaluate(()=>{
+      const card=id=>document.querySelector('[data-step-id='+id+']');
+      card('notify').dataset.spokeName='Example integration';
+      card('notify').insertAdjacentHTML('afterbegin','<img class="spoke-icon" src="/images/qa-spoke.svg" alt="">');
+      card('log').insertAdjacentHTML('afterbegin','<div class="sect-image"><svg><use href="/images/icon-data-pill-picker.svg#icon"/></svg></div>');
+      card('approval').insertAdjacentHTML('afterbegin','<div class="sect-shortcuts"><svg class="action-icon"><path d="M0 0H20V20Z"/></svg></div>');
+      card('final').insertAdjacentHTML('afterbegin','<span class="step-icon"><svg viewBox="0 0 40 40"><path d="M2 4h18v9H2Z"/></svg></span>');
+    });
+    assert(await whenDiagram(g=>g.querySelectorAll('.fk-node .fk-icon-native').length===3));
+    async function checkIconFrames(scale) {
+      const result=await whenDiagram(g=>{
+        const icons=[...g.querySelectorAll('.fk-node>.fk-step-icon')];
+        const frames=icons.map(el=>{
+          const css=getComputedStyle(el),box=el.getBoundingClientRect(),art=el.querySelector('svg').getBoundingClientRect();
+          return [box.width,box.height,art.width,art.height,art.x-box.x,art.y-box.y,
+            css.borderWidth,css.borderStyle,css.borderRadius,css.padding,css.backgroundOrigin,css.backgroundSize];
+        });
+        return [icons.length===g.querySelectorAll('.fk-node').length,
+          new Set(icons.map(el=>getComputedStyle(el).borderColor)).size,
+          [...new Set(frames.map(row=>JSON.stringify(row)))].map(row=>JSON.parse(row))];
+      });
+      assert.deepEqual(result,[true,1,[[34*scale,34*scale,18*scale,18*scale,8*scale,8*scale,
+        '1px','solid','7px','7px','content-box','contain']]]);
+    }
+    await checkIconFrames(1);
+    assert.deepEqual(await inSidePanel(`(async()=>{
+      const el=[...${nativeGraph}.querySelectorAll('.fk-node')].find(n=>n.querySelector('.fk-node-title').textContent==='Finish review');
+      const img=new Image();img.src=el.querySelector('.fk-step-icon').style.backgroundImage.slice(5,-2);
+      await img.decode();
+      const c=document.createElement('canvas');c.width=c.height=img.width;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+      const data=ctx.getImageData(0,0,c.width,c.height).data,x=[],y=[];
+      for(let i=0;i<data.length;i+=4) if(data[i+3]>128){x.push(i/4%c.width);y.push(Math.floor(i/4/c.width));}
+      const centered=a=>Math.abs(Math.min(...a)+Math.max(...a)+1-c.width)<=1;
+      const span=a=>Math.max(...a)-Math.min(...a)+1;
+      return [centered(x),centered(y),span(x)>.95*c.width,Math.abs(span(x)/span(y)-2)<.1];
+    })()`),[true,true,true,true]);
+    assert.deepEqual(await whenDiagram(g=>[...g.querySelectorAll('.fk-node:has(.fk-icon-native)')].map(card=>{
+      const icon=card.querySelector('.fk-step-icon');
+      return [card.querySelector('.fk-node-title').textContent,icon.getAttribute('aria-hidden'),
+        icon.style.backgroundImage.startsWith('url("data:image/png;base64,'),!icon.querySelector('img,use,script,[href]')];
+    })),['Log rejection','Notify requester','Finish review'].map(name=>[name,'true',true,true]));
+    await page.evaluate(()=>{
+      const next=document.querySelector('[data-step-id=notify]');
+      next.textContent='Log';
+    });
+    assert(await whenDiagram(g=>[...g.querySelectorAll('.fk-node')].some(card=>
+      card.querySelector('.fk-node-title').textContent==='Log' && card.querySelector('.fk-icon-action:not(.fk-icon-native)'))));
+    await page.evaluate(()=>{
+      document.querySelector('[data-step-id=notify]').textContent='Notify requester';
+      document.querySelectorAll('.sect-image,.step-icon,.sect-shortcuts').forEach(n=>n.remove());
+    });
+    await whenDiagram(g=>!g.querySelector('.fk-icon-native'));
+    await page.evaluate(()=>{
+      const row=document.querySelector('[data-step-id=approval]');
+      row.insertAdjacentHTML('afterbegin','<span class="sect-image-gutter" style="background-image:url(/images/qa-spoke.svg?css)"></span>');
+      const branch=document.querySelector('[data-step-id=decision]');
+      branch.insertAdjacentHTML('afterbegin','<span class="flow-logic-icon"></span>');
+      branch.firstElementChild.attachShadow({mode:'open'}).innerHTML='<svg viewBox="0 0 24 24"><g transform="translate(2 2)"><path d="M0 10 10 0 20 10 10 20Z"/></g></svg>';
+      document.querySelector('[data-step-id=final]').insertAdjacentHTML('afterbegin','<img class="spoke-icon" src="/images/qa-missing.svg" alt="">');
+    });
+    assert(await whenDiagram(g=>g.querySelector('.fk-if .fk-icon-native') && g.querySelector('.fk-icon-servicenow.fk-icon-native') &&
+      g.querySelectorAll('.fk-icon-native').length===2 && g.querySelector('.fk-icon-action:not(.fk-icon-native) svg')!==null));
+    await page.evaluate(()=>document.querySelectorAll('.sect-image-gutter,.flow-logic-icon,.spoke-icon').forEach(n=>n.remove()));
+    await whenDiagram(g=>!g.querySelector('.fk-icon-native'));
+    console.log('PASS Studio spoke image, inline SVG and symbol, native icon removal, no nested or toolbar icon leakage');
     for(const width of [280,480,760]) {
       const layout=await whenDiagram((g,width)=>{
         g.getRootNode().host.style.width=width+'px';
@@ -430,6 +501,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await panel.locator('.fk-subflow .fk-node-title').textContent(),'Audit');
     assert.deepEqual(await panel.locator('.fk-parallel-lanes > .fk-lane .fk-node-title').allTextContents(),['Notify team','Update record']);
     assert.equal(await panel.locator('.fk-graph > .fk-lane-label + .fk-sequence .fk-node-title').textContent(),'Send incident');
+    assert(await whenDiagram(g=>['loop','subflow','parallel','error'].every(k=>g.querySelector('.fk-icon-'+k+' svg path'))));
     {
       const audit='b'.repeat(32),verify='c'.repeat(32);
       const action='sys_hub_action_instance_v2',logic='sys_hub_flow_logic_instance_v2',call='sys_hub_sub_flow_instance_v2';
@@ -680,9 +752,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       console.log('PASS right-side nested Subflows, branch order, reduced motion, keyboard, access retry, recursion, breadcrumbs and collapse');
     }
     await page.evaluate(()=>{
-      document.querySelector('.actionContainer').innerHTML=`<article data-step-id="d">If: group empty
+      document.querySelector('.actionContainer').innerHTML=`<article data-step-id="vars" class="instance-type-flowlogic" data-logic-type="set_flow_variables">Set Flow Variables</article>
+        <article data-step-id="lookup" data-spoke-name="ServiceNow Core">Look Up Group Member Records</article>
+        <article data-step-id="d">If: group empty
         <span class="condition-summary">Look Up Records → Count is 0</span>
-        <article data-step-id="log"><button id="flow_action_3_expand_form" aria-expanded="false" aria-controls="log-properties">Log error</button></article><article data-logic-type="end_flow" data-step-id="stop">End Flow</article>
+        <article data-step-id="log"><button id="flow_action_3_expand_form" aria-expanded="false" aria-controls="log-properties">Log error</button>
+        <input aria-label="Action annotation text field. Type to add a comment. Press Enter to Save." value="Record why provisioning stopped."></article><article data-logic-type="end_flow" data-step-id="stop">End Flow</article>
         </article><article data-step-id="next">Else If: user missing<article data-step-id="notify">Notify</article></article>
         <article data-step-id="after">Continue provisioning</article>
         <section id="log-properties" hidden><input aria-label="Action" value="Log" readonly>
@@ -707,7 +782,23 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     });
     await page.locator('#log-properties').waitFor();
     assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('The provisioning group has no members.')));
+    assert(await whenDiagram(g=>g.querySelector('.fk-if .fk-icon-if') && g.querySelector('.fk-elseif .fk-icon-elseif') &&
+      g.querySelector('.fk-end .fk-icon-end') && g.querySelectorAll('button.fk-node').length===g.querySelectorAll('button.fk-node>.fk-step-icon').length));
     assert(await inSidePanel(nativeGraph+".querySelector('.fk-wires').textContent === ''"));
+    if(process.env.FK_DIAGRAM_PREVIEW) {
+      await inSidePanel(async send=>{
+        await send('Emulation.setDeviceMetricsOverride',{width:840,height:1000,deviceScaleFactor:1,mobile:false});
+        await send('Runtime.evaluate',{awaitPromise:true,expression:`new Promise(resolve=>{
+          const g=${nativeGraph},pane=g.querySelector('.fk-diagram-scroll');
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            pane.scrollTo({top:0,left:(pane.scrollWidth-pane.clientWidth)/2,behavior:'instant'});
+            requestAnimationFrame(()=>resolve(true));
+          }));
+        })`});
+        const {data}=await send('Page.captureScreenshot',{format:'png'});
+        require('node:fs').writeFileSync(process.env.FK_DIAGRAM_PREVIEW,Buffer.from(data,'base64'));
+      });
+    }
     // A guard that exits this loop lets only the other branch reach the next step.
     await page.evaluate(()=>{
       document.querySelector('.actionContainer').innerHTML=`<article data-step-id="loop" data-logic-type="for_each" aria-label="For Each">
@@ -755,12 +846,25 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const splitFor=number=>panel.locator('.fk-unit').filter({has:page.locator(':scope > .fk-card-box > button > .fk-step-number').filter({hasText:new RegExp('^'+number+'$')})}).locator(':scope > .fk-split');
     const inner=splitFor(31);
     await inner.waitFor({state:'attached'});
+    assert.equal(await panel.locator('.fk-node:has(.fk-icon-variables) .fk-node-title').textContent(),'Set Flow Variables');
     const numbers=(split,lane)=>split.locator(':scope > .fk-'+lane+' .fk-step-number').allTextContents();
     assert.deepEqual(await numbers(inner,'true'),['32','33','34','35']);
     assert.deepEqual(await numbers(inner,'false'),['36','37','38']);
     assert.equal(await inner.locator(':scope > .fk-lane.fk-stops').count(),2);
     assert.deepEqual(await numbers(splitFor(21),'false'),['39','40']);
     assert.deepEqual(await numbers(splitFor(23),'false'),['25','28','29','30','31','32','33','34','35','36','37','38']);
+    assert(await whenDiagram(g=>{
+      const nodes=[...g.querySelectorAll('button.fk-node')];
+      if(nodes.length!==17) return false;
+      return nodes.every(n=>{
+        const badge=n.querySelector('.fk-step-number')?.getBoundingClientRect(),icon=n.querySelector('.fk-step-icon').getBoundingClientRect();
+        const title=n.querySelector('.fk-node-title').getBoundingClientRect();
+        return icon.right<=title.left && (!badge || badge.right<icon.left && !nodes.some(other=>{
+          const r=other.getBoundingClientRect();
+          return r.right>badge.left && r.left<badge.right && r.bottom>badge.top && r.top<badge.bottom;
+        }));
+      });
+    }));
     await page.locator('#flow_action_36_expand_form').click();
     await whenDiagram(g=>g.querySelector('.fk-node[aria-current=step] .fk-step-number')?.textContent==='37');
     await chooseView('path');
@@ -808,7 +912,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         mini.querySelectorAll('g rect').length===g.querySelectorAll('.fk-node').length &&
         mini.querySelector('path').getAttribute('d')===g.querySelector('.fk-wires path').getAttribute('d');
     }));
+    for(const [selector,scale] of [['last-child',3],['first-child',.25]]) {
+      await inSidePanel(`{const b=${nativeGraph}.querySelector('.fk-zoom button:${selector}');for(let i=0;i<13;i++) b.click();}`);
+      await checkIconFrames(scale);
+    }
     await inSidePanel(nativeGraph+".querySelector('.fk-zoom button:nth-child(2)').click()");
+    await checkIconFrames(1);
+    console.log('PASS centered Studio artwork, consistent icon frames at 25%, 100% and 300%');
     console.log('PASS Studio branches and terminals, pointer-anchored zoom, minimap bounds and shared rails');
     // Studio can unmount every descendant and recreate its rows after acknowledging a fold.
     await inSidePanel(nativeUi+".querySelector('#diagram').click()");

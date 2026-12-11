@@ -4,6 +4,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const msg=key=>chrome.i18n.getMessage(key);
   const clean=value=>(value || '').replace(/\s+/g,' ').trim();
   const kindNames={action:'Action',trigger:'Trigger',stage:'Stage',subflow:'Subflow'};
+  const icons=globalThis.flokyDiagramIcons();
   let signature='',frame=0,openingFrame=0,selected=null;
   const annotationFields=':is(input,textarea):is([aria-label*="annotation text field" i],[aria-label*="주석 텍스트"])';
   const conditionRow='.condition-row,[data-condition-row],[aria-label*="individual predicate row" i]';
@@ -184,7 +185,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     if(activeEditor!==editor || activeUrl!==location.href) {
       scan?.abort();jump?.abort();jump=null;
       resetSubflows();
-      activeEditor=editor;activeUrl=location.href;stableIds.clear();history.clear();failedFolds.clear();
+      activeEditor=editor;activeUrl=location.href;stableIds.clear();history.clear();failedFolds.clear();icons.clear();
     }
     const items=new Set(navigable);
     for(const root of roots) for(const el of root.querySelectorAll(cards+','+stageButton)) items.add(el);
@@ -195,6 +196,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       !(el.matches(triggerCard) && el.querySelector(addTrigger) && !el.querySelector(studioHeader))
     ).sort(canvasOrder);
     const all=new Set(candidates),ownerOf=el=>ancestor(el,n=>all.has(n));
+    const artwork=icons.collect(roots,ownerOf,ancestor);
     const headers=new Map(),conditions=new Map(),annotationFieldsByOwner=new Map(),folds=new Map();
     // Studio keeps a step's annotation in a text control even on a read-only board.
     for(const root of roots) {
@@ -237,11 +239,11 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       label=label.replace(/^(?:expand|collapse)\s+(?:action|flow logic|subflow)\s+\d+\s*-\s*(?:[^-]+\s+-\s+)?/i,'').replace(/^\d+[.)]\s*/,'');
       // Studio renders most numbered steps as sibling rows. Its connector gutter
       // carries the logical depth even inside a shared Do Until container.
-      const gutter=el.matches('.componentInstance') ? el.querySelector('.sect-image-gutter[data-depth]:not(.if-then-child)') : null;
+      const gutter=el.matches('.componentInstance') ? Array.from(el.querySelectorAll('.sect-image-gutter:not(.if-then-child)')).find(n=>ownerOf(n)===el) : null;
       const position=(stage || el.matches('.componentInstance')) && el.closest('.actionContainer')?.getAttribute('data-position-depth');
       const depth=gutter?.getAttribute('data-depth') || (position && /^componentInstance_\d+_(\d+)$/.exec(position)?.[1]);
       depths.set(el,Number(depth || el.getAttribute('aria-level')));
-      const studioType=gutter?.getAttribute('data-flow-logic-type');
+      const studioType=(gutter?.dataset.flowLogicType || el.dataset.flowLogicType || '').replace(/[\s_-]/g,'').toUpperCase();
       const type=clean(el.getAttribute('data-logic-type') || label).replace(/[_-]/g,' ');
       let kind='action';
       if(stage) kind='stage';
@@ -250,14 +252,14 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       else if(el.matches('.sandwich-bottom')) kind='logic';
       else if(/^exit[_ -]?loop$/i.test(studioType) || /^exit\s*loop$/i.test(type) &&
           (!el.matches('.instance-type-action') || el.hasAttribute('data-logic-type'))) kind='exitloop';
-      else if(studioType==='END' || /^(?:end\s*flow|플로우 종료|흐름 종료)$/i.test(type) && (!el.matches('.instance-type-action') || el.hasAttribute('data-logic-type'))) kind='end';
+      else if(['END','ENDFLOW'].includes(studioType) || /^(?:end\s*flow|플로우 종료|흐름 종료)$/i.test(type) && (!el.matches('.instance-type-action') || el.hasAttribute('data-logic-type'))) kind='end';
       else if(el.matches('.instance-type-action')) kind='action';
       else if(studioType==='ELSEIF' || /^(?:else if|elseif|아니면 만약)(?:\b|\s|:|$)/i.test(type)) kind='elseif';
       else if(studioType==='ELSE' || /^(?:else|그 외|그렇지 않으면)(?:\b|\s|:|$)/i.test(type)) kind='else';
       else if(studioType==='IF' || /^(?:if|만약)(?:\b|\s|:|$)/i.test(type)) kind='if';
-      else if(studioType==='DOUNTIL' || /^(?:for each|do the following until|while|각각에 대해)(?:\b|\s|:|$)/i.test(type)) kind='loop';
-      else if(/^(?:do the following in parallel|parallel|병렬)(?:\b|\s|:|$)/i.test(type)) kind='parallel';
-      else if(el.matches(logicCard)) kind='logic';
+      else if(['DOUNTIL','FOREACH','WHILE'].includes(studioType) || /^(?:for each|do the following until|while|각각에 대해)(?:\b|\s|:|$)/i.test(type)) kind='loop';
+      else if(['PARALLEL','DOINPARALLEL'].includes(studioType) || /^(?:do the following in parallel|parallel|병렬)(?:\b|\s|:|$)/i.test(type)) kind='parallel';
+      else if(el.matches(logicCard) || studioType || el.dataset.logicType) kind='logic';
       const notes=[];
       if(['if','elseif','loop','logic'].includes(kind)) {
         for(const field of conditions.get(el) || []) {
@@ -305,7 +307,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         number=Number(spoken?.[1] || count?.textContent.match(/\d+/)?.[0]) || number+1;
         stepNumber=number;
       }
-      const node={id,kind,label:label || 'Step',number:stepNumber,
+      const spoke=el.dataset.spokeName || el.dataset.spoke || header?.dataset.spokeName || gutter?.dataset.spokeName ||
+        header?.getAttribute('aria-label')?.match(/^(?:expand|collapse)\s+action\s+\d+\s+-\s+(.+?)\s+-\s+/i)?.[1];
+      const node={id,kind,label:label || 'Step',number:stepNumber,asset:artwork.get(el),
+        icon:icons.fallback(kind,studioType || el.dataset.logicType,label,spoke),
         notes,children:[],canOpen:!!opener || !!surfaces.length,
         details:hasDetails ? properties(surfaces,el,ownerOf,context) : null};
       if(kind==='subflow') node.call=el.querySelector('[data-instanceid]')?.dataset.instanceid ||
@@ -493,7 +498,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const type=document.createElement('span');type.className='fk-node-kind';
     type.textContent=node.kind==='end' && !/^end flow$/i.test(node.label) ? 'End Flow' : kindNames[node.kind] || 'Flow Logic';
     const title=document.createElement('span');title.className='fk-node-title';title.textContent=node.label;
-    el.append(type,title);
+    el.append(icons.render(node.icon,node.asset),type,title);
     if(node.note) el.append(block('fk-node-annotation',node.note));
     if(node.number) {
       const number=document.createElement('span');number.className='fk-step-number';number.textContent=String(node.number);
@@ -539,7 +544,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   tabs.setAttribute('aria-label',msg('subflowOpenList'));
   legend.append(heading,pathRow,tabs);
   const types=block('fk-legend-types');types.setAttribute('role','group');types.setAttribute('aria-label',msg('diagramLegend'));
-  types.append(block('fk-key fk-action','Action'),block('fk-key fk-logic','Flow Logic'),block('fk-key fk-end','End Flow'));
+  for(const [kind,name] of [['action','Action'],['logic','Flow Logic'],['end','End Flow']]) {
+    const key=block('fk-key fk-'+kind,name);
+    key.prepend(icons.render(kind));types.append(key);
+  }
   const locate=document.createElement('button');locate.id='fk-locate';locate.type='button';
   locate.setAttribute('aria-label',msg('diagramLocate'));locate.title=msg('diagramLocate');
   locate.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg><span></span>';
@@ -680,7 +688,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const old=prior.get(step.id);
       const node={id:old?.id || 'fk-step-'+(++serial),kind,label:step.label,number:step.order,call:step.id,target:step.target,
         inputs,unavailable:step.unavailable,canOpen:!!inputs.length || step.unavailable,
-        remote:true,note:step.note,notes:[],children:[]};
+        remote:true,note:step.note,icon:icons.fallback(kind,type,step.label),notes:[],children:[]};
       if(old?.details && old.kind===kind && node.canOpen) node.details=inputs;
       const owner=nodes.get(step.parent);
       if(step.parent && !owner) throw new Error('Invalid Subflow hierarchy');
@@ -918,7 +926,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       signature=next;
       const graph=block('fk-graph');
       if(forest.length) graph.append(sequence(forest));
-      if(errors.length) graph.append(block('fk-lane-label','Error Handler'),sequence(errors));
+      if(errors.length) {
+        const errorLabel=block('fk-lane-label fk-error-label','Error Handler');
+        errorLabel.prepend(icons.render('error'));graph.append(errorLabel,sequence(errors));
+      }
       if(!graph.childElementCount) graph.append(block('fk-empty',msg('diagramEmpty')));
       graph.append(block('fk-wires'));space.replaceChildren(graph);
       displayedAnnotations.clear();
@@ -946,7 +957,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   function close() {
     resetSubflows();
     jump?.abort();jump=null;scan?.abort();
-    history.clear();failedFolds.clear();stableIds.clear();
+    history.clear();failedFolds.clear();stableIds.clear();icons.clear();
     cancelAnimationFrame(frame);cancelAnimationFrame(openingFrame);frame=openingFrame=0;view.hidden=true;
     view.removeAttribute('aria-busy');displayedAnnotations.clear();selected=null;
     button.setAttribute('aria-pressed','false');signature='';view.replaceChildren();space.replaceChildren();

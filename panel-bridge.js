@@ -100,6 +100,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       if(node.nodeType===Node.TEXT_NODE) return node.textContent;
       const tag=node.localName;
       const view={tag,attrs:{},children:[]};
+      if(node.flokyPng && node.classList.contains('fk-step-icon')) view.icon=node.flokyPng;
       for(const attr of node.attributes) {
         if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
           view.attrs[attr.name]=attr.value;

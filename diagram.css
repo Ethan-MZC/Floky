@@ -49,22 +49,34 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 #fk-diagram .fk-preview-tab button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .fk-subflow-body :is(.fk-fields dd,.fk-prop-condition){white-space:pre-wrap;overflow-wrap:anywhere}
 .fk-legend-types{display:flex;flex-wrap:wrap;gap:5px 12px}
-.fk-key,.fk-node-kind{display:inline-flex;align-items:center;gap:6px}
+.fk-key,.fk-error-label{display:inline-flex;align-items:center;gap:6px}
 .fk-key{font-size:12px;color:var(--muted-ink);white-space:nowrap}
 .fk-action,.fk-subflow{--type:var(--action)}
 .fk-trigger{--type:var(--trigger)}
 .fk-end{--type:#b45439}
 :host([data-diagram-scheme=dark]) .fk-end{--type:#f7a18a}
-.fk-key.fk-end::before,.fk-end .fk-node-kind::before{width:10px;height:10px;border-radius:0;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
 .fk-stage{--type:var(--stage)}
-:is(.fk-if,.fk-else,.fk-elseif,.fk-loop,.fk-exitloop,.fk-parallel,.fk-logic){--type:var(--logic);--shape:rotate(45deg)}
-.fk-key::before,.fk-node-kind::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--type);transform:var(--shape,none);flex:none}
-.fk-trigger .fk-node-kind::before{border-radius:50%}
+:is(.fk-if,.fk-else,.fk-elseif,.fk-loop,.fk-exitloop,.fk-parallel,.fk-logic){--type:var(--logic)}
+/* Every step shares one frame. Both SVGs and Studio artwork use its content box. */
+.fk-step-icon{--tile:34px;--inset:7px;box-sizing:border-box;display:grid;grid-template:100% / 100%;place-items:center;flex:none;
+  width:var(--tile);height:var(--tile);padding:var(--inset);border:1px solid var(--line-soft);border-radius:7px;
+  pointer-events:none;color:#fff;background:#276d82 center / contain no-repeat content-box padding-box}
+.fk-step-icon svg{display:block;width:100%;height:100%;min-width:0;min-height:0;stroke-linejoin:round;stroke-linecap:round;fill-rule:evenodd}
+.fk-icon-servicenow{background-color:#032d41;color:#62d84e}
+.fk-icon-trigger{background-color:#276490}
+.fk-icon-subflow{background-color:#17786e}
+.fk-icon-stage{background-color:#926516}
+:is(.fk-icon-end,.fk-icon-error){background-color:#b35d48}
+:is(.fk-icon-variables,.fk-icon-wait,.fk-icon-script){background-color:#467f99}
+:is(.fk-icon-loop,.fk-icon-parallel,.fk-icon-logic,.fk-icon-if,.fk-icon-elseif,.fk-icon-else){background-color:#8569a2}
+.fk-icon-native[style] svg{visibility:hidden}
+.fk-icon-light{background-color:#fff}
+:is(.fk-key,.fk-error-label) .fk-step-icon{--tile:18px;--inset:2px;border-radius:4px}
 .fk-diagram-notice:not(:empty){padding:8px 16px;background:var(--surface);color:var(--text);font-size:12px}
 .fk-diagram-scroll{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
   background-image:radial-gradient(var(--line-soft) .7px,transparent .8px);background-size:14px 14px}
 .fk-map-space{position:relative;overflow:clip;width:var(--fk-world-width);height:var(--fk-world-height)}
-.fk-graph{position:absolute;top:0;left:var(--fk-map-inset,0px);isolation:isolate;transform-origin:0 0;transform:scale(var(--fk-map-zoom,1));--card-width:clamp(204px,var(--fk-map-card,48cqi),256px);width:max-content;padding:24px 28px 40px}
+.fk-graph{position:absolute;top:0;left:var(--fk-map-inset,0px);isolation:isolate;transform-origin:0 0;transform:scale(var(--fk-map-zoom,1));--card-width:clamp(204px,var(--fk-map-card,48cqi),256px);width:max-content;padding:24px 34px 40px}
 .fk-diagram-scroll{overflow-anchor:none}
 .fk-wires{position:absolute;inset:0;pointer-events:none;z-index:-1}
 .fk-wires svg{width:100%;height:100%;display:block;overflow:visible}
@@ -87,9 +99,9 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 .fk-edge{width:1px;height:18px;flex:none;position:relative}
 .fk-edge::after{content:"";position:absolute;bottom:1px;left:-2px;width:5px;height:5px;border:solid var(--rail);border-width:0 1px 1px 0;transform:rotate(45deg)}
 .fk-card-box{position:relative;width:var(--card-width);min-width:0}
-#fk-diagram .fk-node{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px 8px;
-  width:100%;min-width:0;text-align:start;border:1px solid var(--line-soft);border-radius:12px;
-  background:var(--surface);color:var(--text);padding:9px 12px 10px;box-shadow:0 1px 2px #0000000d;font:inherit;overflow-wrap:anywhere;transition:none}
+#fk-diagram .fk-node{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:0 9px;
+  width:100%;min-width:0;text-align:start;border:1px solid var(--line-soft);border-radius:9px;
+  background:var(--surface);color:var(--text);padding:2px;box-shadow:0 1px 2px #0000000d;font:inherit;overflow-wrap:anywhere;transition:none}
 #fk-diagram button.fk-node:hover{border-color:var(--type);background:color-mix(in srgb,var(--surface) 95%,var(--type))}
 #fk-diagram button.fk-subflow[aria-expanded=true]{border-color:var(--action);background:color-mix(in srgb,var(--surface) 92%,var(--action))}
 .fk-subflow .fk-node-title::after{content:"";display:inline-block;width:6px;height:6px;margin:0 3px 3px 9px;
@@ -103,19 +115,17 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 .fk-wires .fk-call-links{stroke:var(--action);stroke-width:1.6;stroke-dasharray:5 4}
 #fk-diagram .fk-node[aria-current=step]{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring);background:color-mix(in srgb,var(--surface) 94%,var(--ring))}
 #fk-diagram .fk-node:focus-visible{outline:2px dashed var(--ring);outline-offset:3px}
-.fk-node-kind{font-size:11px;font-weight:600;color:var(--muted-ink);line-height:1.35}
-.fk-step-number{grid-column:2;grid-row:1;justify-self:end;min-width:22px;text-align:center;padding:1px 5px;border-radius:4px;
-  background:color-mix(in srgb,var(--type) 11%,var(--surface));color:var(--text);font:600 11px/1.4 var(--fk-ui-font);font-variant-numeric:tabular-nums}
-.fk-node-kind{grid-column:1;grid-row:1}
-.fk-node-title,.fk-node-annotation,.fk-node-note{grid-column:1/-1;min-width:0}
-.fk-node-title{font-size:14px;font-weight:650;letter-spacing:-.015em}
-.fk-node-annotation{font-size:12px;font-weight:400;line-height:1.45;color:var(--muted-ink);white-space:pre-wrap}
-.fk-card-box:has(>.fk-open) .fk-step-number{margin-inline-end:24px}
-.fk-card-box:has(>.fk-open) .fk-node-kind{padding-inline-end:4px}
-#fk-diagram .fk-open{display:grid;place-items:center;position:absolute;top:4px;right:4px;width:27px;height:27px;min-height:0;padding:4px;border:0;border-radius:5px;background:transparent;color:var(--muted-ink)}
+.fk-node-kind{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+.fk-step-number{position:absolute;inset-inline-end:calc(100% + 7px);top:11px;white-space:nowrap;color:var(--muted-ink);
+  font:600 11px/16px var(--fk-ui-font);font-variant-numeric:tabular-nums}
+.fk-node>.fk-step-icon{grid-column:1;grid-row:1;align-self:center}
+.fk-node-title{grid-column:2;grid-row:1;min-width:0;padding:7px 8px 7px 0;font-size:14px;font-weight:650;letter-spacing:-.015em}
+.fk-card-box:has(>.fk-open) .fk-node-title{padding-inline-end:32px}
+.fk-node-annotation,.fk-node-note{grid-column:1/-1;min-width:0;padding:6px 9px;margin-top:2px;border-top:1px solid var(--line-soft);
+  font-size:12px;font-weight:400;line-height:1.45;color:var(--muted-ink);white-space:pre-wrap}
+#fk-diagram .fk-open{display:grid;place-items:center;position:absolute;top:6px;right:4px;width:27px;height:27px;min-height:0;padding:4px;border:0;border-radius:5px;background:transparent;color:var(--muted-ink)}
 #fk-diagram .fk-open:hover,#fk-diagram .fk-open[aria-expanded=true]{color:var(--text);background:var(--line-soft)}
 .fk-open svg{width:17px;height:17px;stroke-linecap:round;stroke-linejoin:round}
-#fk-diagram .fk-node.fk-end{border-inline-start:4px solid var(--type)}
 .fk-properties{position:relative;margin:8px 0 0 6px;padding:10px 12px;background:var(--surface);border:1px solid var(--line-soft);border-inline-start:2px solid var(--ring);border-radius:7px;overflow-wrap:anywhere}
 .fk-properties::before{content:"";position:absolute;left:12px;top:-9px;height:8px;border-left:1px solid var(--ring)}
 .fk-prop-heading{font-size:13px;font-weight:650}
@@ -126,10 +136,9 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 .fk-fields dd,.fk-prop-condition{margin:2px 0 4px;color:var(--text);font-size:13px;white-space:pre-wrap}
 .fk-fields .fk-reference{display:table;border-radius:4px;padding:1px 4px;background:var(--paper)}
 .fk-prop-empty{color:var(--muted-ink);font-size:12px;margin-top:6px}
-.fk-node-note{padding-top:5px;margin-top:3px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--muted-ink);white-space:pre-wrap}
 #fk-diagram .fk-stage{background:color-mix(in srgb,var(--surface) 91%,var(--stage))}
 .fk-split{--label-align:center;--label-elbow:none;display:grid;grid-auto-columns:auto;grid-auto-flow:column;align-items:stretch;width:100%;padding-block:12px;position:relative}
-.fk-lane{position:relative;min-width:72px;padding:12px 12px}
+.fk-lane{position:relative;min-width:72px;padding:12px 18px}
 .fk-lane>.fk-sequence{flex:1}
 .fk-lane>.fk-sequence::before,.fk-lane>.fk-sequence::after{content:"";min-height:6px}
 .fk-lane>.fk-sequence::after{flex:1}

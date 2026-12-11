@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.1
+
+- Show Workflow Studio step icons in diagram cards, with built-in symbols when artwork is unavailable. Align icons across zoom levels and place step numbers outside the cards.
+- Expand the MCP architecture proposal with an assignee lookup example covering duplicate names, candidate selection and verification after an edit.
+
+[0.27.1 release notes](docs/releases/0.27.1.md)
+
 ## 0.27.0
 
 - Choose Floky, Supabase, Threads, Anthropic or Tailwind CSS in **Settings → Appearance**. Each design includes light and dark variants for the selected Studio step, floating panel, sidebar and diagram.
