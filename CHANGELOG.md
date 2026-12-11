@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.0
+
+- Choose Floky, Supabase, Threads, Anthropic or Tailwind CSS in **Settings → Appearance**. Each design includes light and dark variants for the selected Studio step, floating panel, sidebar and diagram.
+- Bundle Inter, Outfit, Source Serif 4, JetBrains Mono and IBM Plex Mono for offline use.
+- Search diagram steps and browse grouped actions in the outline. Press Enter on a step to open its Studio properties.
+- Show the decisions leading to the selected step. When one branch exits the loop, highlight the continuing branch for subsequent steps in that loop.
+- Browse saved Subflow calls and trace resolved data-pill references back to their source.
+
+[0.27.0 release notes](docs/releases/0.27.0.md)
+
 ## 0.26.2
 
 - Center the first or selected diagram card horizontally when opening or resizing the sidebar. Selecting an outer branch on the board can now bring its card to the middle of the map.

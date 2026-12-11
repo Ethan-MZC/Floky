@@ -237,6 +237,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         poll();
       })`);
     }
+    const chooseView=value=>whenDiagram((g,value)=>{
+      const select=g.querySelector('.fk-view-controls select');
+      if(!select) return false;
+      select.value=value;select.dispatchEvent(new Event('change'));return true;
+    },value);
     assert.equal(await whenDiagram(g=>g.clientWidth && g.querySelectorAll('.fk-node').length===8 &&
       getComputedStyle(g.querySelector('.fk-split')).display),'grid');
     assert.equal(await inSidePanel(nativeGraph+".hasAttribute('aria-busy')"),false);
@@ -343,9 +348,39 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const card=[...g.querySelectorAll('.fk-card-box')].find(n=>n.querySelector('.fk-node-title')?.textContent==='Log rejection');
       if(card) {card.querySelector('.fk-open').click();return true;}
     });
-    await toggleLog();
+    await chooseView('outline');
+    const logRowId=await whenDiagram(g=>{
+      const row=g.querySelector('.fk-view-list [aria-current=step]');
+      if(!row?.textContent.includes('Log rejection')) return false;
+      row.focus();
+      return row.dataset.step;
+    });
+    await page.evaluate(()=>{
+      const log=document.querySelector('[data-step-id=log]');
+      for(const id of ['check-a','check-b']) {
+        const step=document.createElement('article');
+        step.dataset.stepId=id;step.textContent='Check reason';
+        log.before(step);
+      }
+    });
+    assert(await whenDiagram((g,id)=>{
+      const list=g.querySelector('.fk-view-list');
+      return list.querySelector('[data-group][aria-expanded=true]') &&
+        list.querySelector('[aria-current=step]')?.dataset.step===id && g.getRootNode().activeElement?.dataset.step===id;
+    },logRowId));
+    await page.evaluate(()=>document.querySelectorAll('#reject-path [data-step-id^="check-"]').forEach(step=>step.remove()));
+    assert(await whenDiagram((g,id)=>!g.querySelector('.fk-view-list [data-group]') &&
+      g.getRootNode().activeElement?.dataset.step===id,logRowId));
+    assert(await whenDiagram(g=>{
+      const row=[...g.querySelectorAll('.fk-view-row')].find(el=>el.textContent.includes('Log rejection'));
+      if(!row) return false;
+      row.focus();
+      return !row.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    }));
     const inspect=panel.locator('.fk-properties');
     await inspect.locator('dd').first().waitFor({state:'attached'});
+    assert.equal(await inSidePanel(nativeGraph+".querySelector('.fk-view-controls select').value"),'outline');
+    await chooseView('map');
     assert.deepEqual(await inspect.locator('dt').allTextContents(),['Level','Message']);
     assert.deepEqual(await inspect.locator('dd').allTextContents(),['Error','Provisioning incomplete']);
     await page.locator('#log-message').fill('Group has no members');
@@ -473,6 +508,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         g.querySelector('.fk-path [aria-current=page]')?.textContent==='Audit' &&
         g.querySelector('button.fk-subflow').getAttribute('aria-expanded')==='true'));
       const loaded=requests.length;
+      await chooseView('pills');
+      assert(await whenDiagram(g=>g.querySelector('.fk-view-list')?.textContent.includes('Verify · output')));
+      await chooseView('calls');
+      assert(await whenDiagram(g=>g.querySelectorAll('.fk-view-list [aria-expanded]').length===2));
+      await chooseView('map');
+      assert.equal(requests.length,loaded);
       await page.waitForFunction(()=>document.querySelector('[data-step-id=audit][data-floky-diagram-selected]'));
       assert.equal(await whenDiagram(g=>g.querySelector('#fk-subflow-refresh:not([hidden])')?.textContent),
         ui('Refresh','새로고침'));
@@ -667,6 +708,27 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.locator('#log-properties').waitFor();
     assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('The provisioning group has no members.')));
     assert(await inSidePanel(nativeGraph+".querySelector('.fk-wires').textContent === ''"));
+    // A guard that exits this loop lets only the other branch reach the next step.
+    await page.evaluate(()=>{
+      document.querySelector('.actionContainer').innerHTML=`<article data-step-id="loop" data-logic-type="for_each" aria-label="For Each">
+        <article data-step-id="guard" data-logic-type="if" aria-label="If Gate Passed is false">
+          <article data-step-id="exit" data-logic-type="exit_loop">Exit Loop</article></article>
+        <article data-step-id="next-node" class="instance-type-subflow">Single Node Execution</article></article>
+        <article data-step-id="after-loop">After loop</article>`;
+    });
+    await panel.locator('.fk-exitloop').waitFor({state:'attached'});
+    assert(await whenDiagram(g=>g.querySelector('.fk-true.fk-stops .fk-exitloop') &&
+      !!g.querySelector('.fk-false.fk-continues')));
+    await page.locator('[data-step-id=next-node]').click();
+    assert(await whenDiagram(g=>g.querySelector('.fk-subflow[aria-current=step]') &&
+      !!g.querySelector('.fk-false > .fk-route-label') && !g.querySelector('.fk-true > .fk-route-label')));
+    await chooseView('path');
+    assert(await whenDiagram((g,branch)=>[...g.querySelectorAll('.fk-view-list button')].some(row=>
+      row.textContent.includes('Gate Passed') && row.querySelector('small')?.textContent.startsWith(branch)),ui('False','거짓')));
+    await page.locator('[data-step-id=after-loop]').click();
+    assert(await whenDiagram(g=>g.querySelector('.fk-view-list [aria-current=step]')?.textContent.includes('After loop') &&
+      !g.querySelector('.fk-view-list').textContent.includes('Gate Passed')));
+    await chooseView('map');
     // Studio's list view draws indentation in the gutter. These rows share
     // a DOM parent even across the nested If, its Else and the outer Else If.
     await page.evaluate(()=>{
@@ -700,6 +762,20 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.deepEqual(await numbers(splitFor(21),'false'),['39','40']);
     assert.deepEqual(await numbers(splitFor(23),'false'),['25','28','29','30','31','32','33','34','35','36','37','38']);
     await page.locator('#flow_action_36_expand_form').click();
+    await whenDiagram(g=>g.querySelector('.fk-node[aria-current=step] .fk-step-number')?.textContent==='37');
+    await chooseView('path');
+    assert(await whenDiagram(g=>g.querySelector('.fk-view-list [aria-current=step]')?.textContent.includes('#37') &&
+      g.querySelectorAll('.fk-view-list button').length>1));
+    await chooseView('outline');
+    assert(await whenDiagram(g=>g.querySelector('.fk-view-list [aria-current=step]')?.textContent.includes('#37')));
+    const searchResult=await whenDiagram(g=>{
+      const input=g.querySelector('.fk-view-controls input');
+      input.value='#37';input.dispatchEvent(new Event('input'));
+      return [...g.querySelectorAll('.fk-view-list button')].map(row=>row.dataset.step);
+    });
+    assert.deepEqual(searchResult,[await whenDiagram(g=>g.querySelector('.fk-node[aria-current=step]').id)]);
+    await chooseView('map');
+    await whenDiagram(g=>g.querySelector('.fk-route-wire')?.getAttribute('d') && g.querySelector('.fk-false>.fk-route-label'));
     assert(await whenDiagram(g=>{
       const node=g.querySelector('[aria-current=step]'),pane=g.querySelector('.fk-diagram-scroll');
       if(!node?.closest('.fk-false') || node.querySelector('.fk-step-number')?.textContent!=='37') return false;

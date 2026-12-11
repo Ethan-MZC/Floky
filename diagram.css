@@ -57,7 +57,7 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 :host([data-diagram-scheme=dark]) .fk-end{--type:#f7a18a}
 .fk-key.fk-end::before,.fk-end .fk-node-kind::before{width:10px;height:10px;border-radius:0;clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
 .fk-stage{--type:var(--stage)}
-:is(.fk-if,.fk-else,.fk-elseif,.fk-loop,.fk-parallel,.fk-logic){--type:var(--logic);--shape:rotate(45deg)}
+:is(.fk-if,.fk-else,.fk-elseif,.fk-loop,.fk-exitloop,.fk-parallel,.fk-logic){--type:var(--logic);--shape:rotate(45deg)}
 .fk-key::before,.fk-node-kind::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--type);transform:var(--shape,none);flex:none}
 .fk-trigger .fk-node-kind::before{border-radius:50%}
 .fk-diagram-notice:not(:empty){padding:8px 16px;background:var(--surface);color:var(--text);font-size:12px}
@@ -170,4 +170,34 @@ button.fk-node,.fk-open{cursor:pointer}
 @media(forced-colors:active){
   #fk-diagram .fk-node[aria-current=step]{outline:2px solid Highlight}
   .fk-key::before,.fk-node-kind::before{background:CanvasText;forced-color-adjust:none}
+}
+
+/* The native panel supplies the view controls and keeps the map for chat and navigation. */
+.fk-explorer-tools:empty,.fk-explorer-body:not(:has(.fk-view-list:not([hidden]))){display:none}
+.fk-view-controls{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--surface);border-bottom:1px solid var(--line-soft)}
+.fk-view-controls :is(select,input,button){min-width:0;min-height:30px;border:1px solid var(--line-soft);border-radius:6px;
+  background:var(--surface);color:var(--text);padding:3px 7px;font:inherit;font-size:13px}
+.fk-view-controls select{max-width:40%}
+.fk-view-controls input{width:5em;flex:1}
+.fk-key-toggle{display:none}
+.fk-explorer-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--surface)}
+.fk-view-list{padding:6px 10px 14px;display:grid;gap:3px}
+.fk-view-list[hidden]{display:none}
+.fk-diagram-layout:has(.fk-view-list:not([hidden]))>:is(.fk-diagram-scroll,.fk-overview){display:none}
+#fk-diagram .fk-view-row,#fk-diagram .fk-action-group{min-width:0;text-align:start;padding:7px 9px;
+  background:var(--surface);border:0;border-inline-start:2px solid var(--line-soft);margin-inline-start:calc(var(--depth,0)*9px);
+  color:var(--text);font:600 13px/1.45 var(--fk-ui-font);overflow-wrap:anywhere;cursor:pointer}
+#fk-diagram .fk-view-row:hover,#fk-diagram .fk-action-group:hover{background:var(--paper)}
+#fk-diagram .fk-view-row[aria-current=step]{border-inline-start-color:var(--ring);background:color-mix(in srgb,var(--ring) 8%,var(--surface))}
+.fk-view-row small,.fk-action-group small{display:block;color:var(--muted-ink);font-weight:400;white-space:pre-line}
+.fk-action-group::before{content:'▸';display:inline-block;margin-inline-end:6px}
+.fk-action-group[aria-expanded=true]::before{content:'▾'}
+.fk-view-list p{color:var(--muted-ink);font-size:13px}
+.fk-view-controls :focus-visible,.fk-view-list :focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.fk-wires .fk-route-wire{stroke:var(--ring);stroke-width:2.6}
+.fk-lane>.fk-route-label{outline:2px solid var(--ring);outline-offset:1px}
+#fk-diagram .fk-substep:focus{outline:2px solid var(--ring);outline-offset:2px}
+@container diagram (max-width:440px){
+  .fk-key-toggle{display:block}
+  .fk-diagram-layout:has(.fk-key-toggle[aria-expanded=false]) .fk-legend-types{display:none}
 }

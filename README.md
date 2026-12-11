@@ -2,9 +2,15 @@
 
 Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Navigate the draft from a live diagram beside the board, insert steps with the keyboard, and find fields by name or current value.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.26.2 release notes](docs/releases/0.26.2.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
+[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.27.0 release notes](docs/releases/0.27.0.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
-## New in 0.26.2
+## New in 0.27.0
+
+Search by step number, name or annotation. Use **Outline** to browse the draft or **Selected path** to read the decisions that lead to a step. When one branch exits the loop, selecting the next step highlights the branch that continues.
+
+Use **Subflow calls** to browse saved steps and **Data pills** to trace a resolved input to its source.
+
+## Diagram navigation
 
 The diagram opens with the first or selected card horizontally centered. Select a step on the Studio board to center its card, even in an outer branch. Resizing the sidebar also recenters the selection.
 
@@ -22,6 +28,8 @@ Use the view icon in the Floky header to open Chrome’s side panel alongside Wo
 | Open a step’s properties in Studio to see **Step inputs** update as you edit. Widen the sidebar to compare names and values in two columns. Press **F** on the step to search by name or value. | Click the **Chat** bubble beside **Settings**. Choose **Flow summary** or **Selected step**, or enter a number such as **#37** to read the step’s branch and annotation. Each Flow keeps its own conversation and draft during the sidebar session. |
 
 In **Flow diagram**, select a step inside a folded branch to reveal its path on the board. Press **Enter** to open its properties. Selecting a step on the board also brings its card into view. [Diagram and keyboard guide](docs/guide.md)
+
+Search the diagram by step number (such as `#37`), name or annotation. Use **Outline** to browse grouped actions in a narrow panel, or **Selected path** to see the enclosing decisions. The map highlights the selected branch. **Subflow calls** expands saved calls in place. **Data pills** lists resolved output-to-input references within open saved Subflows. Select a reference to locate its source card.
 
 ## Install and activate
 
