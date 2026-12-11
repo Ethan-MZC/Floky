@@ -115,6 +115,7 @@ For local regression coverage and supported test flags, see the [development ins
 - [ ] In Settings, edit a color with `#abc` and then `#a1b2c3`. Check the RGB channels and preview, edit one channel and check HEX, then save and reopen. Verify that an incomplete HEX code keeps the dialog open on Save.
 - [ ] Verify the Floky toolbar title and panel heading after updating an unpacked installation. Check the bundled Regular and Bold in the panel, settings, and keycaps. Select a different canvas font and verify the panel still uses the bundled family.
 - [ ] In light and dark mode, check both tools fit inside each palette card. Change header text, a button, a data pill, and the focus outline independently. Save and reopen the palette. In field search, highlight Approval Reason and a Select2 field and verify the outline follows the visible control.
+- [ ] Confirm that Appearance starts with Floky selected among eight built-in palettes. Choose ServiceNow and check that the active step keeps its Studio styling. Save different light and dark designs, reload Studio and switch modes. Check the selected step, Done and Cancel buttons, data pills, floating panel, sidebar, diagram and settings. Reset both themes and confirm that Floky is selected in each mode.
 - [ ] Click the key beside Duplicate, press a lowercase letter, and verify its uppercase display. Try a conflicting binding, cancel a recording with Esc, then save a valid binding. Test it in a second Studio tab and check the panel hints. Restore the defaults and save.
 
 ## Customer-specific spoke QA

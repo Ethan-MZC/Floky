@@ -183,7 +183,10 @@
     "message": "Appearance"
   },
   "appearanceStudio": {
-    "message": "Studio default"
+    "message": "ServiceNow"
+  },
+  "appearanceDefault": {
+    "message": "Default"
   },
   "appearancePreset": {
     "message": "Preset"

@@ -1,5 +1,5 @@
 importScripts('storage-keys.js','shortcuts.js','subflow-reader.js');
-const editorFiles=['storage-keys.js','shortcuts.js','panel-style.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
+const editorFiles=['storage-keys.js','shortcuts.js','designs.js','panel-style.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
 const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();

@@ -1,3 +1,8 @@
+@font-face{font-family:"Floky Source Serif 4";src:url("fonts/source-serif-4-latin-wght-normal.woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:"Floky JetBrains Mono";src:url("fonts/jetbrains-mono-latin-wght-normal.woff2");font-weight:100 800;font-display:swap}
+@font-face{font-family:"Floky IBM Plex Mono";src:url("fonts/ibm-plex-mono-latin-500-normal.woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Floky Inter";src:url("fonts/inter-latin-wght-normal.woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Floky Outfit";src:url("fonts/outfit-latin-wght-normal.woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Floky UI";src:url("fonts/AnonymiceProNerdFontPropo-Regular.ttf");font-weight:400}
 @font-face{font-family:"Floky UI";src:url("fonts/AnonymiceProNerdFontPropo-Bold.ttf");font-weight:700}
 html{color-scheme:light dark}

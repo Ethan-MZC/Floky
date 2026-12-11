@@ -117,9 +117,11 @@ async function connect() {
     }
     flowUrl=message.flowUrl;
     const scheme=message.palette?.scheme || message.scheme;
-    const themeChanged=host.dataset.diagramScheme!==scheme;
+    const design=message.palette?.design;
+    const themeChanged=host.dataset.diagramScheme!==scheme || host.dataset.design!==design;
     host.dataset.scheme=message.scheme;
     host.dataset.diagramScheme=scheme;
+    if(themeChanged) globalThis.flokyDesigns.apply(host,design,scheme);
     for(const name of ['surface','ink','focus']) {
       const color=message.palette?.[name];
       if(/^#[a-f\d]{6}$/i.test(color)) host.style.setProperty('--diagram-'+name,color);

@@ -60,5 +60,32 @@ globalThis.flokyPanelStyle = `:host{all:initial;--fk-ui-font:"Floky UI",system-u
           border-radius:4px;background:var(--muted);color:var(--ink);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:baseline}
         .fk-pill{display:inline-block;width:18px;height:18px;vertical-align:middle;margin-inline-start:6px;fill:currentColor;color:var(--blue);pointer-events:none}
         [aria-selected=true] .fk-pill{color:inherit}
+        :host([data-design]){
+          --ink:var(--fk-bodyText);--muted:var(--fk-header);--subtle:var(--fk-secondary);--line:var(--fk-inputBorder);--blue:var(--fk-focusRing);
+          --fk-hover:color-mix(in srgb,var(--ink) 7%,var(--fk-body));
+          --fk-selected:color-mix(in srgb,var(--fk-primary) 11%,var(--fk-body))}
+        :host([data-design=Floky][data-scheme=dark]){--line:#262626;--fk-selected:var(--fk-pillBackground);--fk-hover:#171717}
+        :host(:is([data-design=Threads],[data-design=Anthropic],[data-design="Tailwind CSS"])){--fk-selected:var(--fk-pillBackground)}
+        :host([data-design="Tailwind CSS"][data-scheme=light]){--line:#ededee}
+        :host([data-design]) > section{background:var(--fk-body);border-radius:var(--fk-radius);box-shadow:0 8px 24px #00000014}
+        :host([data-design=Anthropic]) > section{box-shadow:none}
+        :host([data-design]) header{background:var(--fk-header);color:var(--fk-headerText);border-bottom:1px solid var(--line)}
+        :host([data-design]) header strong,:host([data-design]) .chat-empty h2,:host([data-design]) .fk-diagram-heading{
+          font-family:var(--fk-heading);font-weight:var(--fk-headingWeight);letter-spacing:var(--fk-tracking);color:var(--fk-headerText)}
+        :host([data-design]) header button{background:transparent;color:var(--ink)}
+        :host([data-design]) header button:hover{background:var(--fk-hover)}
+        :host([data-design]) header :is(#guide[aria-expanded=true],#diagram[aria-pressed=true],#fk-chat[aria-pressed=true]){
+          color:var(--blue);background:var(--fk-selected)}
+        :host([data-design]) header :focus-visible{outline-color:var(--blue)}
+        :host([data-design]) :is(.command-grid,#help) button{border-radius:var(--fk-buttonRadius);font-weight:var(--fk-buttonWeight);background:var(--fk-body)}
+        :host([data-design=Anthropic]) :is(.command-grid,#help) button:not(:hover){background:var(--fk-pillBackground)}
+        :host([data-design]) :is(.command-grid,#help) button:hover{background:var(--fk-hover)}
+        :host([data-design]) kbd{font:500 11px/17px var(--fk-mono);border-color:var(--fk-inputBorder)}
+        :host([data-design]) #fk-query{border-color:var(--fk-inputBorder);background:var(--fk-inputBackground);color:var(--fk-headerText);border-radius:var(--fk-fieldRadius)}
+        :host([data-design="Tailwind CSS"]) #fk-query{border-radius:999px;padding-inline:16px}
+        :host([data-design]) #fk-query:focus{border-color:var(--blue)}
+        :host([data-design]) #fk-results [role=option][aria-selected=true]{background:var(--fk-selected);color:var(--ink);box-shadow:inset 2px 0 var(--blue)}
+        :host([data-design]) output .fk-field-value{background:var(--fk-pillBackground);color:var(--fk-pillText);border-radius:var(--fk-pillRadius);font-weight:500}
+        :host([data-design="Tailwind CSS"]) output .fk-field-value{font-family:var(--fk-mono);border-color:transparent}
         @media(prefers-reduced-motion:reduce){button{transition:none}}
         @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}`;

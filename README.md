@@ -64,11 +64,13 @@ flowchart LR
 
 ## Make it yours
 
-The palette editor has 15 color settings, including independent header text, input borders, button colors, data pill colors, and the field focus outline. The panel and settings use the bundled AnonymicePro Nerd Font Propo Regular and Bold. You can also select that font for a canvas palette. [Font license](fonts/OFL.txt) · [Font credits](fonts/README.md)
+**Floky** is the default palette for light and dark mode. To use Studio’s original styling, choose **ServiceNow** under **Settings → Appearance**. The other six built-in palettes are **Supabase**, **Threads**, **Anthropic**, **Tailwind CSS**, **Orbital Luminous** and **Stratosphere Light**.
+
+The palette editor has 15 color settings, including independent header text, input borders, button colors, data pill colors, and the field focus outline. The default palette uses Outfit for headings and Inter for body text. Floky bundles its web fonts for offline use. [Font credits and licenses](fonts/README.md)
 
 | Light | Dark |
 | --- | --- |
-| ![Light settings with the Orbital Luminous palette and selected action preview](docs/images/appearance-light.png) | ![Dark settings with the matching Orbital Luminous palette and selected action preview](docs/images/appearance-dark.png) |
+| ![Floky palette and action preview in light mode](docs/images/appearance-light.png) | ![Floky palette and action preview in dark mode](docs/images/appearance-dark.png) |
 
 Open **Settings** using the sliders icon and choose **+ Custom** under **Appearance** to create a named palette. You can save up to ten custom palettes on this device. Use the copy icon on a built-in palette or the pencil on a custom palette to edit its colors. Enter RGB channels or a HEX code such as `#abc` or `#aabbcc`, then **Save** to resume editing the flow.
 
@@ -76,6 +78,6 @@ Under **Keyboard shortcuts**, click a command’s current key and press its repl
 
 Floky remembers the sidebar or floating layout in this Chrome profile. The question mark opens Help, and the × icon turns Floky off. With the sidebar open, **⌘+Shift+K** (macOS) or **Ctrl+Shift+K** (Windows) also turns it off. Use **Option+Shift+G** or **Alt+Shift+G** to toggle the diagram while typing in Studio.
 
-Floky starts with Studio’s own styling. **Reset both themes** restores that styling and any hidden built-in palettes. Drag the floating **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
+**Reset both themes** restores the Floky palette in both modes and brings back hidden built-in palettes. Drag the floating **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
 
 [Full guide and tested environments](docs/guide.md) · [Release QA checklist](QA.md) · [MIT license](LICENSE)

@@ -1,10 +1,11 @@
 // Injected before editor.js in the extension's isolated world.
 globalThis.flowKeysAppearance = (() => {
   const keys = globalThis.flokyStorageKeys;
+  const designs = globalThis.flokyDesigns;
   const fonts = {
     floky: ['AnonymicePro Nerd Font Propo', '"Floky UI",system-ui,sans-serif'],
+    ...designs.fonts,
     apple: ['Apple System (SF Pro)', '-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","SF Pro","Segoe UI",sans-serif'],
-    system: ['System Sans', 'system-ui,sans-serif'],
     arial: ['Arial', 'Arial,Helvetica,sans-serif'],
     verdana: ['Verdana', 'Verdana,Geneva,sans-serif'],
     tahoma: ['Tahoma', 'Tahoma,Verdana,sans-serif'],
@@ -23,7 +24,7 @@ globalThis.flowKeysAppearance = (() => {
   };
   const roles = Object.values(colorGroups).flat();
   const paletteLimit=10;
-  const presets = [
+  const colorPresets = [
     ['Orbital Luminous','apple','#0b0e14','#3b6fd9','#232a36','#f4f7fa','#64d2ff'],
     ['Mars Telemetry','mono','#0f1115','#f26a21','#272b33','#b66a50','#d8dee9'],
     ['Chrome Monolith','system','#08080a','#e2e5e9','#3a3f47','#16181d','#2e5bff'],
@@ -35,7 +36,12 @@ globalThis.flowKeysAppearance = (() => {
     ['Solar Array','courier','#09111e','#e8c547','#182945','#8c9bb0','#ffffff'],
     ['Stealth Carbon','system','#121214','#f2f2f5','#242429','#787885','#f25ca2']
   ].map(([name,font,body,primary,header,secondary,accent]) => ({name,font,body,primary,header,secondary,accent}));
+  // Older color-only presets still resolve saved settings and their paired mode.
+  const presets=[...designs.presets,...colorPresets];
+  const defaultPreset=designs.presets.find(p=>p.name==='Floky');
   const studio = {mode:'studio'};
+  const builtIns=[defaultPreset,studio,...designs.presets.filter(p=>p!==defaultPreset),
+    ...colorPresets.filter(p=>['Orbital Luminous','Stratosphere Light'].includes(p.name))];
   const corners = ['top-left','top-right','bottom-left','bottom-right'];
 function locationValue(value,fallback) {
     if (corners.includes(value)) return value;
@@ -85,6 +91,8 @@ function locationValue(value,fallback) {
     // Previously saved three-color themes used the accent and a light label.
     const colors = {primary:value.accent,secondary:'#d3deea',...value};
     const result = {panel,modal,font:value.font};
+    const design=value.design==='Nuxt' ? defaultPreset.name : value.design;
+    if(designs.presets.some(p=>p.name===design)) result.design=design;
     if(typeof value.paletteId==='string') result.paletteId=value.paletteId;
     for (const role of baseRoles) {
       if (typeof colors[role]!=='string' || !/^#[0-9a-f]{6}$/i.test(colors[role])) return native;
@@ -113,9 +121,10 @@ function locationValue(value,fallback) {
       focusRing:readable(p.body,p.accent)};
   }
   function tokens(value) {
-    return {...value,scheme:brightness(value.body),font:fonts[value.font][1],text:value.bodyText,
+    const [,font,heading=font]=fonts[value.font];
+    return {...value,scheme:brightness(value.body),font,heading,text:value.bodyText,
       title:value.headerText,label:readable(value.body,value.secondary),
-      muted:readable(value.inputBackground,'#a7b4c2'),caption:readable(value.body,value.secondary),
+      muted:readable(value.inputBackground,value.design ? value.secondary : '#a7b4c2'),caption:readable(value.body,value.secondary),
       link:readable(value.body,value.accent)};
   }
 
@@ -134,6 +143,7 @@ function locationValue(value,fallback) {
   };
   function variant(p,mode) {
     if (!p.name) return p;
+    if (p[mode]) return {design:p.name,font:p.font,...p[mode]};
     const base=brightness(p.body)===mode ? p : {...p,...Object.fromEntries(baseRoles.map((role,i)=>[role,companions[p.name][i]]))};
     return {...base,...detailColors(base)};
   }
@@ -184,9 +194,17 @@ function locationValue(value,fallback) {
 
   function mount(ui,apply,signal,returnToCanvas,applyShortcuts) {
     // Register in the editor document so its shadow-root panel and canvas can share the faces.
-    for (const [style,weight] of [['Regular','400'],['Bold','700']]) {
-      const url=chrome.runtime.getURL('fonts/AnonymiceProNerdFontPropo-'+style+'.ttf');
-      const face=new FontFace('Floky UI','url("'+url+'")',{weight,display:'swap'});
+    for (const [family,file,weight] of [
+      ['Floky UI','AnonymiceProNerdFontPropo-Regular.ttf','400'],
+      ['Floky UI','AnonymiceProNerdFontPropo-Bold.ttf','700'],
+      ['Floky Inter','inter-latin-wght-normal.woff2','100 900'],
+      ['Floky Outfit','outfit-latin-wght-normal.woff2','100 900'],
+      ['Floky Source Serif 4','source-serif-4-latin-wght-normal.woff2','200 900'],
+      ['Floky JetBrains Mono','jetbrains-mono-latin-wght-normal.woff2','100 800'],
+      ['Floky IBM Plex Mono','ibm-plex-mono-latin-500-normal.woff2','500']
+    ]) {
+      const url=chrome.runtime.getURL('fonts/'+file);
+      const face=new FontFace(family,'url("'+url+'")',{weight,display:'swap'});
       document.fonts.add(face);
       signal.addEventListener('abort',()=>document.fonts.delete(face),{once:true});
     }
@@ -230,13 +248,14 @@ function locationValue(value,fallback) {
 #fk-appearance .fk-tools button{display:grid;place-items:center;width:21px;height:21px;min-height:0;padding:0;border:0;background:transparent;color:var(--soft);font:15px/1 var(--fk-ui-font)}
 #fk-appearance .fk-tools button:hover,#fk-appearance .fk-tools button:focus-visible{background:var(--hover);color:var(--fg)}
 #fk-appearance .fk-tools button:disabled{opacity:.4}
-#fk-add-palette{font-weight:700}
+#fk-add-palette{font-weight:600;grid-column:1/-1}
 #fk-color-editor{margin-top:12px}
 #fk-appearance .fk-tile{border-radius:6px;text-align:left;padding:7px 9px;position:relative;font-size:13px}
+@media(max-height:850px){.fk-gallery{row-gap:5px}#fk-appearance .fk-tile{padding-block:5px}}
 #fk-appearance .fk-tile[aria-pressed=true]{border-color:var(--brand);background:var(--selected)}
 #fk-appearance .fk-tile[aria-pressed=true]{box-shadow:inset 3px 0 var(--brand)}
 .fk-tile-name{display:block;padding-right:42px}
-#fk-appearance .fk-native{grid-column:1/-1}
+.fk-tile-name[data-default]::after{content:attr(data-default);margin-inline-start:8px;font-size:11px;color:var(--brand);font-weight:600}
 .fk-strip{display:flex;height:5px;margin-top:5px;border-radius:3px;overflow:hidden}
 .fk-strip i{flex:1}
 .fk-field{display:grid;gap:5px;margin:12px 0 0}
@@ -250,7 +269,7 @@ function locationValue(value,fallback) {
 #fk-appearance .fk-colors input{padding:5px;width:100%;min-width:0}
 .fk-swatch{display:inline-block;width:13px;height:13px;margin-inline-end:6px;vertical-align:-1px;border:1px solid #87929c;border-radius:3px}
 .fk-sample{margin-top:14px;border:1px solid #637182;border-radius:5px;overflow:hidden;background:var(--surface);color:var(--text);font-family:var(--type)}
-.fk-sample-title{padding:7px 10px;background:var(--header);color:var(--title);border-bottom:2px solid var(--accent);box-shadow:inset 3px 0 var(--primary);font-weight:600}
+.fk-sample-title{padding:7px 10px;background:var(--header);color:var(--title);border-bottom:2px solid var(--accent);box-shadow:inset 3px 0 var(--primary);font-family:var(--heading);font-weight:600}
 .fk-sample-body{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 10px}.fk-sample-body label{color:var(--label)}
 .fk-sample-field,.fk-sample-button,.fk-sample-pill{border:1px solid var(--inputBorder);border-radius:5px;padding:3px 8px}
 .fk-sample-field{background:var(--inputBackground);color:var(--inputText);outline:2px solid var(--focusRing);outline-offset:-2px}
@@ -260,6 +279,30 @@ function locationValue(value,fallback) {
 .fk-actions{grid-column:1/-1;display:flex;gap:7px;justify-content:flex-end;padding:10px 16px;background:var(--shell);border-top:1px solid var(--edge)}
 .fk-actions button:first-child{margin-inline-end:auto}
 #fk-appearance button[type=submit]{background:var(--brand);color:var(--on-brand)}
+:host([data-design]) #fk-appearance{
+  --shell:var(--fk-header);--pane:var(--fk-body);--edge:var(--line);--fg:var(--fk-bodyText);--soft:var(--fk-secondary);
+  --brand:var(--fk-focusRing);--on-brand:var(--fk-buttonText);--control:var(--fk-body);--hover:var(--fk-hover);--selected:var(--fk-selected);
+  border-radius:var(--fk-radius);box-shadow:0 16px 48px #0000001f}
+:host([data-design]) #fk-appearance :is(h2,h3){font-family:var(--fk-heading);font-weight:var(--fk-headingWeight);letter-spacing:var(--fk-tracking);color:var(--fk-headerText)}
+:host([data-design]) #fk-appearance :is(input,select){background:var(--fk-inputBackground);border-color:var(--fk-inputBorder);border-radius:var(--fk-fieldRadius)}
+:host([data-design]) #fk-appearance .fk-actions button{border-radius:var(--fk-buttonRadius);font-weight:var(--fk-buttonWeight);padding:6px 12px}
+:host([data-design]) #fk-appearance button[type=submit]{background:var(--fk-primary);border-color:transparent}
+:host([data-design]) #fk-appearance button[type=submit]:hover{background:color-mix(in srgb,var(--fk-primary) 90%,var(--on-brand))}
+:host([data-design=Supabase]) #fk-appearance button[type=submit]:active{background:#24b47e}
+:host([data-design=Threads]) #fk-appearance{--brand:var(--fk-primary)}
+:host([data-design=Threads]) #fk-appearance :focus-visible{outline-color:var(--fk-focusRing)}
+:host([data-design=Anthropic]) #fk-appearance{box-shadow:none}
+:host([data-design=Anthropic]) #fk-appearance .fk-side button{border-radius:999px}
+:host([data-design=Anthropic]) #fk-appearance .fk-actions button:not([type=submit],:hover){background:var(--fk-pillBackground)}
+:host([data-design="Tailwind CSS"]) #fk-edit-mode{font:500 12px/1.5 var(--fk-mono);color:var(--fk-pillText)}
+.fk-sample[data-design]{border-color:var(--inputBorder);border-radius:var(--fk-radius)}
+.fk-sample[data-design] .fk-sample-title{font-weight:var(--fk-headingWeight);letter-spacing:var(--fk-tracking);border-bottom:1px solid var(--inputBorder)}
+.fk-sample[data-design] .fk-sample-field{border-radius:var(--fk-fieldRadius);padding:5px 10px}
+.fk-sample[data-design] .fk-sample-button{border-radius:var(--fk-buttonRadius);font-weight:var(--fk-buttonWeight);border-color:transparent;padding:5px 12px}
+.fk-sample[data-design] .fk-sample-pill{border-radius:var(--fk-pillRadius)}
+.fk-sample[data-design=Floky] .fk-sample-pill{border-color:color-mix(in srgb,var(--primary) 25%,var(--surface))}
+.fk-sample[data-design="Tailwind CSS"] .fk-sample-pill{border-color:transparent;font:500 12px/1.5 var(--fk-mono)}
+.fk-sample[data-design] .fk-sample-row{border-top:1px solid var(--inputBorder)}
 #fk-appearance [role=alert]:not(:empty){grid-column:1/-1;color:var(--error);padding:8px 16px}
 @media(max-width:560px){#fk-appearance form{display:block}.fk-side{border-right:0;border-bottom:1px solid var(--edge);padding:10px}.fk-side h2{margin:0 4px 8px}.fk-side nav{display:flex;flex-wrap:wrap}.fk-pane{padding:14px}.fk-tile{overflow-wrap:anywhere}}
       </style>
@@ -303,6 +346,7 @@ function locationValue(value,fallback) {
       let n=1;
       while(library.custom.some(p=>p.name===msg('customPalette')+' '+n)) n++;
       const p={id:crypto.randomUUID(),name:msg('customPalette')+' '+n,font:base.font};
+      if(base.design) p.design=base.design;
       for(const role of roles) p[role]=base[role];
       library.custom.push(p);buildGallery();selectPalette(p,true);
     }
@@ -313,22 +357,28 @@ function locationValue(value,fallback) {
     }
     function buildGallery() {
       gallery.replaceChildren();
-      buttons=[studio,...presets.filter(p=>!library.hidden.includes(p.name)),...library.custom].map(makeTile);
-      const addButton=icon('',msg('addPalette'),()=>createPalette(draft.mode==='studio'?variant(presets[0],editMode):draft));
+      buttons=[...builtIns.filter(p=>!library.hidden.includes(p.name)),...library.custom].map(makeTile);
+      const addButton=icon('',msg('addPalette'),()=>createPalette(draft.mode==='studio'?variant(defaultPreset,editMode):draft));
       addButton.id='fk-add-palette';addButton.textContent='+ '+msg('customPalette')+' ('+library.custom.length+'/'+paletteLimit+')';
       addButton.disabled=library.custom.length>=paletteLimit;gallery.append(addButton);
     }
     function makeTile(p) {
       const button=document.createElement('button');
-      button.type='button';button.className='fk-tile';button.textContent=p.name || msg('appearanceStudio');
+      button.type='button';button.className='fk-tile';
       const tile=document.createElement('div');tile.className='fk-palette';tile.append(button);gallery.append(tile);
-      if (p===studio) tile.classList.add('fk-native');
-      else {
-        const name=document.createElement('span');name.className='fk-tile-name';name.textContent=p.name;button.replaceChildren(name);
-        const strip=document.createElement('span');strip.className='fk-strip';strip.setAttribute('aria-hidden','true');
-        const colors=paletteColors(p);
-        for (const role of baseRoles) {const chip=document.createElement('i');chip.style.backgroundColor=colors[role];strip.append(chip);}
-        button.append(strip);
+      const name=document.createElement('span');name.className='fk-tile-name';name.textContent=p===studio?msg('appearanceStudio'):p.name;
+      const strip=document.createElement('span');strip.className='fk-strip';strip.setAttribute('aria-hidden','true');
+      const colors=paletteColors(p);
+      const swatches=p===studio ? (editMode==='dark' ? ['#202833','#315f9d','#111418','#bac5d2','#edf1f6']
+        : ['#ffffff','#2d72d2','#111418','#c5cbd3','#52606e']) : baseRoles.map(role=>colors[role]);
+      for(const color of swatches) {const chip=document.createElement('i');chip.style.backgroundColor=color;strip.append(chip);}
+      button.append(name,strip);
+      if(p===defaultPreset) {
+        name.dataset.default=msg('appearanceDefault');
+        button.setAttribute('aria-label',p.name);
+        button.setAttribute('aria-description',name.dataset.default);
+      }
+      if(p!==studio) {
         const tools=document.createElement('span');tools.className='fk-tools';
         const gear=icon(p.id?'M4 20l4-1 12-12-3-3L5 16z':'M9 9h11v11H9z M15 6V4H4v11h2',msg(p.id?'editPalette':'copyPalette')+' · '+p.name,()=>{
           if(p.id) selectPalette(p,true);
@@ -340,10 +390,12 @@ function locationValue(value,fallback) {
           if(p.id) library.custom=library.custom.filter(item=>item.id!==p.id);
           else library.hidden.push(p.name);
           buildGallery();
-          if(selected) selectPalette(studio);else fill(draft);
+          if(selected) selectPalette(defaultPreset);else fill(draft);
           gallery.querySelector('button').focus();
         });
-        tools.append(gear,remove);tile.append(tools);
+        tools.append(gear);
+        if(p!==defaultPreset) tools.append(remove);
+        tile.append(tools);
       }
       button.onclick=()=>selectPalette(p);
       return {p,button};
@@ -436,6 +488,8 @@ function locationValue(value,fallback) {
     let editMode, draft, saving=false;
     function render(edited=false) {
       const t=tokens(draft);
+      designs.decorate(sample,t.design);
+      sample.style.setProperty('--heading',t.heading);
       for (const [key,val] of Object.entries({surface:t.body,primary:t.primary,header:t.header,accent:t.accent,type:t.font,text:t.text,label:t.label,title:t.title,link:t.link}))
         sample.style.setProperty('--'+key,val);
       for (const {role,swatch} of rows) swatch.style.backgroundColor=draft[role];
@@ -479,19 +533,22 @@ function locationValue(value,fallback) {
         value=custom ? {...custom,paletteId:custom.id} : {...value,paletteId:undefined};
       }
       if (!value && legacy.mode!=='studio') {
-        const preset=presets.find(p=>baseRoles.every(role=>p[role]===legacy[role]));
+        const preset=colorPresets.find(p=>baseRoles.every(role=>p[role]===legacy[role]));
         if(preset) value={...variant(preset,mode),font:legacy.font};
         else if(brightness(legacy.body)===mode) value=legacy;
       }
       if (!value) {
         const otherMode=mode==='dark' ? 'light' : 'dark';
-        const other=settings(stored[keys[otherMode]]);
+        const otherEntry=stored[keys[otherMode]];
+        const other=settings(otherEntry);
+        if(otherEntry?.mode==='studio') value=studio;
         const paired=other.mode!=='studio' && !other.paletteId && presets.find(p=>{
           const colors=variant(p,otherMode);
           return roles.every(role=>colors[role]===other[role]);
         });
         if(paired) value={...variant(paired,mode),font:other.font};
       }
+      value??=variant(defaultPreset,mode);
       return settings({...value,panel:stored[keys.panel] ?? positions.panel,modal:stored[keys.modal] ?? positions.modal});
     }
     function applyCurrent() {
@@ -536,7 +593,7 @@ function locationValue(value,fallback) {
         const normalized=settings(p);
         return {...p,...Object.fromEntries(roles.map(role=>[role,normalized[role]]))};
       }),
-        hidden:presets.map(p=>p.name).filter(name=>savedLibrary?.hidden?.includes(name))};
+        hidden:builtIns.filter(p=>p!==defaultPreset && p!==studio && savedLibrary?.hidden?.includes(p.name)).map(p=>p.name)};
       initialLibrary=JSON.stringify(library);
       initialShortcuts=shortcuts.read(stored[keys.shortcuts]);fillKeys(initialShortcuts);
       buildGallery();editor.hidden=true;
@@ -616,7 +673,7 @@ function locationValue(value,fallback) {
     // Explicit defaults in both slots also override legacy and paired palettes.
     reset.onclick=()=>{
       if(view==='keys') {fillKeys(shortcuts.defaults);return;}
-      const value={[keys.light]:studio,[keys.dark]:studio};
+      const value={[keys.light]:variant(defaultPreset,'light'),[keys.dark]:variant(defaultPreset,'dark')};
       const savedLibrary=stored[keys.library];
       if(savedLibrary?.hidden?.length) {
         value[keys.library]={...savedLibrary,hidden:[],revision:crypto.randomUUID()};

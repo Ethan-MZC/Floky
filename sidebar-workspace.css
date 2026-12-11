@@ -12,6 +12,10 @@
 }
 :host([data-scheme=dark]) {--panel-paper:var(--diagram-surface,#202833)}
 :host([data-diagram-scheme=dark]) {--panel-mint:#74ddbc}
+:host([data-design]) {
+  --panel-soft:var(--fk-secondary);--panel-rule:var(--line);--panel-tint:var(--fk-header);
+  --panel-mint:var(--blue);--panel-wash:var(--fk-selected)
+}
 header {flex:none;background:#0b1724;gap:3px;padding:7px var(--panel-pad)}
 header strong {letter-spacing:-.02em}
 header #fk-chat[aria-pressed=true],header #diagram[aria-pressed=true] {color:#a2f0ca;background:#153931}
@@ -83,6 +87,16 @@ header #fk-chat[aria-pressed=true],header #diagram[aria-pressed=true] {color:#a2
 :host .chat-footer .chat-send {display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:50%;color:#082b25;background:#8ae4b8}
 .chat-send svg {width:18px;height:18px;stroke-linejoin:round;stroke-linecap:round}
 :host .chat-footer .chat-send:disabled {background:var(--panel-rule);color:var(--panel-soft)}
+:host([data-design]) .chat-footer .chat-send:enabled {background:var(--fk-primary);color:var(--fk-buttonText);border-radius:var(--fk-buttonRadius)}
+:host([data-design]) .chat-compose {border-color:var(--fk-inputBorder);border-radius:var(--fk-radius)}
+:host([data-design]) .chat-compose:focus-within {border-color:var(--blue)}
+:host([data-design]) #fk-diagram {--action:var(--blue);--line-soft:var(--line);--paper:var(--fk-header);--muted-ink:var(--fk-secondary)}
+:host([data-design=Floky]) #fk-diagram {--paper:var(--fk-body);--surface:var(--fk-header)}
+:host(:is([data-design=Floky],[data-design=Anthropic],[data-design=Threads])) #fk-diagram .fk-node:not([aria-current=step]) {box-shadow:none}
+:host([data-design]) #fk-diagram .fk-node {border-radius:var(--fk-radius)}
+:host([data-design]) #fk-diagram .fk-node-title {font-weight:var(--fk-headingWeight)}
+:host([data-design=Anthropic]) .chat-message.reply > div {font:400 16px/1.5 var(--fk-heading)}
+:host(:is([data-design=Anthropic],[data-design="Tailwind CSS"])) #fk-diagram .fk-step-number {font-family:var(--fk-mono)}
 .chat-view button:disabled {cursor:default}
 @container fields (max-width:405px) {
   #fk-input-preview dl > div {grid-template-columns:minmax(0,1fr);gap:3px}

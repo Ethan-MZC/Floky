@@ -1,3 +1,17 @@
+# Floky design fonts
+
+Floky includes Latin WOFF2 files from Fontsource. Other scripts use system fallback fonts.
+
+| Family | Package | License |
+| --- | --- | --- |
+| Inter | `@fontsource-variable/inter` 5.3.1 | [OFL](inter-OFL.txt) |
+| Outfit | `@fontsource-variable/outfit` 5.3.1 | [OFL](outfit-OFL.txt) |
+| Source Serif 4 | `@fontsource-variable/source-serif-4` 5.3.2 | [OFL](source-serif-4-OFL.txt) |
+| JetBrains Mono | `@fontsource-variable/jetbrains-mono` 5.3.1 | [OFL](jetbrains-mono-OFL.txt) |
+| IBM Plex Mono Medium | `@fontsource/ibm-plex-mono` 5.3.2 | [OFL](ibm-plex-mono-OFL.txt) |
+
+The AnonymicePro Nerd Font Propo files used by the ServiceNow palette use the [Anonymous Pro license](OFL.txt).
+
 # Nerd Fonts
 
 This is an archived font from the Nerd Fonts release v3.5.1.

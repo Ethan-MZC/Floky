@@ -68,6 +68,36 @@
     [data-flowkeys-row-caption]>span{display:inline-block;max-width:100%}
     [data-flowkeys-row-caption][data-inline]{position:absolute;right:0;top:50%;transform:translateY(-50%);white-space:nowrap}
   `;
+  // These rules are scoped to the active Studio card. Leave the native layout
+  // and the geometry of the original color-only presets intact.
+  function designSheet(t) {
+    const style=globalThis.flokyDesigns.styleFor(t.design);
+    if(!style) return '';
+    const secondary=t.design==='Anthropic' ? t.pillBackground : t.inputBackground;
+    const pillBorder=t.design==='Floky' ? `color-mix(in srgb,${t.primary} 25%,${t.body})`
+      : t.design==='Tailwind CSS' ? 'transparent' : t.inputBorder;
+    return `
+      :scope{border-radius:${style.radius}!important;box-shadow:0 0 0 1px ${t.inputBorder}!important}
+      :scope > :has(:is(${studioHeader})):not(:has(form,.inputFields,:is(${cards}))),
+      :scope > .section-item:has(.instanceOpener){
+        border-radius:inherit!important;border-end-start-radius:0!important;border-end-end-radius:0!important;
+        border-bottom:1px solid ${t.inputBorder}!important}
+      :is(${studioHeader}),:is(${studioHeader}) span{font-weight:${style.headingWeight}!important;letter-spacing:${style.tracking}!important}
+      :is(input:not([type]),input:is([type=text],[type=number],[type=search],[type=date]),textarea,select,
+        .form-control,.picker-opener,.select2-choice,.select2-choices){border-radius:${style.fieldRadius}!important}
+      :is(.btn-default,.btn-inline-form,form.inputFields button:not(.select2-choice,.picker-opener)){
+        font-family:${t.font}!important;font-weight:${style.buttonWeight}!important;border-radius:${style.buttonRadius}!important;
+        background-color:${secondary}!important;color:${t.design==='Anthropic'?t.pillText:t.inputText}!important;border-color:${t.inputBorder}!important}
+      :is(${doneCommand.selector},.btn-primary):not(:disabled){
+        background:${t.buttonBackground}!important;color:${t.buttonText}!important;border-color:transparent!important;
+        font-family:${t.font}!important;font-weight:${style.buttonWeight}!important;border-radius:${style.buttonRadius}!important}
+      :is(${doneCommand.selector},.btn-primary):not(:disabled):active{
+        background:${t.buttonBackground==='#3ecf8e'?'#24b47e':`color-mix(in srgb,${t.buttonBackground} 84%,${t.buttonText})`}!important}
+      button:disabled{color:${t.muted}!important}
+      :is(.data_pill,.data-pill){border-radius:${style.pillRadius}!important;border-color:${pillBorder}!important}
+      :is(.data_pill,.data-pill,.pill-text){font-family:${t.design==='Tailwind CSS'?style.mono:t.font}!important;font-weight:500!important}
+    `;
+  }
   const selectionSheet = (t,mode) => navigationSheet + `
     [data-floky-diagram-selected]{outline:2px solid ${t?.focusRing || (mode==='dark'?'#96bcff':'#315fc2')}!important;outline-offset:2px!important;border-radius:4px}
     @media(prefers-reduced-motion:no-preference){
@@ -92,6 +122,7 @@
       :is(form,.section-item:has(> form),.sect-header){background:${t.body}!important;color:${t.text}!important}
       :is(label,legend,.form-label,.header-text){color:${t.label}!important}
       :is(${studioHeader},label,legend,input,textarea,select){font-family:${t.font}!important}
+      ${t.heading!==t.font?`:is(${studioHeader}),:is(${studioHeader}) span{font-family:${t.heading}!important}`:''}
       :is(input:not([type]),input:is([type=text],[type=number],[type=search],[type=date]),textarea,select,
         [contenteditable=true],[contenteditable=plaintext-only],.form-control,.picker-opener,.select2-choice){
         background-color:${t.inputBackground}!important;background-image:none!important;color:${t.inputText}!important;border-color:${t.inputBorder}!important}
@@ -105,13 +136,14 @@
       :is(input,textarea)::placeholder{color:${t.muted}!important;opacity:1!important}
       :is(input,textarea,[contenteditable=true]){caret-color:${t.inputText}!important}
       :is(input,textarea)::selection{background:${t.link};color:${t.body}}
+      ${designSheet(t)}
       [data-flowkeys-focus]{outline-color:${t.focusRing}!important}
     }
     [data-flowkeys-focus]{outline-color:${t.focusRing}!important}
     .picker-filter input[id="action-picker-search-input"]:focus,
     .action-picker-component input[id="action-picker-search-input"]:focus{
       background-color:light-dark(#fff,#1c2127)!important;color:light-dark(#1c2127,#fff)!important;
-      caret-color:light-dark(#2d72d2,#8abbff)!important;cursor:text;
+      caret-color:currentColor!important;cursor:text;
       outline:2px solid light-dark(#2d72d2,#8abbff)!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus]{background:#2d72d2!important;color:white!important;outline-offset:-2px!important}
     .flowlogic-picker-list [data-flowkeys-focus] button{background:transparent!important;color:inherit!important}
@@ -285,8 +317,9 @@
     let sheet=selectionSheet(null), lastCanvasFocus=null;
     let diagramPalette=null;
     const appearanceDialog=appearance.mount(ui,(theme,mode)=>{
-      diagramPalette=theme && {surface:theme.body,ink:theme.text,focus:theme.focusRing,scheme:theme.scheme};
+      diagramPalette=theme && {surface:theme.body,ink:theme.text,focus:theme.focusRing,scheme:theme.scheme,design:theme.design};
       host.dataset.scheme=mode;
+      globalThis.flokyDesigns.apply(host,theme?.design,mode);
       sheet=selectionSheet(theme,mode);
       for(const style of styleNodes.values()) style.textContent=sheet;
     },abort.signal,()=>{

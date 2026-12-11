@@ -49,7 +49,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     console.log('Real activeTab activation via',native?'registered shortcut':'toolbar action');
     assert.equal(await panel.locator('header strong').textContent(),'Floky');
-    assert.match(await panel.locator('header strong').evaluate(el=>getComputedStyle(el).fontFamily),/Floky UI/);
+    assert.equal(await panel.getAttribute('data-design'),'Floky');
+    assert.match(await panel.locator('header strong').evaluate(el=>getComputedStyle(el).fontFamily),/Floky Outfit/);
     assert.deepEqual(await page.evaluate(async()=>{
       const loaded=await Promise.all(['400','700'].map(weight=>document.fonts.load(weight+' 16px "Floky UI"','Floky')));
       return loaded.map(faces=>faces.map(face=>[face.weight,face.status]));
@@ -269,10 +270,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert(await inSidePanel(`(async()=>{
       await document.fonts.ready;
       const graph=${nativeGraph};
-      return [400,700].every(weight=>[...document.fonts].some(font=>
-        font.family.includes('Floky UI') && Number(font.weight)===weight && font.status==='loaded')) &&
+      return [...document.fonts].some(font=>font.family.includes('Floky Inter') && font.status==='loaded') &&
         ['.fk-node-title','.fk-node-annotation','.fk-key','.fk-zoom button','#fk-locate'].every(selector=>
-          getComputedStyle(graph.querySelector(selector)).fontFamily.startsWith('"Floky UI"'));
+          getComputedStyle(graph.querySelector(selector)).fontFamily.startsWith('"Floky Inter"'));
     })()`));
     const boardAnnotation=page.locator('[data-step-id=decision] > input');
     const originalTrigger=await panel.locator('.fk-trigger').elementHandle();
@@ -284,6 +284,29 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     console.log('PASS native diagram annotations follow their owning step, live edits and removal');
     await page.evaluate(()=>document.documentElement.dataset.theme='dark');
     assert(await whenDiagram(g=>g.getRootNode().host.dataset.diagramScheme==='dark'));
+    const settingsDialog=panel.locator('#fk-appearance');
+    for(const [name,radius,title,lightInk] of [
+      ['Supabase','12px','"Floky Inter"','rgb(23, 23, 23)'],
+      ['Threads','16px','system-ui','rgb(0, 0, 0)'],
+      ['Anthropic','12px','"Floky Source Serif 4"','rgb(20, 20, 19)'],
+      ['Tailwind CSS','8px','"Floky Inter"','rgb(54, 65, 83)'],
+      ['Floky','8px','"Floky Outfit"','rgb(38, 38, 38)']
+    ]) {
+      await inSidePanel(nativeUi+".getElementById('appearance').click()");
+      await settingsDialog.getByRole('button',{name,exact:true}).click();
+      await settingsDialog.locator('button[type=submit]').click();
+      await settingsDialog.waitFor({state:'hidden'});
+      assert.deepEqual(await whenDiagram((g,name)=>{
+        const ui=g.getRootNode();
+        return ui.host.dataset.design===name && [getComputedStyle(g.querySelector('.fk-node')).borderRadius,
+          getComputedStyle(ui.querySelector('header strong')).fontFamily.split(',')[0]];
+      },name),[radius,title]);
+      await page.evaluate(()=>document.documentElement.dataset.theme='light');
+      assert.deepEqual(await whenDiagram(g=>g.getRootNode().host.dataset.diagramScheme==='light' &&
+        [g.getRootNode().host.dataset.design,getComputedStyle(g).color]),[name,lightInk]);
+      await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+      await whenDiagram(g=>g.getRootNode().host.dataset.diagramScheme==='dark');
+    }
     await extWorker.evaluate(()=>chrome.storage.local.set({'floky.appearanceDark':{
       font:'system',body:'#283042',header:'#172031',accent:'#a0c2ff',bodyText:'#edf3ff',focusRing:'#aaccee'
     }}));
@@ -887,10 +910,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
       const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
       const data=ctx.getImageData(4,4,img.width-8,img.height-8).data;
-      let count=0;for(let i=0;i<data.length;i+=4) if(data[i]===32 && data[i+1]===90 && data[i+2]===158) count++;
+      let count=0;for(let i=0;i<data.length;i+=4) if(data[i]===0 && data[i+1]===119 && data[i+2]===73) count++;
       return count;
     },triggerPixels.toString('base64'));
-    assert(painted>60,'Expected a visible blue ring around Add a trigger inside the active row');
+    assert(painted>60,'Expected a visible Floky focus ring around Add a trigger inside the active row');
     await page.keyboard.press('ArrowDown');assert.equal(await page.evaluate(()=>document.activeElement.id),'flow_action_btnToggleAction');
     assert.equal(await marker.getAttribute('id'),'flow_action_btnToggleAction');
     assert.equal(await triggerRow.getAttribute('data-flowkeys-insertion-row'),null);
@@ -1257,8 +1280,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     });
     await panel.locator('#guide').click();
     await command('f');
-    assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 20, 24)');
-    assert.equal(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(45, 114, 210)');
+    assert.equal(await panel.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 245, 245)');
+    assert.match(await panel.locator('[role=option][aria-selected=true]').evaluate(el=>getComputedStyle(el).boxShadow),/rgb\(0, 119, 73\).*inset/);
     const includePills=panel.getByRole('checkbox',{name:ui('Include data pill pickers','데이터 필 선택기도 표시')});
     await lookup.fill('');
     assert(await includePills.isVisible());
@@ -2047,7 +2070,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const font=appearanceModal.locator('#fk-font');
     const tile=name=>appearanceModal.getByRole('button',{name,exact:true});
     const selected=appearanceModal.locator('.fk-tile[aria-pressed=true]');
-    const nativeName=ui('Studio default','Studio 기본값');
+    const nativeName='ServiceNow';
     const addPalette=appearanceModal.locator('#fk-add-palette'), position=appearanceModal.locator('[data-view=position]');
     const editSelected=()=>appearanceModal.locator('.fk-palette:has([aria-pressed=true]) .fk-tools button').first().click();
     const chooseLight=async()=>{
@@ -2061,15 +2084,27 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');
       assert.equal(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),'fantasy');
     }
-    await assertNativeSelection();
-    await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
-    assert.equal(await appearanceModal.locator('.fk-tile').count(),11);
+    await appearanceButton.click();assert.equal(await selected.textContent(),'Floky');
+    assert.equal(await font.inputValue(),'outfitInter');
+    assert.equal(await selected.locator('.fk-tile-name').getAttribute('data-default'),ui('Default','기본값'));
+    const builtIns=await appearanceModal.locator('.fk-tile-name').allTextContents();
+    const designSpecs={
+      Supabase:{body:['#ffffff','#1c1c1c'],button:['#3ecf8e','#3ecf8e'],ink:['#171717','#171717'],field:'6px',radius:'6px',title:'"Floky Inter"'},
+      Floky:{body:['#ffffff','#0a0a0a'],button:['#00dc82','#00dc82'],ink:['#171717','#171717'],field:'6px',radius:'6px',title:'"Floky Outfit"'},
+      Threads:{body:['#ffffff','#101010'],button:['#000000','#ffffff'],ink:['#ffffff','#000000'],field:'16px',radius:'10px',title:'system-ui',secondary:['#fafafa','#1e1e1e']},
+      Anthropic:{body:['#faf9f5','#141413'],button:['#141413','#faf9f5'],ink:['#faf9f5','#141413'],field:'8px',radius:'10px',title:'"Floky Source Serif 4"',secondary:['#e8e6dc','#30302e']},
+      'Tailwind CSS':{body:['#ffffff','#030712'],button:['#000000','#ffffff'],ink:['#ffffff','#030712'],field:'8px',radius:'32px',title:'"Floky Inter"'}
+    };
+    assert.deepEqual(builtIns,['Floky',nativeName,'Supabase','Threads','Anthropic','Tailwind CSS','Orbital Luminous','Stratosphere Light']);
     assert(await appearanceModal.locator('.fk-palette:has(.fk-tools)').evaluateAll(tiles=>tiles.every(tile=>{
       const card=tile.querySelector('.fk-tile').getBoundingClientRect();
       const [gear,remove]=Array.from(tile.querySelectorAll('.fk-tools button'),b=>b.getBoundingClientRect());
-      return gear.left>=card.left && gear.top>=card.top && gear.bottom<=card.bottom &&
-        remove.left>=gear.right && remove.right<=card.right && card.right-remove.right<=8 && remove.top-card.top<=8;
+      return gear.left>=card.left && gear.top>=card.top && gear.bottom<=card.bottom && gear.right<=card.right &&
+        (!remove || remove.left>=gear.right && remove.right<=card.right && card.right-remove.right<=8 && remove.top-card.top<=8);
     })));
+    await tile(nativeName).click();assert(await font.isHidden());await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await assertNativeSelection();
+    await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
     await tile('Orbital Luminous').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
     const railImage=await page.locator('#rail-fixture').screenshot();
     const samples=await page.evaluate(async base64=>{
@@ -2082,7 +2117,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.locator('#rail-fixture form').evaluate(n=>{n.innerHTML='<label>Reason<input placeholder="Approval" value="Review"></label><select><option>Approve</option></select>';});
     const setMode=async mode=>{
       await page.evaluate(m=>{document.documentElement.dataset.theme=m;},mode);
-      await page.waitForFunction(m=>document.querySelector('[data-flowkeys-panel]').dataset.scheme===m,mode);
+      await page.waitForFunction(m=>document.querySelector('[data-flowkeys-panel]')?.dataset.scheme===m,mode);
     };
     async function checkTextContrast() {
       const ratios=await page.locator('#rail-fixture article').evaluate(n=>{
@@ -2090,7 +2125,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           const c=color.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
           return .2126*c[0]+.7152*c[1]+.0722*c[2];
         };
-        return [['header a','header'],['label','form'],['input','input'],['input','input','::placeholder'],['select','select']].map(([selector,bg,pseudo])=>{
+        const pairs=[['header a','header'],['label','form'],['input','input'],['input','input','::placeholder'],['select','select']];
+        if(n.querySelector('.data_pill')) pairs.push(['button','button'],['button + button','button + button'],['.data_pill','.data_pill']);
+        return pairs.map(([selector,bg,pseudo])=>{
           const a=lum(getComputedStyle(n.querySelector(selector),pseudo).color),b=lum(getComputedStyle(n.querySelector(bg)).backgroundColor);
           return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
         });
@@ -2102,17 +2139,47 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(11, 14, 20)');
     await checkTextContrast();
     await appearanceButton.click();assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'dark');
-    await tile('Quantum Lilac').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await tile('Stratosphere Light').click();await save.click();await appearanceModal.waitFor({state:'hidden'});
     await checkTextContrast();
     await setMode('light');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(242, 246, 252)');
-    await setMode('dark');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(13, 12, 29)');
+    await setMode('dark');assert.equal(await page.locator('#rail-fixture form').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(16, 24, 41)');
+    await page.locator('#rail-fixture form').evaluate(form=>{
+      form.classList.add('inputFields');
+      form.insertAdjacentHTML('beforeend','<button type="button" id="flow_action_btnDone">Done</button><button type="button">Cancel</button><span class="data_pill">Record</span>');
+    });
     for(const mode of ['dark','light']) {
       await setMode(mode);
-      for(let i=1;i<=10;i++) {
+      for(const name of builtIns) {
         await appearanceButton.click();
-        await appearanceModal.locator('.fk-tile').nth(i).click();
+        await tile(name).click();
         await save.click();await appearanceModal.waitFor({state:'hidden'});
+        if(name===nativeName) {await assertNativeSelection();continue;}
         await checkTextContrast();
+        const spec=designSpecs[name];
+        if(!spec) {
+          assert.equal(await panel.getAttribute('data-design'),null);
+          continue;
+        }
+        const color=pair=>'rgb('+pair[Number(mode==='dark')].slice(1).match(/../g).map(c=>parseInt(c,16)).join(', ')+')';
+        const surface=color(spec.body),primary=color(spec.button);
+        assert.equal(await panel.getAttribute('data-design'),name);
+        assert.deepEqual(await page.locator('#rail-fixture article').evaluate(n=>{
+          const style=selector=>getComputedStyle(n.querySelector(selector));
+          return [style('form').backgroundColor,style('input').borderRadius,style('button').backgroundColor,
+            style('button').color,style('button').borderRadius,style('button + button').backgroundColor,style('.data_pill').borderRadius,
+            style('header a').fontFamily.split(',')[0],style('input').fontFamily.split(',')[0]];
+        }),[surface,spec.field,primary,color(spec.ink),spec.radius,color(spec.secondary || spec.body),name==='Floky'?'6px':'999px',
+          spec.title,name==='Threads'?'system-ui':'"Floky Inter"'],name+' '+mode);
+        await appearanceButton.click();
+        assert.equal(await selected.textContent(),name);
+        assert.deepEqual(await appearanceModal.locator('.fk-sample-button,button[type=submit]').evaluateAll(nodes=>nodes.map(n=>{
+          const css=getComputedStyle(n);return [css.backgroundColor,css.color,css.borderRadius];
+        })),Array(2).fill([primary,color(spec.ink),spec.radius]));
+        assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).backgroundColor),surface);
+        assert(await page.evaluate(async()=> (await Promise.all(['Inter','Outfit','Source Serif 4','JetBrains Mono','IBM Plex Mono'].map(family=>
+          document.fonts.load('500 16px "Floky '+family+'"','Floky')))).every(faces=>faces.length && faces.every(face=>face.status==='loaded'))));
+        if(process.env.FK_MODE_PREVIEW) await appearanceModal.screenshot({path:process.env.FK_MODE_PREVIEW+'-'+name.replaceAll(' ','-')+'-'+mode+'.png'});
+        await appearanceModal.locator('#fk-cancel').click();
       }
       await appearanceButton.click();await tile('Orbital Luminous').click();
       if(process.env.FK_MODE_PREVIEW) await appearanceModal.screenshot({path:process.env.FK_MODE_PREVIEW+'-'+mode+'.png'});
@@ -2120,8 +2187,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
 
 
+    await page.locator('#rail-fixture form').evaluate(form=>form.querySelectorAll('button,.data_pill').forEach(n=>n.remove()));
+    console.log('PASS five design previews, typography, primary and secondary controls, paired sidebar and canvas themes');
     await appearanceButton.click();
-    assert.equal(await font.locator('option').count(),11);
+    assert.equal(await font.locator('option').count(),14);
     assert.equal(await font.locator('option[value=floky]').innerText(),'AnonymicePro Nerd Font Propo');
     await chooseLight();
     await bodyHex.fill('#gh');await save.click();
@@ -2167,7 +2236,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     assert.equal(await page.locator('#rail-fixture header').evaluate(n=>getComputedStyle(n).borderBottomColor),'rgb(255, 94, 26)');
     assert.match(await page.locator('#rail-fixture article').evaluate(n=>getComputedStyle(n).fontFamily),/Georgia/);
     await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
-    await appearanceModal.waitFor({state:'hidden'});await assertNativeSelection();
+    await appearanceModal.waitFor({state:'hidden'});assert.equal(await panel.getAttribute('data-design'),'Floky');
     await appearanceButton.click();await chooseLight();await bodyRed.fill('175');
     await save.click();await appearanceModal.waitFor({state:'hidden'});
     await page.locator('#rail-fixture article').evaluate(n=>n.removeAttribute('data-flowkeys-card'));
@@ -2188,11 +2257,46 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 
     await appearanceModal.locator('#fk-default').click();await appearanceModal.waitFor({state:'hidden'});
     await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
-    await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);assert(await font.isHidden());
+    await appearanceButton.click();assert.equal(await selected.textContent(),'Floky');assert.equal(await font.inputValue(),'outfitInter');
     if(process.env.FK_APPEARANCE_PREVIEW) {
-      await tile('Quantum Lilac').click();await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
+      await appearanceModal.screenshot({path:process.env.FK_APPEARANCE_PREVIEW});
     }
     await appearanceModal.locator('#fk-cancel').click();
+    for(const [light,dark] of [['Supabase','Floky'],['Threads','Anthropic'],['Anthropic','Tailwind CSS']]) {
+      const choices=[['light',light],['dark',dark]];
+      for(const [mode,name] of choices) {
+        await setMode(mode);await appearanceButton.click();await tile(name).click();await save.click();
+        await appearanceModal.waitFor({state:'hidden'});
+      }
+      await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+      for(const [mode,name] of choices) {
+        await setMode(mode);await appearanceButton.click();
+        assert.equal(await selected.textContent(),name);
+        assert.equal(await panel.getAttribute('data-design'),name);
+        await editSelected();
+        assert.equal(await appearanceModal.locator('.fk-sample').getAttribute('data-design'),name);
+        await appearanceModal.locator('#fk-cancel').click();
+      }
+    }
+    await appearanceButton.click();await appearanceModal.locator('#fk-default').click();
+    await appearanceModal.waitFor({state:'hidden'});
+    for(const mode of ['light','dark']) {
+      await setMode(mode);
+      assert.equal(await panel.getAttribute('data-design'),'Floky');
+      assert.equal(await panel.evaluate(el=>el.style.getPropertyValue('--fk-primary')),'#00dc82');
+    }
+    await extWorker.evaluate(async()=>{
+      const key='floky.appearanceDark',saved=(await chrome.storage.local.get(key))[key];
+      await chrome.storage.local.set({[key]:{...saved,design:'Nuxt'},'floky.appearanceLight':{mode:'studio'}});
+    });
+    await page.reload();await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
+    for(const [mode,name] of [['light',nativeName],['dark','Floky']]) {
+      await setMode(mode);await appearanceButton.click();
+      assert.equal(await selected.textContent(),name);
+      assert.equal(await panel.getAttribute('data-design'),mode==='dark'?'Floky':null);
+      await appearanceModal.locator('#fk-cancel').click();
+    }
+    console.log('PASS eight palettes, ServiceNow native styling, independent selections after reload, copy preview and Floky reset');
     await extWorker.evaluate(()=>chrome.storage.local.remove(['floky.appearanceLight','floky.appearanceDark','floky.appearancePosition']));
     await setMode('dark');
     await extWorker.evaluate(()=>chrome.storage.local.set({'floky.appearance':{font:'georgia',body:'#101112',header:'#232425',accent:'#919293'}}));
@@ -2201,16 +2305,16 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await colorGroup.selectOption('colorAccents');
     assert.equal(await appearanceModal.getByRole('spinbutton',{name:ui('Primary R','핵심 R'),exact:true}).inputValue(),'145');
     await appearanceModal.locator('#fk-cancel').click();
-    await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),nativeName);
+    await setMode('light');await appearanceButton.click();assert.equal(await selected.textContent(),'Floky');
     assert.equal(await appearanceModal.evaluate(n=>getComputedStyle(n).colorScheme),'light');await appearanceModal.locator('#fk-cancel').click();
     // Both per-mode entries must win over the old shared record on the next load.
-    await appearanceButton.click();await tile('Mars Telemetry').click();await save.click();
+    await appearanceButton.click();await tile('Orbital Luminous').click();await save.click();
     await appearanceModal.waitFor({state:'hidden'});
     await setMode('dark');await appearanceButton.click();
     await appearanceModal.locator('#fk-default').click();await appearanceModal.waitFor({state:'hidden'});
     for(const mode of ['dark','light']) {
       await setMode(mode);await appearanceButton.click();
-      assert.equal(await selected.textContent(),nativeName);await appearanceModal.locator('#fk-cancel').click();
+      assert.equal(await selected.textContent(),'Floky');await appearanceModal.locator('#fk-cancel').click();
     }
     async function dragTo(handle,windowBox,x,y) {
       const start=await handle.boundingBox(),box=await windowBox.boundingBox();

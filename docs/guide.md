@@ -48,6 +48,21 @@ With an action selected, choose **Annotation** to open its Studio comment editor
 
 ## Appearance
 
+The **Floky** palette is selected by default. In **Settings → Appearance**, choose one of eight built-in palettes and select **Save**. Choose **ServiceNow** to keep Studio’s original step styling.
+
+| Design | Appearance |
+| --- | --- |
+| Floky | Mint buttons, compact badges and Outfit headings |
+| ServiceNow | Native Studio steps and the original extension panel |
+| Supabase | Emerald buttons, rounded data pills and Inter text |
+| Threads | Monochrome controls, rounded fields, system text and blue focus outlines |
+| Anthropic | Warm ivory and charcoal surfaces, Source Serif 4 headings and Inter labels |
+| Tailwind CSS | Pill buttons, sky blue data pills and IBM Plex Mono shortcuts |
+| Orbital Luminous | Blue accents and system text |
+| Stratosphere Light | Blue headers, orange accents and Arial text |
+
+Each palette has light and dark versions. Floky uses the matching version when you switch Studio modes unless you already saved a choice for that mode. **Reset both themes** selects Floky in both modes and makes hidden presets available again. Your custom palettes remain available.
+
 Open **Settings** using the sliders icon and choose **Appearance**. Use **+ Custom** to create a palette, the copy icon to start from a built-in palette, or the pencil to edit a custom palette. The × hides a built-in palette or removes a custom palette when you save. The library holds up to ten custom palettes.
 
 | Canvas element | Colors you can edit |
@@ -57,7 +72,7 @@ Open **Settings** using the sliders icon and choose **Appearance**. Use **+ Cust
 | Fields | Input background, input text, control border, focus outline |
 | Buttons and data pills | Separate background and text colors for each |
 
-Choose a **Color group**, then enter RGB values or a three- or six-digit HEX value. You can switch groups and preview the combined changes before saving. The **Font** selector applies to the canvas palette. Floky uses its bundled AnonymicePro Nerd Font Propo in its own panel and settings, with system fallback for missing glyphs.
+Choose a **Color group**, then enter RGB values or a three- or six-digit HEX value. You can switch groups and preview the combined changes before saving. The **Font** selector applies to the canvas palette. Bundled fonts use system fallback for missing glyphs.
 
 ## Keyboard guide
 

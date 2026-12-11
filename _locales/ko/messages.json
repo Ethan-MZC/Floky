@@ -183,7 +183,10 @@
     "message": "모양 설정"
   },
   "appearanceStudio": {
-    "message": "Studio 기본값"
+    "message": "ServiceNow"
+  },
+  "appearanceDefault": {
+    "message": "기본값"
   },
   "appearancePreset": {
     "message": "프리셋"
