@@ -248,6 +248,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       else if(el.matches(triggerCard) || header?.id==='flow_trigger_expand_form') kind='trigger';
       else if(el.matches('.instance-type-subflow') || /^\s*(?:expand|collapse) subflow/i.test(header?.getAttribute('aria-label') || '')) kind='subflow';
       else if(el.matches('.sandwich-bottom')) kind='logic';
+      else if(/^exit[_ -]?loop$/i.test(studioType) || /^exit\s*loop$/i.test(type) &&
+          (!el.matches('.instance-type-action') || el.hasAttribute('data-logic-type'))) kind='exitloop';
       else if(studioType==='END' || /^(?:end\s*flow|플로우 종료|흐름 종료)$/i.test(type) && (!el.matches('.instance-type-action') || el.hasAttribute('data-logic-type'))) kind='end';
       else if(el.matches('.instance-type-action')) kind='action';
       else if(studioType==='ELSEIF' || /^(?:else if|elseif|아니면 만약)(?:\b|\s|:|$)/i.test(type)) kind='elseif';
@@ -545,7 +547,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const scroll=block('fk-diagram-scroll');
   const space=block('fk-map-space');scroll.append(space);
   scroll.setAttribute('role','region');scroll.setAttribute('aria-label',msg('diagramPan'));
-  const layout=block('fk-diagram-layout');layout.append(legend,notice,scroll);
+  const layout=block('fk-diagram-layout');
+  layout.append(legend,block('fk-explorer-tools'),notice,block('fk-explorer-body'),scroll);
   const overview=block('fk-overview');
   layout.append(overview);
   view.addEventListener('click',event=>{
@@ -640,14 +643,16 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   function savedField(field,byId) {
     // Split the encoded query before expanding pills. Preserve escaped carets,
     // OR groups, and the distinct top-level OR introduced by ^NQ.
+    const references=[];
     const pill=(_,reference)=>{
       const [source,...parts]=reference.split('.');
       const step=byId.get(source);
+      if(step && parts.length) references.push({source,output:parts.join(' → ')});
       const name=step?'#'+step.order+' '+step.label:source==='subflow'?'Subflow':source;
       return [name,...parts].join(' → ');
     };
     const resolve=text=>text.replace(/\{\{([^{}]+)\}\}/g,pill);
-    if(!field.condition && !field.template) return {...field,value:resolve(field.value)};
+    if(!field.condition && !field.template) return {...field,value:resolve(field.value),references};
     const groups=[[[]]];
     for(let term of field.value.replace(/\^\^/g,'\u0000').split('^')) {
       if(!term || term==='EQ') continue;
@@ -660,7 +665,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     }
     const value=groups.map(group=>group.map(terms=>terms.length>1?'('+terms.join('\nOR ')+')':terms[0])
       .join(field.template?'\n':'\nAND ')).join('\nOR\n');
-    return {...field,value:value || field.value};
+    return {...field,value:value || field.value,references};
   }
   function savedSteps(steps,previous) {
     const forest=[],nodes=new Map(),byId=new Map(steps.map(step=>[step.id,step]));
@@ -669,7 +674,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const type=step.label.toLowerCase().replace(/[\s_-]/g,'');
       const kind=step.type!=='logic'?step.type:({
         if:'if',elseif:'elseif',else:'else',foreach:'loop',dountil:'loop',while:'loop',
-        parallel:'parallel',dothefollowinginparallel:'parallel',end:'end',endflow:'end',endsubflow:'end'
+        parallel:'parallel',dothefollowinginparallel:'parallel',end:'end',endflow:'end',endsubflow:'end',exitloop:'exitloop'
       })[type] || 'logic';
       const inputs=(step.inputs || []).map(field=>savedField(field,byId));
       const old=prior.get(step.id);
@@ -682,7 +687,13 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       (owner?owner.children:forest).push(node);
       nodes.set(step.id,node);
     }
-    return {forest,nodes:new Map([...nodes.values()].map(node=>[node.id,node]))};
+    const dependencies=[];
+    for(const node of nodes.values()) for(const input of node.inputs) {
+      for(const ref of input.references) dependencies.push({
+        source:nodes.get(ref.source).id,output:ref.output,consumer:node.id,input:input.label
+      });
+    }
+    return {forest,nodes:new Map([...nodes.values()].map(node=>[node.id,node])),dependencies};
   }
   async function refreshDefinition() {
     const flow=path.at(-1)?.flow;
@@ -824,7 +835,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         const edge=block('fk-edge');edge.setAttribute('aria-hidden','true');unit.append(edge);
       }
       unit.append(card(node));
-      let stops=node.kind==='end';
+      let stops=node.kind==='end' || node.kind==='exitloop';
       if(node.kind==='if' || node.kind==='elseif') {
         const alternatives=[];
         while(['elseif','else'].includes(nodes[i+1]?.kind)) {
@@ -833,7 +844,9 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         const split=block('fk-split');
         const yes=lane('true',node.children,'fk-true'),no=lane('false',alternatives,'fk-false');
         split.append(yes,no);
-        stops=yes.classList.contains('fk-stops') && no.classList.contains('fk-stops');
+        const yesStops=yes.classList.contains('fk-stops'),noStops=no.classList.contains('fk-stops');
+        stops=yesStops && noStops;
+        if(yesStops!==noStops) (yesStops?no:yes).classList.add('fk-continues');
         split.classList.toggle('fk-stops',stops);
         unit.append(split);
       } else if(node.kind==='parallel' && node.children.length>1) {
@@ -978,6 +991,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     return properties(surfaces,card,ownerOf,context).filter(row=>!row.meta);
   }
   return {refresh,input,selection,close,follow,stepAt,inputsFor,toggleSubflow,
+    get dependencies(){return [...previews.values()].flatMap(level=>level.dependencies || []);},
     get subflowChange(){return {revision:subflowRevision,anchor,open:!!expanded(anchor),animate:animatePreview,caller:previewCaller};},
     openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
     get selectedId(){return selected?.id;},get revision(){return followRevision;}};

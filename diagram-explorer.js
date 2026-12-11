@@ -1,0 +1,222 @@
+// Read the same branch layout that the map displays, including saved call instances.
+// Lists never infer hierarchy from step numbers or query Studio for a second copy.
+globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
+  const msg=(key,arg)=>chrome.i18n.getMessage(key,arg);
+  const element=(tag,text)=>{
+    const el=document.createElement(tag);
+    if(text) el.textContent=text;
+    return el;
+  };
+  function button(text,click) {
+    const el=element('button',text);el.type='button';el.onclick=click;return el;
+  }
+  const modes={map:'flowDiagram',outline:'exploreOutline',path:'explorePath',calls:'exploreCalls',pills:'explorePills'};
+  const controls=element('div');controls.className='fk-view-controls';
+  const picker=element('select');
+  picker.setAttribute('aria-label',msg('exploreView'));
+  for(const [value,key] of Object.entries(modes)) {
+    const option=element('option',msg(key));option.value=value;picker.append(option);
+  }
+  const search=element('input');search.type='search';search.placeholder=msg('exploreSearch');
+  search.setAttribute('aria-label',search.placeholder);
+  const legend=button(msg('diagramLegend'),()=>legend.setAttribute('aria-expanded',String(legend.getAttribute('aria-expanded')!=='true')));
+  legend.className='fk-key-toggle';legend.setAttribute('aria-expanded','false');
+  controls.append(picker,search,legend);
+  const list=element('div');list.className='fk-view-list';list.hidden=true;
+  const preferences=new Map(),groups=new Set(),byId=new Map();
+  let flow='',root=null,items=[],selected='',selectedGroup=null,refs=[],mode='map';
+  const query=()=>search.value.trim().toLocaleLowerCase();
+  const childrenOf=(unit,selector)=>unit.querySelector(':scope > '+selector);
+  const branchName=value=>value==='true'?msg('exploreTrue'):value==='false'?msg('exploreFalse'):value;
+  function index(graph) {
+    items=[];byId.clear();
+    function visit(stack,ancestors,section) {
+      for(const unit of stack.children) {
+        const card=childrenOf(unit,'.fk-card-box > .fk-node');
+        if(!card) continue;
+        const text=selector=>card.querySelector(selector)?.textContent || '';
+        const number=text('.fk-step-number'),title=text('.fk-node-title');
+        const item={card,id:card.id,title,label:(number?'#'+number+' · ':'')+title,number,ancestors,section,stack,
+          action:card.classList.contains('fk-action'),call:card.classList.contains('fk-subflow'),
+          note:text('.fk-node-annotation'),conditions:[...card.querySelectorAll('.fk-node-note')].map(el=>el.textContent)};
+        if(!item.conditions.length) item.conditions=[...card.parentElement.querySelectorAll('.fk-prop-condition')].map(el=>el.textContent);
+        if(!item.conditions.length && card.matches('.fk-if,.fk-elseif') && !title.includes(':'))
+          item.conditions.push(msg('exploreConditionUnknown'));
+        items.push(item);byId.set(item.id,item);
+        const split=childrenOf(unit,'.fk-split'),body=childrenOf(unit,'.fk-children');
+        if(split) {
+          let continuation;
+          for(const lane of split.children) {
+            const branch={item,branch:branchName(lane.getAttribute('aria-label'))};
+            visit(lane.lastElementChild,[...ancestors,branch],section);
+            if(lane.classList.contains('fk-continues')) continuation=branch;
+          }
+          if(continuation) ancestors=[...ancestors,continuation];
+        }
+        if(body?.lastElementChild?.matches('.fk-sequence')) {
+          const branch=card.classList.contains('fk-loop')?msg('exploreLoop'):'';
+          visit(body.lastElementChild,[...ancestors,{item,branch}],section);
+        }
+      }
+    }
+    for(const child of graph.children) if(child.matches('.fk-sequence')) {
+      const section=child.previousElementSibling?.matches('.fk-lane-label')?child.previousElementSibling.textContent:'';
+      visit(child,[],section);
+    }
+  }
+  function context(item) {
+    return [item.section,...item.ancestors.map(({item,branch})=>[item.label,branch].filter(Boolean).join(' · '))].filter(Boolean).join(' › ');
+  }
+  function showMap(item,open=false) {
+    search.value='';change('map');
+    if(item) navigate(item.card,{open});
+  }
+  function row(item,detail='',action,depth=0) {
+    const el=button(item.label,action || (()=>showMap(item)));
+    el.className='fk-view-row';el.dataset.step=item.id;
+    el.style.setProperty('--depth',Math.min(depth,3));
+    if(item.id===selected) el.setAttribute('aria-current','step');
+    if(detail) el.append(element('small',detail));
+    list.append(el);return el;
+  }
+  function outline() {
+    let lastSection='';
+    for(let i=0;i<items.length;) {
+      const item=items[i];
+      if(item.section!==lastSection && item.section) list.append(element('strong',item.section));
+      lastSection=item.section;
+      let end=i+1;
+      if(item.action) while(end<items.length && items[end].action && items[end].stack===item.stack) end++;
+      const chunk=items.slice(i,end);
+      if(chunk.length>=3) {
+        const toggle=button(msg('exploreGroup',String(chunk.length)),()=>{
+          if(groups.has(item.id)) groups.delete(item.id);else groups.add(item.id);
+          redraw();list.querySelector('[data-group="'+item.id+'"]')?.focus({preventScroll:true});
+        });
+        toggle.className='fk-action-group';toggle.dataset.group=item.id;
+        const location=context(item);
+        if(location) toggle.append(element('small',location));
+        toggle.setAttribute('aria-expanded',String(groups.has(item.id)));list.append(toggle);
+      }
+      if(chunk.length<3 || groups.has(item.id)) for(const step of chunk) {
+        const el=row(step,[context(step),step.note].filter(Boolean).join(' · '),()=>{
+          if(step.card.classList.contains('fk-substep')) showMap(step);
+          else if(step.id===selected && ui.getElementById(step.id+'-open')) showMap(step,true);
+          else navigate(step.card,{keepList:true});
+        },step.ancestors.length);
+        if(step.call) el.append(element('small','Subflow'));
+      }
+      i=end;
+    }
+  }
+  function redraw() {
+    const focused=list.contains(ui.activeElement) ? ui.activeElement : null;
+    list.replaceChildren();
+    const term=query(),number=term.match(/^#\s*(\d+)$/);
+    list.hidden=mode==='map' && !term;
+    if(list.hidden) return;
+    if(term) {
+      for(const item of items) if(number?item.number===number[1]:[item.label,item.note].some(t=>t.toLocaleLowerCase().includes(term)))
+        row(item,context(item) || item.note);
+    } else if(mode==='outline') outline();
+    else if(mode==='path') {
+      const item=byId.get(selected);
+      if(item) {
+        if(item.section) list.append(element('strong',item.section));
+        for(const {item:owner,branch} of item.ancestors)
+          row(owner,[branch,...owner.conditions].filter(Boolean).join(' · '));
+        row(item,item.note);
+      } else {
+        const openOutline=button(msg('exploreOpenOutline'),()=>{
+          change('outline');
+          (list.querySelector('button') || picker).focus();
+        });
+        openOutline.className='fk-view-row';
+        list.append(element('p',msg('exploreNoSelection')),openOutline);
+      }
+    } else if(mode==='calls') {
+      for(const item of items.filter(item=>item.call)) {
+        const open=item.card.getAttribute('aria-expanded')==='true';
+        const el=row(item,[context(item),msg(open?'exploreCollapseCall':'exploreExpandCall')].filter(Boolean).join(' · '),
+          ()=>toggleCall(item.card),item.ancestors.filter(({item})=>item.call).length);
+        el.setAttribute('aria-expanded',String(open));
+      }
+    } else if(mode==='pills') {
+      for(const ref of refs) {
+        const source=byId.get(ref.source),consumer=byId.get(ref.consumer);
+        if(source && consumer) row(source,[context(consumer),source.label+' · '+ref.output+' → '+consumer.label+' · '+ref.input].filter(Boolean).join('\n'));
+      }
+    }
+    if(!list.childElementCount) list.append(element('p',msg(term?'exploreNoResults':
+      mode==='pills'?'exploreNoPills':mode==='calls'?'exploreNoCalls':'diagramEmpty')));
+    if(focused) {
+      const {step,group}=focused.dataset;
+      const sameRow=step ? list.querySelector('[data-step="'+step+'"]') :
+        group && list.querySelector('[data-group="'+group+'"]');
+      const next=sameRow || list.querySelector('[aria-current=step]') || list.querySelector('button') || picker;
+      next.focus({preventScroll:true});
+    }
+  }
+  function change(next) {
+    mode=next;picker.value=next;
+    if(flow) preferences.set(flow,next);
+    redraw();
+  }
+  picker.onchange=()=>{
+    search.value='';change(picker.value);
+    if(mode==='map' && byId.has(selected)) navigate(byId.get(selected).card,{locateOnly:true});
+  };
+  search.oninput=redraw;
+  search.onkeydown=event=>{
+    if(event.isComposing || !query()) return;
+    const first=list.querySelector('button');
+    if(event.key==='Enter' && first) {event.preventDefault();first.click();}
+    if(event.key==='ArrowDown' && first) {event.preventDefault();first.focus();}
+    if(event.key==='Escape') {event.preventDefault();search.value='';redraw();}
+  };
+  list.onkeydown=event=>{
+    const el=event.target;
+    if(event.isComposing || event.keyCode===229) return;
+    if(event.key==='Escape' && query()) {event.preventDefault();search.value='';redraw();search.focus();return;}
+    if(event.key==='Enter' && mode==='outline' && !query() &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const step=byId.get(el.dataset.step);
+      if(step && !step.card.classList.contains('fk-substep') && ui.getElementById(step.id+'-open')) {
+        event.preventDefault();
+        if(!event.repeat) navigate(step.card,{open:true,keepList:true});
+        return;
+      }
+    }
+    if(!el.matches('button') || !['ArrowDown','ArrowUp'].includes(event.key)) return;
+    event.preventDefault();
+    const rows=[...list.querySelectorAll('button')];
+    rows[rows.indexOf(el)+(event.key==='ArrowDown'?1:-1)]?.focus();
+  };
+  function update(url,graph,id,changed,dependencies) {
+    const newFlow=url!==flow;
+    if(newFlow) {
+      flow=url;mode=preferences.get(url) || 'map';picker.value=mode;groups.clear();search.value='';refs=[];
+      legend.setAttribute('aria-expanded','false');
+    }
+    if(!graph) {root=null;items=[];byId.clear();selected='';selectedGroup=null;refs=[];list.replaceChildren();return;}
+    const tools=ui.querySelector('.fk-explorer-tools'),body=ui.querySelector('.fk-explorer-body');
+    if(!tools || !body) return;
+    if(controls.parentElement!==tools) tools.append(controls);
+    if(list.parentElement!==body) body.append(list);
+    if(dependencies) refs=dependencies;
+    const rebuild=changed || root!==graph || newFlow;
+    if(rebuild) {root=graph;index(graph);}
+    if(!rebuild && selected===id) return;
+    const moved=selected!==id;selected=id;
+    if(byId.get(id)?.action) {
+      let first=items.indexOf(byId.get(id));
+      while(first>0 && items[first-1].action && items[first-1].stack===items[first].stack) first--;
+      const group=items[first].id;
+      if(moved || newFlow || selectedGroup!==group) groups.add(group);
+      selectedGroup=group;
+    } else selectedGroup=null;
+    redraw();
+    if(moved && mode==='outline' && !query()) list.querySelector('[aria-current=step]')?.scrollIntoView({block:'nearest'});
+  }
+  return {update,get mapVisible(){return list.hidden;}};
+};

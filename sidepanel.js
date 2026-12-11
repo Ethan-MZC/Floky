@@ -25,7 +25,7 @@ const params=new URLSearchParams(location.search);
 const tabId=Number(params.get('tab')),bindingKey='floky.editor.'+tabId;
 const allowedTags=new Set('section header strong button svg path circle span output small div details summary label input kbd dl dt dd b'.split(' '));
 const svgTags=new Set(['svg','path','circle']);
-const viewportLayers=new Set(['fk-wires','fk-overview','fk-map-space']);
+const viewportLayers=new Set(['fk-wires','fk-overview','fk-map-space','fk-explorer-tools','fk-explorer-body']);
 let port,revision=0,stopped=false,retry,lastSelected,lastStep,lastReveal,panelGraph;
 let flowUrl='',armedStep=null,boundDocument=null,connection=0,restoreDiagram=false;
 let subflowRevision=0,clickTimer;
@@ -34,6 +34,22 @@ function requestDiagram() {
   if(control) port?.postMessage({type:'click',control,flowUrl});
 }
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram);
+const explorer=globalThis.flokyDiagramExplorer(ui,{
+  toggleCall:toggleSubflow,
+  navigate(card,{open=false,keepList=false,locateOnly=false}={}) {
+    if(!card.isConnected) return;
+    if(!keepList) {
+      centerStep(card,true);
+      if(!locateOnly) {
+        armedStep=card.id;
+        if(!card.matches('button')) card.tabIndex=-1;
+        card.focus({preventScroll:true});
+      }
+    }
+    if(!locateOnly && !card.classList.contains('fk-substep'))
+      port?.postMessage({type:open?'open-step':'click',control:card.id,flowUrl});
+  }
+});
 function updateHint() {
   resumeHint.textContent=ui.activeElement?.matches('button.fk-subflow') ? ui.activeElement.title :
     ui.activeElement?.matches('button.fk-substep') ? ui.getElementById(ui.activeElement.id+'-open')?.title :
@@ -156,14 +172,17 @@ async function connect() {
     if(lastStep && lastStep!==message.selected) ui.getElementById(lastStep)?.removeAttribute('aria-current');
     if(current && !current.hasAttribute('aria-current')) current.setAttribute('aria-current','step');
     const pane=ui.querySelector('.fk-diagram-scroll');
+    explorer.update(flowUrl,panelGraph,current?.id,!!message.graph || message.cards.length>0,message.dependencies);
     viewport.update(pane,!!message.graph || message.cards.length>0 || themeChanged);
+    if(message.graph || lastStep!==current?.id || message.cards.length) viewport.highlight(current);
     if(pane) pane.tabIndex=0;
     const change=message.subflow;
     const anchor=message.graph && change?.revision!==subflowRevision && change?.anchor && ui.getElementById(change.anchor);
     if(message.graph) subflowRevision=change?.revision || 0;
     const followPreview=current && lastReveal!==message.reveal && current.id===change?.caller &&
       current.matches('button.fk-subflow[aria-expanded=true]');
-    if(followPreview) revealSubflow(current,true,false,true);
+    if(!explorer.mapVisible) stopGlide();
+    else if(followPreview) revealSubflow(current,true,false,true);
     else if(anchor) revealSubflow(anchor,change.open,change.animate);
     // Studio follows a preview selection without pulling the panel back to
     // the call card in the middle of its glide to the right-hand branch.
@@ -200,6 +219,7 @@ chrome.storage.onChanged.addListener((changes,area)=>{
 function waiting() {
   clearTimeout(clickTimer);stopGlide();subflowRevision=0;
   viewport.update(null);
+  explorer.update('',null);
   lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
   workspace.bind('', '');
   resumeHint.hidden=true;
@@ -274,7 +294,9 @@ function revealSubflow(card,open,animate,revisit=false) {
 }
 function centerStep(card,instant=false) {
   stopGlide();
-  const pane=card.closest('.fk-diagram-scroll'),box=pane.getBoundingClientRect(),node=card.getBoundingClientRect();
+  const pane=card.closest('.fk-diagram-scroll');
+  if(!pane?.clientWidth) return;
+  const box=pane.getBoundingClientRect(),node=card.getBoundingClientRect();
   pane.scrollBy({top:node.top-box.top+(node.height-pane.clientHeight)/2,
     left:node.left-box.left+(node.width-pane.clientWidth)/2,
     behavior:instant || matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});

@@ -4,7 +4,32 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   const svg=tag=>document.createElementNS(svgNS,tag);
   const wires=svg('svg'),mainPath=svg('path'),callPath=svg('path');
   callPath.classList.add('fk-call-links');
-  wires.setAttribute('aria-hidden','true');wires.append(mainPath,callPath);
+  const routePath=svg('path');
+  routePath.classList.add('fk-route-wire');
+  wires.setAttribute('aria-hidden','true');wires.append(mainPath,callPath,routePath);
+  const forkRoutes=new Map(),entryRoutes=new Map(),continuations=new Map();
+  let selection=null,marked=[];
+  function highlight(card) {
+    selection=card;
+    for(const label of marked) label.classList.remove('fk-route-label');
+    marked=[];
+    const route=[];
+    for(const {lane,path} of continuations.get(card) || []) {
+      const label=lane.firstElementChild;
+      marked.push(label);label.classList.add('fk-route-label');
+      route.push(forkRoutes.get(lane),path);
+    }
+    if(continuations.get(card)?.length) route.push(entryRoutes.get(card));
+    for(let el=card;el;) {
+      const lane=el.closest('.fk-lane');
+      if(!lane || lane.closest('.fk-graph')!==graph) break;
+      const label=lane.firstElementChild;
+      marked.push(label);label.classList.add('fk-route-label');
+      route.push(forkRoutes.get(lane) || '',entryRoutes.get(el) || '');
+      el=lane.parentElement.parentElement.querySelector(':scope > .fk-card-box > .fk-node');
+    }
+    routePath.setAttribute('d',route.join(''));
+  }
   const mini=svg('svg'),miniPath=svg('path'),nodes=svg('g'),windowRect=svg('rect');
   mini.setAttribute('role','img');mini.setAttribute('aria-label',chrome.i18n.getMessage('diagramOverview'));
   miniPath.classList.add('fk-mini-lines');windowRect.classList.add('fk-mini-window');
@@ -125,32 +150,38 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     }
     function line(x1,y1,x2,y2) {segments.push(`M${x1} ${y1}L${x2} ${y2}`);}
     function connect(from,to) {
-      if(!from) return;
+      if(!from) return '';
       const elbow=(from.y+to.top)/2;
-      segments.push(`M${from.x} ${from.y}V${elbow}H${to.x}V${to.top}`);
+      const path=`M${from.x} ${from.y}V${elbow}H${to.x}V${to.top}`;
+      segments.push(path);return path;
     }
-    function sequence(stack,tail) {
+    function sequence(stack,tail,guards=[]) {
       for(const unit of stack.children) {
         const card=unit.querySelector(':scope > .fk-card-box'),entry=box(card);
         const node=card.firstElementChild,mark=svg('rect');
+        if(guards.length) continuations.set(node,guards);
         const shape=box(node);
         for(const [key,value] of Object.entries({x:shape.left,y:shape.top,width:shape.w,height:shape.h,rx:6}))
           mark.setAttribute(key,value);
         mark.setAttribute('fill',getComputedStyle(node).getPropertyValue('--type').trim() || 'currentColor');
         rectangles.append(mark);
-        connect(tail,entry);tail={x:entry.x,y:entry.bottom};
+        entryRoutes.set(node,connect(tail,entry));tail={x:entry.x,y:entry.bottom};
         const split=unit.querySelector(':scope > .fk-split'),body=unit.querySelector(':scope > .fk-children');
         if(split) {
           const exits=[],labels=[],bounds=box(split);
           for(const lane of split.children) {
             const tag=box(lane.firstElementChild);
             labels.push(tag);
-            const out=sequence(lane.lastElementChild,{x:tag.x,y:tag.bottom});
+            const out=sequence(lane.lastElementChild,{x:tag.x,y:tag.bottom},guards);
             if(out && !lane.classList.contains('fk-stops')) exits.push(out);
           }
           // A shared rail must reach the parent even when the surviving lane
           // is narrow and its sibling spans several nested branches.
           const forkY=bounds.top+10,joinY=bounds.bottom-10;
+          Array.from(split.children).forEach((lane,index)=>{
+            const tag=labels[index];
+            forkRoutes.set(lane,`M${tail.x} ${tail.y}V${forkY}H${tag.x}V${tag.top}`);
+          });
           line(tail.x,tail.y,tail.x,forkY);
           const forks=[tail.x,...labels.map(p=>p.x)];
           line(Math.min(...forks),forkY,Math.max(...forks),forkY);
@@ -160,6 +191,11 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
             const joins=[entry.x,...exits.map(p=>p.x)];
             line(Math.min(...joins),joinY,Math.max(...joins),joinY);
             tail={x:entry.x,y:joinY};
+            const lane=split.querySelector(':scope > .fk-continues');
+            if(lane && exits.length===1) {
+              const out=exits[0];
+              guards=[...guards,{lane,path:`M${out.x} ${out.y}V${joinY}H${entry.x}`}];
+            }
           } else tail=null;
         } else if(body?.classList.contains('fk-subflow-body')) {
           const tag=box(body.firstElementChild),y=shape.top+shape.h/2;
@@ -168,7 +204,7 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
         } else if(body) {
           const tag=body.querySelector(':scope > .fk-lane-label');
           if(tag) {const r=box(tag);connect(tail,r);tail={x:r.x,y:r.bottom};}
-          tail=sequence(body.lastElementChild,tail);
+          tail=sequence(body.lastElementChild,tail,guards);
           if(!tail && node.classList.contains('fk-loop')) {
             const r=box(body);tail={x:r.x,y:r.bottom};
           }
@@ -177,7 +213,9 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
       }
       return tail;
     }
+    forkRoutes.clear();entryRoutes.clear();continuations.clear();
     for(const stack of graph.querySelectorAll(':scope > .fk-sequence')) sequence(stack,null);
+    highlight(selection);
     const d=segments.join('');
     mainPath.setAttribute('d',d);callPath.setAttribute('d',calls.join(''));
     miniPath.setAttribute('d',d+calls.join(''));nodes.replaceChildren(rectangles);
@@ -194,17 +232,17 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
       pane?.removeEventListener('wheel',wheel);pane?.removeEventListener('scroll',showWindow);
       if(pane!==nextPane || !graph) drawnWidth=0;
       pane=nextPane;graph=nextGraph;
-      if(!pane || !graph) return;
+      if(!pane || !graph) {forkRoutes.clear();entryRoutes.clear();continuations.clear();highlight(null);return;}
       pane.addEventListener('wheel',wheel,{passive:false});pane.addEventListener('scroll',showWindow,{passive:true});
       resize.observe(pane);resize.observe(graph);
     }
     if(!graph) return;
-    sizeWorld();
+    if(pane.clientWidth) sizeWorld();
     const overlay=graph.querySelector(':scope > .fk-wires');
     if(overlay && wires.parentNode!==overlay) overlay.append(wires);
     const overview=pane.parentElement.querySelector('.fk-overview');
     if(overview && mini.parentNode!==overview) overview.append(mini,controls);
     schedule();
   }
-  return {update,fitPreview};
+  return {update,fitPreview,highlight};
 };
