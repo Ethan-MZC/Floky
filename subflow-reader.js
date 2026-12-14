@@ -97,10 +97,13 @@ async function readSubflow(flow,part,expected) {
       return {calls};
     }
     if(part==='trigger') {
-      const records=await rows('sys_hub_trigger_instance_v2',query,'flow,trigger_definition,values');
+      const records=await rows('sys_hub_trigger_instance_v2',query,'flow,trigger_definition,trigger_inputs,values');
       if(!records.length) return {flow,trigger:null};
       if(records.length!==1 || value(records[0].flow)!==flow) throw Error('trigger');
-      const r=records[0],list=await parameters(value(r.values));
+      const r=records[0];
+      // Trigger Instance V2 stores the input list separately from action values.
+      // Never fall back to a different payload if the declared field is empty or invalid.
+      const list=await parameters(value('trigger_inputs' in r?r.trigger_inputs:r.values));
       const tables=list.filter(i=>['table','table_name'].includes(i.name || i.parameter?.name));
       if(!/^(?:Record )?Created$/i.test(display(r.trigger_definition)) ||
         tables.length!==1 || tables[0].value!=='incident') throw Error('trigger');

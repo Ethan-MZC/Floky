@@ -443,3 +443,32 @@ test('failure and uncertain save stop a batch without automatic replay',async()=
     assert.equal(count,1);
   }
 });
+
+test('V2 trigger readback uses compressed trigger_inputs and refuses mismatched or missing inputs',async()=>{
+  const flow='a'.repeat(32);
+  const data=table=>JSON.stringify([{name:'table',value:table}]);
+  const packed=table=>require('node:zlib').gzipSync(data(table)).toString('base64');
+  const row={flow,trigger_definition:{value:'record_create',display_value:'Created'},
+    trigger_inputs:{value:packed('incident')}};
+  const script=require('node:fs').readFileSync(require.resolve('./subflow-reader.js'),'utf8');
+  let fields=[];
+  const read=require('node:vm').runInNewContext(script+'\nreadSubflow',{
+    window:{},location:{origin:'https://example.invalid'},URLSearchParams,AbortSignal,crypto,
+    TextEncoder,TextDecoder,atob,Blob,DecompressionStream,
+    fetch:async url=>{
+      fields=new URL(url).searchParams.get('sysparm_fields').split(',');
+      return Response.json({result:[Object.fromEntries(fields.filter(k=>k in row).map(k=>[k,row[k]]))]});
+    }
+  });
+  const saved=await read(flow,'trigger');
+  assert.ok(fields.includes('trigger_inputs'));
+  assert.equal(saved.trigger.table,'incident');
+  assert.ok(saved.trigger.digest);
+  row.values=data('incident');
+  for(const v of [packed('problem'),'','not gzip']) {
+    row.trigger_inputs={value:v};
+    assert.equal((await read(flow,'trigger')).error,'subflowFailed');
+  }
+  delete row.trigger_inputs;
+  assert.equal((await read(flow,'trigger')).trigger.digest,saved.trigger.digest);
+});

@@ -86,7 +86,7 @@ function mount({name='Source',active=false,incident=false,ambiguous=false,wrongP
     const table=url.pathname.split('/').at(-1);
     const query=url.searchParams.get('sysparm_query'),model=query.split('^')[0].split('=')[1];
     if(table==='sys_hub_trigger_instance_v2') return Response.json({result:trigger.querySelector('#flow_trigger_expand_form')?
-      [{flow:model,trigger_definition:{value:'created',display_value:'Record Created'},values:'[{"name":"table","value":"incident"}]'}]:[]});
+      [{flow:model,trigger_definition:{value:'created',display_value:'Record Created'},trigger_inputs:'[{"name":"table","value":"incident"}]'}]:[]});
     if(table==='sys_dictionary') {
       const element=query.split('^')[1].slice(8),internal_type=types[element];
       return Response.json({result:internal_type?[{name:model,element,column_label:labels[element],internal_type,
