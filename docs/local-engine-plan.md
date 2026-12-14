@@ -244,6 +244,24 @@ ServiceNow의 [Inline Script](https://www.servicenow.com/docs/r/build-workflows/
 
 ## 6. 검증 절차와 기록
 
+### 2026-12-14 macOS 개발 브랜치
+
+Chrome의 한국어 Floky 0.28.1, Helper 0.2.1, 영어 Studio의 비활성 Global QA 초안으로 확인했다. 내장 Codex의 검증 기준은 GPT-5.6-Luna와 낮은 추론 강도다. 연결마다 설정을 확인했고 기술적인 입력 키와 선택 조건을 명시한 요청도 사용했다.
+
+| 구간 | 관찰한 결과 |
+| --- | --- |
+| 로컬 | Node 48건, Python 20건, Studio 입력 18건 통과. MCP 15건 통과, Windows 전용 2건 제외. |
+| 모의 Studio | Mac 패키지의 임시 실행기와 실제 MCP SDK를 연결한 Chromium 한·영 각 67건 통과. 취소, 승인, 실행 취소와 다시 실행, 제목 생성, 스크립트 금지, 우선순위 분기와 이동을 포함한다. Studio와 저장 응답은 모의 데이터다. |
+| 실제 PDI | V2 트리거의 압축된 `trigger_inputs`, 조회의 `action_type` 스냅샷에서 `parent_action`으로 이어지는 원본 정의, If의 압축된 `inputs`에서 조건을 읽었다. 조회와 If 저장 후 검색이 중단된 초안에서 새로고침 후 기존 두 단계를 유지하고 이메일만 다시 승인했다. PDI에서 읽은 메일의 부모는 해당 If였고, 조건과 받는 사람은 같은 조회 ID를 참조했다. 참조·숨은 참조는 비어 있었다. |
+| 실제 PDI 일괄 검증 | 최종 확장으로 별도의 빈 초안에서 트리거를 승인했다. 이어 조회·If·메일을 한 번에 승인하고 세 단계의 순차 저장을 확인했다. 같은 대화로 우선순위 1 분기를 이메일 조건 아래에 추가해 메일만 이동했다. 역변경 검토는 취소했고 기존 구조가 유지됐다. |
+| 새로고침 | 연결을 끊고 다시 열어 조회 → 이메일 조건 → 우선순위 조건 → 메일의 깊이 1, 1, 2, 3을 확인했다. 저장된 네 단계의 ID는 모두 달랐고 두 부모 연결과 `{{trigger.current.priority}}=1`, 수신자 경로, 제목, 빈 참조·숨은 참조를 다시 대조했다. |
+
+조회는 `caller_id={{trigger.current.caller_id}}^active=true^number!={{trigger.current.number}}`를 사용한다. 정렬은 `sort_column=sys_created_on`, `sort_type=sort_desc`이고 여러 건이면 `use_first_record`를 선택한다. 생성 시각이 같은 건의 순서는 별도로 지정하지 않는다. `__snc_dont_fail_on_error=1`은 조회 결과가 없는 경우 외에 조회 오류가 나도 진행하므로 승인 화면에 표시한다. 조회된 장애의 `Record.assigned_to.email`이 비어 있지 않을 때만 같은 경로를 Global Send Email의 `ah_to`에 바인딩한다. 제목은 사용자가 확인한 `ah_subject`만 받는다.
+
+실제 PDI에서 검증한 범위는 비활성 초안 저장까지다. 실제 실행·메일 전송, 조회 0건·다건의 실행 결과, 실제 스크립트 실행, 역변경 적용과 재적용은 이 결과에 포함되지 않는다. 초기 재현에 사용한 QA 초안 중에는 조회 또는 조건까지만 저장된 것도 있다.
+
+Mac에서 패키지를 풀고 `FK_MAC_SETUP`을 `setup.mjs` 경로로 설정한다. `FK_MAC=1 FK_ENGINE_QA=1 FK_MCP_QA=1 FK_LOCALE=ko node workflow-studio.test.cjs`로 모의 Studio를 확인한다. 영어 검증은 `FK_LOCALE=en`과 Chrome for Testing의 프로세스 언어 `-AppleLanguages '(en)'`을 사용했다. 사용자 Chrome의 언어 설정은 변경하지 않았다.
+
 ### 2026-12-14 로컬 검증
 
 Windows · 확장 0.28.1 개발 소스 · Helper 0.2.1 개발 소스 · Node 24.22.3. 배포 버전과 기존 설치·등록 상태는 유지했다. 실제 개인 PDI는 사용자 요청으로 보류했으며 이번 작업에서 만든 실제 Flow는 없다.
