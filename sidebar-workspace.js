@@ -1,5 +1,5 @@
 // The native sidebar owns its navigation and per-flow conversations.
-globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=>{
+globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,adminPanel)=>{
   const msg=(key,args)=>chrome.i18n.getMessage(key,args);
   const make=(tag,cls,text)=>{
     const el=document.createElement(tag);el.className=cls;
@@ -39,6 +39,9 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     button.onclick=()=>{ask(button.textContent,true);input.focus();};tools.append(button);
   }
   const note=make('button','',msg('chatAnnotate'));note.type='button';tools.append(note);
+  const logEdit=make('button','',msg('adminLog') || 'SDK · Log');
+  logEdit.type='button';logEdit.hidden=true;logEdit.id='fk-sdk-log';
+  logEdit.onclick=()=>{if(!pending && !proposal && !answering)adminPanel?.open();};
   note.onclick=()=>{
     if(globalThis.flokyAnnotationText(input.value.trim())===null) input.value=msg('chatNotePrefix')+' '+input.value;
     input.focus();save();updateInput();
@@ -174,6 +177,10 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     return true;
   }
   function bind(url,name) {
+    if(adminPanel && /^https:\/\/dev\d+\.service-now\.com\//.test(url)){
+      logEdit.hidden=false;
+      if(!logEdit.parentNode)note.before(logEdit);
+    } else logEdit.remove();
     if(reconnecting) {
       reconnecting=false;
       if(url && url===flow) {
@@ -408,6 +415,10 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
   function ask(text,shortcut=false) {
     text=text.trim();
     if(!flow || !text || pending || proposal || answering) return;
+    if(adminPanel && /^\/sdk(?:\s|$)/i.test(text)){
+      adminPanel.open(text.slice(4).trim());
+      input.value='';save();updateInput();return;
+    }
     if(local) {
       if(!mcp.ask(text)) return;
       discard();

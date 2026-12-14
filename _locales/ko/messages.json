@@ -1,4 +1,5 @@
 {
+  "adminLog": { "message": "SDK · Log 수정" },
   "routeChoose": { "message": "원하는 결과를 선택하면 변경안이 표시됩니다" },
   "routeApprove": { "message": "선택한 변경안 적용" },
   "routeAll": { "message": "모든 장애 신고" },

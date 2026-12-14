@@ -76,10 +76,12 @@ async function install() {
   const installRoot=check?tmpdir():root;
   mkdirSync(installRoot,{recursive:true,mode:0o700});
   const dir=mkdtempSync(join(installRoot,'floky-'));
-  let codex=checkDownload?null:findCodex();
-  if(!codex && (!check || checkDownload)) codex=await downloadCodex(dir);
+  const adminSdk=existsSync(join(source,'app','sdk','host.mjs'));
+  // The admin QA installer owns only com.floky.sdk and leaves other hosts intact.
+  let codex=checkDownload || adminSdk?null:findCodex();
+  if(!adminSdk && !codex && (!check || checkDownload)) codex=await downloadCodex(dir);
   if(checkDownload && !codex) throw Error('Download check canceled');
-  if(!codex && !check && !await confirm('외부 MCP 연결만 설치 / Install external MCP only?')) return;
+  if(!adminSdk && !codex && !check && !await confirm('외부 MCP 연결만 설치 / Install external MCP only?')) return;
   if(codex && !check) {
     console.log('Codex · '+codex);
     if(!await confirm('이 Codex 실행 파일 사용 / Use this Codex executable?')) return;
@@ -98,12 +100,22 @@ async function install() {
   write('bridge.txt',id+'\n'+randomUUID().replaceAll('-','')+'\n');
   if(codex) write('agent.txt',[id,runtime,join(dir,'agent-host.mjs'),codex].join('\n')+'\n');
   const registrations=[];
-  for(const role of codex?['bridge','codex']:['bridge']) {
+  const roles=adminSdk?[]:codex?['bridge','codex']:['bridge'];
+  if(adminSdk) {
+    roles.push('sdk');
+    if(win) {
+      copyFileSync(join(dir,'FlokyCodex.exe'),join(dir,'FlokySdk.exe'));
+      write('sdk.txt',[id,runtime,join(dir,'sdk','host.mjs'),join(dir,'bridge.txt')].join('\n')+'\n');
+    }
+    execFileSync(runtime,['--input-type=module','-e',"await import('./sdk/session.mjs')"],
+      {cwd:dir,windowsHide:true,timeout:20000});
+  }
+  for(const role of roles) {
     const name='com.floky.'+role;
     const filename=name+'.json';
-    const program=win?(role==='bridge'?'FlokyBridge.exe':'FlokyCodex.exe'):name;
+    const program=win?({bridge:'FlokyBridge.exe',codex:'FlokyCodex.exe',sdk:'FlokySdk.exe'})[role]:name;
     if(!win) {
-      const script=role==='bridge'?'mac-bridge.mjs':'agent-host.mjs';
+      const script=({bridge:'mac-bridge.mjs',codex:'agent-host.mjs',sdk:'sdk/host.mjs'})[role];
       write(program,'#!/bin/sh\ncd -P "$(dirname "$0")" || exit 1\nexec ./node ./'+script+' "$1"\n',0o755);
     }
     accessSync(join(dir,program),constants.X_OK);
@@ -121,8 +133,7 @@ async function install() {
       else {mkdirSync(dirname(dest),{recursive:true});copyFileSync(file,dest);}
     });
   }
-  // Check the bundled SDK and runtime before registering either Chrome host.
-  execFileSync(runtime,['--input-type=module','-e',
+  if(!adminSdk) execFileSync(runtime,['--input-type=module','-e',
     `import {panelTools} from './codex.mjs';
      const tools=await panelTools(()=>{});
      const names=new Set(tools.definitions.map(t=>t.name));
@@ -134,6 +145,10 @@ async function install() {
     {cwd:dir,windowsHide:true,timeout:20000});
   if(check) {console.log('Verified package without registration: '+dir);return;}
   for(const register of registrations) register();
+  if(adminSdk) {
+    console.log('Floky Admin SDK · '+dir+'\nWorkflow Studio → Floky → Chat → SDK · Log');
+    return;
+  }
   write('mcp-config.json',JSON.stringify({mcpServers:{floky:{command:runtime,args:[join(dir,'server.mjs'),join(dir,'bridge.txt')]}}},null,2));
   console.log('설치 완료 / Installed · '+dir);
   if(codex) console.log('Workflow Studio → Floky → 채팅 / Chat → ChatGPT로 로그인 / Sign in with ChatGPT');

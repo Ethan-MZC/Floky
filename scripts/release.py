@@ -104,7 +104,7 @@ def check_docs(root, version):
         raise ValueError("README release section is out of date")
 
 
-def package(root):
+def package(root, admin=False):
     manifest = json.loads(read(root / "manifest.json"))
     version = manifest["version"]
     parse_version(version)
@@ -126,7 +126,7 @@ def package(root):
             raise ValueError(f"Missing file {file}")
         if file.endswith(".json"):
             json.loads(read(path))
-    output = root / "dist" / f"Floky-{version}.zip"
+    output = root / "dist" / (f"Floky-Admin-QA-{version}.zip" if admin else f"Floky-{version}.zip")
     output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output, "w") as archive:
         for file in sorted(files):
@@ -135,7 +135,7 @@ def package(root):
             info.external_attr = 0o100644 << 16
             archive.writestr(info, (root / file).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
-    output.with_suffix(".zip.sha256").write_text(f"{digest}  {output.name}\n", encoding="ascii", newline="\n")
+    output.with_suffix(".zip.sha256").write_bytes(f"{digest}  {output.name}\n".encode("ascii"))
     return digest
 
 
@@ -149,11 +149,12 @@ def main():
     check.add_argument("--base", required=True, help="Git commit before the proposed release")
     check.add_argument("--retry", action="store_true")
     commands.add_parser("package")
+    commands.add_parser("admin-qa")
     args = parser.parse_args()
     if args.command == "prepare":
         print(prepare(ROOT, args.kind, args.summary, git("tag", "--list", "v*").splitlines()))
-    elif args.command == "package":
-        print(package(ROOT))
+    elif args.command in ("package", "admin-qa"):
+        print(package(ROOT, args.command == "admin-qa"))
     else:
         version = json.loads(read(ROOT / "manifest.json"))["version"]
         parse_version(version)

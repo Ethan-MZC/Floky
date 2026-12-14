@@ -18,11 +18,13 @@ class CodexHost {
     static int Main(string[] args) {
         try {
             string dir = AppDomain.CurrentDomain.BaseDirectory;
-            string[] config = File.ReadAllLines(Path.Combine(dir, "agent.txt"));
+            bool sdk = String.Equals(Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location),
+                                     "FlokySdk.exe", StringComparison.OrdinalIgnoreCase);
+            string[] config = File.ReadAllLines(Path.Combine(dir, sdk ? "sdk.txt" : "agent.txt"));
             if (config.Length != 4 || !Regex.IsMatch(config[0], "^[a-p]{32}$") ||
                 args.Length == 0 || args[0] != "chrome-extension://" + config[0] + "/" ||
                 !File.Exists(config[1]) || !File.Exists(config[2]) || !File.Exists(config[3])) return 1;
-            var start = new ProcessStartInfo(config[1], "\"" + config[2] + "\"") {
+            var start = new ProcessStartInfo(config[1], "\"" + config[2] + "\"" + (sdk ? " " + args[0] : "")) {
                 WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true
             };

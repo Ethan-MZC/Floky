@@ -1,0 +1,13 @@
+{
+  "name": "floky-admin-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@servicenow/sdk": "4.15.0",
+    "@servicenow/sdk-api": "4.15.0",
+    "@servicenow/sdk-cli": "4.15.0",
+    "openid-client": "5.6.5",
+    "xml-js": "1.6.11"
+  }
+}

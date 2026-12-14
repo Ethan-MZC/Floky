@@ -1941,7 +1941,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
               panel.querySelector('.chat-tree:last-child .changed').textContent.includes('Third')`));
           assert.equal(await page.evaluate(()=>events.length),2);
           await run("panel.querySelector('.chat-review .chat-fill').click()");
+          // Wait for the four-field action to save before timing the panel transition.
+          await page.waitForFunction(()=>events.length===3,null,{timeout:18000});
           await whenDiagram(g=>g.getRootNode().querySelector('.chat-review').hidden);
+          assert.deepEqual(await page.evaluate(()=>events.slice(2)),[['incident','Third','true','3']]);
           const saved=toolReply('changes',null,await responseFor(request)).structuredContent;
           assert.equal(saved.state,'completed',JSON.stringify(saved));
           assert.equal(saved.selected_option,1);

@@ -20,6 +20,8 @@ For paired agents, you approve each annotation, action duplication, batch of ste
 
 ## Storage, sharing and controls
 
+**Optional Admin SDK QA.** Choosing SDK Log or typing `/sdk` uses a separate local host and your development PDI. The host checks your account ID and active admin role, reads the saved Flow, action definition, ownership metadata and update records, and builds a temporary local package. The one-time OAuth code goes to the local SDK through a dedicated input. SDK credentials are stored in a separate local credential store. Disconnect SDK removes the local alias. This command sends no Flow data to AI. Saving requires a separate button. Temporary package files are removed on normal completion, expiry or cancellation. A pending write marker with identifiers, update set name and hashes remains until the server result is verified. Interrupted processes may leave temporary files.
+
 Chrome stores palettes, keyboard shortcuts, layout and window positions in the local extension profile until changed or removed. Tab and editor identifiers are kept in Chrome session storage for panel routing. The side panel uses session storage keyed by tab and editor URL for the draft and up to 60 recent chat entries per flow. Session information expires with the corresponding browser or panel session. Workflow views and lookup results are processed in memory. Chrome may cache static images.
 
 Floky has no developer-operated data server, advertising or analytics. It does not sell data, transfer it for unrelated purposes or use it for credit decisions. ServiceNow requests go to your own instance. The optional local bridge forwards requested information to your paired agent in memory. Choose **Disconnect**, close the panel or switch Flows to stop sharing. Chrome can retain the permission. Disconnecting does not erase responses your agent already received. The bridge is installed and [removed separately](mcp/README.md). Floky’s use of information received from Chrome APIs follows the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data), including its Limited Use requirements.
@@ -47,6 +49,8 @@ Floky는 ServiceNow Workflow Studio에서 플로우를 탐색하고 편집하는
 에이전트의 주석 입력, 액션 복제, 단계 일괄 변경과 새 초안 생성 제안은 사이드바에서 건별로 승인합니다. Studio는 승인한 Flow 이름, 애플리케이션, 우선순위 조건과 로그 문구 등을 처리하고 일부 변경만 저장할 수도 있습니다. 다른 Flow로 이동하면 연결이 종료됩니다. 연결 중에 에이전트는 제안 상태와 사용자가 주석 문구를 수정했는지 확인할 수 있습니다. Floky는 제안 정보를 메모리에 보관하고, 입력 본문은 상태 응답에 포함하지 않습니다. 액션 복제 시 원본 입력값도 ServiceNow 안에서 복사될 수 있습니다.
 
 ### 보관, 공유 및 삭제
+
+**선택 기능인 관리자 SDK QA**에서 SDK Log 버튼 또는 `/sdk` 명령을 사용하면 로컬 전용 Helper가 개발 PDI에서 본인의 계정 ID와 활성 admin 역할, 저장된 Flow, 액션 정의, 소유권 및 업데이트 기록을 확인합니다. OAuth 일회용 코드는 전용 입력란을 통해 로컬 SDK로 전달합니다. 인증 정보는 별도 로컬 저장소에 보관하며 SDK 연결 해제로 로컬 별칭을 제거합니다. 이 명령은 AI에 Flow 데이터를 보내지 않습니다. 저장에는 별도 승인 버튼을 사용합니다. 정상 완료, 만료, 취소 시 임시 패키지를 정리합니다. 결과를 확인할 때까지 식별자, 세트 이름과 해시를 포함한 미확정 작업 기록을 남깁니다. 프로세스 강제 종료 시 임시 파일이 남을 수 있습니다.
 
 색상 설정, 단축키, 레이아웃과 창 위치는 변경하거나 삭제할 때까지 Chrome 프로필의 로컬 확장 프로그램 저장소에 보관합니다. 패널을 연결하기 위한 탭과 편집기 식별자는 Chrome 세션 저장소에 보관합니다. 사이드 패널은 탭과 편집기 URL을 기준으로 플로우별 최근 대화 항목 최대 60개와 작성 중인 문구를 세션 저장소에 보관합니다. 해당 브라우저 또는 패널 세션이 끝나면 세션 정보가 만료됩니다. 플로우 화면과 조회 결과는 메모리에서 처리하며 Chrome이 정적 이미지를 캐시할 수 있습니다.
 

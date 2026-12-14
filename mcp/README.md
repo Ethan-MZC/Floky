@@ -1,5 +1,7 @@
 # Floky 로컬 MCP 연결
 
+[관리자 QA용 SDK 연결](../docs/admin-sdk-qa.md)은 별도 패키지와 Chrome 전용 포트 `com.floky.sdk`를 쓴다. 연결과 저장 승인을 외부 MCP 도구에 노출하지 않는다.
+
 Windows와 macOS용 Chrome에서 사이드바에 연결한 Flow를 자신의 에이전트로 읽고, 주석을 작성하거나 액션을 복제한다. 개발 빌드에서는 Global Log와 우선순위 조건을 추가하거나 Incident Created 초안을 새로 만들 수도 있다. 각 변경은 사용자가 사이드바에서 승인한다. 자동 활성화와 실행은 지원하지 않는다.
 
 ## Core v1 실험 기능

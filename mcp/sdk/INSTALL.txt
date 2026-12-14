@@ -1,0 +1,13 @@
+Floky Admin QA · ServiceNow SDK 4.15.0 · Chrome
+
+1. Floky-Admin-QA 확장 ZIP을 풀고 chrome://extensions 에서 개발자 모드 → 압축해제된 확장 프로그램을 로드합니다. 확장 ID를 복사합니다.
+2. Helper ZIP을 완전히 풀고 Mac은 Install.command, Windows는 Install.cmd를 실행합니다. 확장 ID 32자를 입력하고 설치 위치와 등록 대상을 확인합니다.
+3. 개발 PDI에서 저장된 Global 비활성 초안을 열고 Floky 사이드바 → 채팅 → SDK · Log 수정을 선택합니다.
+4. 본인의 admin 계정으로 ServiceNow 연결을 승인하고 일회용 코드는 사이드바의 전용 입력란에만 입력합니다. 채팅에 입력하지 마세요.
+5. 기존 Log와 진행 중인 Global Update Set을 선택하고 문구를 검토합니다. ‘비활성 초안 저장’은 실제 서버에 반영합니다. 저장 결과 확인 전에는 중복 요청하지 마세요. 저장 후 Studio를 다시 로드합니다.
+
+이 시험판은 서명되지 않았습니다. OS 정책을 유지하세요. com.floky.sdk만 등록합니다. Codex, MCP 등록은 변경하지 않습니다. 로그 수정에는 AI가 필요하지 않습니다.
+
+Extract the extension, load it in Chrome developer mode and copy its ID. Extract this Helper and run Install.command on Mac or Install.cmd on Windows. Confirm registration for your extension ID.
+Open an inactive Global draft on a development PDI. Choose Chat → SDK · Edit Log. Authenticate with your own admin account and enter the one-time code only in the dedicated field. Select an in-progress Global Update Set and review. Save inactive draft writes to ServiceNow. Reload Studio after verification.
+Unsigned development build. Respect your device policies. Only com.floky.sdk is registered. No AI account is required for this command.

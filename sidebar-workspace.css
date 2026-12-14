@@ -233,3 +233,25 @@ header #fk-chat[aria-pressed=true],header #diagram[aria-pressed=true] {color:#a2
 @media (forced-colors:active) {
   :is(header button,.chat-send)[aria-pressed=true],.chat-compose:focus-within {outline:2px solid Highlight}
 }
+
+/* Local administrator review. Keep the target and exact values visible at narrow widths. */
+:host .fk-sdk {
+  width:min(470px,calc(100vw - 20px));max-height:calc(100dvh - 30px);box-sizing:border-box;
+  padding:18px;margin:auto;overflow:auto;color:var(--panel-ink);background:var(--panel-paper);
+  border:1px solid var(--panel-rule);border-radius:14px;box-shadow:0 15px 55px #0003;
+  font:14px/1.5 var(--fk-ui-font);overflow-wrap:anywhere
+}
+.fk-sdk::backdrop {background:#12213377}
+:host .fk-sdk h2 {margin:0 0 4px;font-size:17px}
+:host .fk-sdk :is(small,output,label,strong) {display:block;color:inherit;white-space:normal;margin:8px 0}
+:host .fk-sdk :is(small,output) {color:var(--panel-soft);font-size:12px}
+:host .fk-sdk :is(p,pre) {padding:10px;margin:8px 0;background:var(--panel-tint);white-space:pre-wrap;border-radius:7px;font:inherit}
+:host .fk-sdk .sdk-after {color:var(--panel-mint);background:var(--panel-wash)}
+:host .fk-sdk :is(input,select,button) {max-width:100%;border-radius:7px;padding:8px;
+  border:1px solid var(--panel-rule);font:inherit;background:var(--panel-paper);color:inherit;height:auto}
+:host .fk-sdk :is(input,select) {display:block;width:100%;box-sizing:border-box;margin-top:5px}
+:host .fk-sdk button {cursor:pointer;width:auto;white-space:normal}
+:host .fk-sdk button:disabled {opacity:.55;cursor:wait}
+:host .fk-sdk :focus-visible {outline:2px solid var(--panel-focus);outline-offset:2px}
+.fk-sdk .sdk-actions {display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 6px}
+:host .fk-sdk .sdk-actions button:last-child {background:#076757;color:#fff;flex:1}

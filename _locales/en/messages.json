@@ -1,4 +1,5 @@
 {
+  "adminLog": { "message": "SDK · Edit Log" },
   "routeChoose": { "message": "Choose an outcome to preview the changes" },
   "routeApprove": { "message": "Apply selected plan" },
   "routeAll": { "message": "All incidents" },

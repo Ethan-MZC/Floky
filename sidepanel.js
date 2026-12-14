@@ -233,7 +233,7 @@ function buildMessage(key) {
   buildStatus.hidden=false;buildStatus.textContent=chrome.i18n.getMessage(key);
 }
 function dispatchEdit(draft) {
-  if(build) throw Error('Busy');
+  if(build || ui.querySelector('.fk-sdk[open]')) throw Error('Busy');
   if(!draft.plan) {port.postMessage({...draft,type:'apply-edit',flowUrl});return;}
   const {request,selectionVersion,name}=draft;
   const plan=draft.operation==='core' ? draft.plan : globalThis.flokyFlowPlan(draft.plan);
@@ -267,9 +267,11 @@ async function runBuild({request,approved}) {
   } catch {finishBuild(request,'unknown');}
 }
 buildStatus.onclick=()=>{if(!build) buildStatus.hidden=true;};
+let sdkTitle='';
+const adminPanel=globalThis.flokyAdminPanel(ui,()=>({tabId,doc:boundDocument,url:flowUrl,name:sdkTitle,busy:!!build || !port}));
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
   dispatchEdit,
-  request=>port?.postMessage({type:'read-flow',request,flowUrl}));
+  request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel);
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
   navigate(card,{open=false,keepList=false,locateOnly=false}={}) {
@@ -387,6 +389,8 @@ async function connect() {
     }
     if(suspended) endSuspension(suspended.doc!==doc || suspended.url!==message.flowUrl);
     flowUrl=message.flowUrl;
+    sdkTitle=message.title;
+    adminPanel.invalidate();
     const scheme=message.palette?.scheme || message.scheme;
     const design=message.palette?.design;
     const themeChanged=host.dataset.diagramScheme!==scheme || host.dataset.design!==design;
@@ -487,6 +491,7 @@ function waiting() {
     if(build) finishBuild(build.request,'unknown');
   }
   lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
+  adminPanel.invalidate();
   if(!suspended) workspace.bind('', '');
   resumeHint.hidden=true;
   if(content.firstElementChild?.getAttribute('role')==='status') return;

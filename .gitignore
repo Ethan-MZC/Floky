@@ -7,3 +7,6 @@
 /.env.*
 /dist/
 /scripts/__pycache__/
+.DS_Store
+
+/mcp/sdk/node_modules/
