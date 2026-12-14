@@ -47,11 +47,12 @@ function connect() {
 async function exchange(type,args) {
   if(pending) return error('A request is in progress. Wait until it completes.');
   if(type!=='read' && !active) return error('Pair and read the selected step with get_flow first.');
+  if(Buffer.byteLength(JSON.stringify(args))>15*1024) return error('Request too large. Use a smaller plan.');
   let session;
   try {session=active || connect();} catch {return offline();}
   return new Promise(resolve=>{
     const request=randomUUID();
-    const timer=setTimeout(()=>session.socket.destroy(),5000);
+    const timer=setTimeout(()=>session.socket.destroy(),20000);
     pending={request,type,scope:args.scope,data:Buffer.alloc(0),finish(result) {
       clearTimeout(timer);pending=null;resolve(result);
     }};

@@ -5,7 +5,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const clean=value=>(value || '').replace(/\s+/g,' ').trim();
   const kindNames={action:'Action',trigger:'Trigger',stage:'Stage',subflow:'Subflow'};
   const icons=globalThis.flokyDiagramIcons();
-  let signature='',frame=0,openingFrame=0,selected=null;
+  let signature='',frame=0,openingFrame=0,selected=null,structure=[];
   const annotationFields=':is(input,textarea):is([aria-label*="annotation text field" i],[aria-label*="주석 텍스트"])';
   const conditionRow='.condition-row,[data-condition-row],[aria-label*="individual predicate row" i]';
   const conditionSummary='[data-condition-summary],.condition-summary';
@@ -271,10 +271,12 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       }
       const drag=el.querySelector('[id$="ActionDragSource"]');
       const instance=el.dataset.stepId || el.dataset.actionInstanceId ||
-        (drag && ownerOf(drag)===el && drag.id.match(/_([\w-]+)ActionDragSource$/)?.[1]) || el.id;
+        (drag && ownerOf(drag)===el && drag.id.match(/^flow_action_\d+_([\w-]+)ActionDragSource$/)?.[1]) ||
+        el.id.replace(/_actionUiUId$/i,'');
       const identity=instance || (header?.id && header.id+' '+label);
       const stable=identity && kind+'|'+identity+'|'+el.matches('.sandwich-bottom');
-      if(!keys.has(el)) {
+      // Studio can recycle rows. Never inherit a ref from a different instance.
+      if(!keys.has(el) || instance && stableIds.get(stable)!==keys.get(el)) {
         const old=stable && stableIds.get(stable);
         keys.set(el,old && !targets.has(old) ? old : 'fk-step-'+(++serial));
       }
@@ -310,6 +312,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const spoke=el.dataset.spokeName || el.dataset.spoke || header?.dataset.spokeName || gutter?.dataset.spokeName ||
         header?.getAttribute('aria-label')?.match(/^(?:expand|collapse)\s+action\s+\d+\s+-\s+(.+?)\s+-\s+/i)?.[1];
       const node={id,kind,label:label || 'Step',number:stepNumber,asset:artwork.get(el),
+        instance:instance || null,studioType,spoke:spoke || '',
         icon:icons.fallback(kind,studioType || el.dataset.logicType,label,spoke),
         notes,children:[],canOpen:!!opener || !!surfaces.length,
         details:hasDetails ? properties(surfaces,el,ownerOf,context) : null};
@@ -921,6 +924,14 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       if(caller?.call!==level.call || caller?.label!==level.label) closePreview(level,true);
       else if(level.number!==caller.number) {level.number=caller.number;renderPath();}
     }
+    structure=[];
+    function collect(nodes,parent=null,error=false) {
+      for(const {id,instance,kind,label,children,studioType,number,spoke} of nodes) {
+        structure.push({id,instance,kind,name:label,parent,error,studioType,number,spoke,mounted:!!targets.get(id)?.el?.isConnected});
+        collect(children,id,error);
+      }
+    }
+    collect(forest);collect(errors,null,true);
     const next=JSON.stringify([forest,errors,subflowRevision,detailRevision]);
     if(next!==signature) {
       signature=next;
@@ -1002,6 +1013,21 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     return properties(surfaces,card,ownerOf,context).filter(row=>!row.meta);
   }
   return {refresh,input,selection,close,follow,stepAt,inputsFor,toggleSubflow,
+    get structure(){
+      if(!this.ready || failedFolds.size) return null;
+      // The Data panel only mounts expanded outputs. Return observed labels
+      // as suggestions, never infer that an unmounted output doesn't exist.
+      const rows=structure.map(s=>({...s,outputs:[]}));
+      const sources=new Map(rows.map(s=>[s.kind==='trigger'?'Trigger':String(s.number),s]));
+      for(const el of activeEditor?.querySelectorAll('[role="button"][aria-label*=" of type "][aria-label*=" in Action "]') || []) {
+        const match=/^(.+?) of type (.+?) in Action (Trigger|\d+)➛(.+)$/.exec(el.getAttribute('aria-label'));
+        if(!match || !el.getClientRects().length) continue;
+        const source=sources.get(match[3]);
+        if(source && source.outputs.length<100 && !source.outputs.some(o=>o.name===match[4]))
+          source.outputs.push({name:match[4].slice(0,200),type:match[2].slice(0,60)});
+      }
+      return rows;
+    },
     get ready(){return !view.hidden && !openingFrame && !scan && !jump && activeUrl===location.href;},
     get selectedCard(){
       const card=targets.get(selected?.id)?.el;

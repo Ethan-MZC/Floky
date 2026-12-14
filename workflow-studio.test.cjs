@@ -40,8 +40,18 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         dialog.onkeydown=e=>{if(e.key==='Escape') dialog.remove();};document.body.append(dialog);
       };
     });
-    const mac=Boolean(process.env.FK_MAC);await (await ctx.newCDPSession(page)).send('Emulation.setUserAgentOverride',{userAgent:await page.evaluate(()=>navigator.userAgent),platform:mac?'MacIntel':'Win32'});const chord=(mac?'Meta':'Control')+'+Shift+k';const command=async k=>{await page.keyboard.press(chord);await page.keyboard.press(k);};await page.keyboard.press(chord);
+    const mac=Boolean(process.env.FK_MAC);await (await ctx.newCDPSession(page)).send('Emulation.setUserAgentOverride',{userAgent:await page.evaluate(()=>navigator.userAgent),platform:mac?'MacIntel':'Win32'});const chord=(mac?'Meta':'Control')+'+Shift+k';const command=async k=>{await page.keyboard.press(chord);await page.keyboard.press(k);};
+    if(!process.env.FK_BATCH_ONLY) await page.keyboard.press(chord);
     const panel=page.locator('[data-flowkeys-panel]');
+    const nativeUi="document.querySelector('main').shadowRoot";
+    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
+    if(process.env.FK_BATCH_ONLY) {
+      const {targetInfos}=await dev.send('Target.getTargets',{filter:[{type:'tab'}]});
+      const worker=ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+      await worker.evaluate(()=>chrome.storage.local.set({'floky.panelLayout':'floating'}));
+      await checkBatch(targetInfos.find(t=>t.url===fixture));
+      return;
+    }
     let native=await panel.count();
     if(!native) {try {await panel.waitFor({timeout:1200});native=true;}catch{}}
     if(!native) {
@@ -198,8 +208,6 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const focusSession=await ctx.newCDPSession(page);
     await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await panel.locator('#layout').click();await page.locator('[data-native-panel]').waitFor({state:'attached'});
-    const nativeUi="document.querySelector('main').shadowRoot";
-    const nativeGraph=nativeUi+".querySelector('#fk-diagram')";
     await whenDiagram(g=>g.getRootNode().querySelector('#fk-input-preview dd')?.textContent==='review now');
     for(const width of [320,620]) {
       const layout=await whenDiagram((g,width)=>{
@@ -1370,13 +1378,14 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const send=frame=>run('return new Promise(resolve=>{qaPort.postMessage=resolve;qaPort.read('+JSON.stringify(frame)+')})');
       async function read(args={},name='get_flow') {
         if(host) return host.read(args,send,name);
-        const type={get_flow:'read',propose_edit:'propose',propose_flow:'plan',get_edit_result:'result'}[name];
+        const type={get_flow:'read',propose_edit:'propose',propose_flow:'plan',get_edit_result:'result',
+          search_actions:'actions',get_capabilities:'capabilities',validate_plan:'validate',propose_changes:'changes',get_action_schema:'schema'}[name];
         const reply=await send({type,request:crypto.randomUUID(),code:'12345678',scope:'selection',...args});
         if(reply.error) {
           assert.deepEqual(Object.keys(reply).sort(),['error','request']);
           return {isError:true,content:[{text:reply.error+' 12345678'}]};
         }
-        return {structuredContent:reply.flow || reply.edit};
+        return {structuredContent:reply.flow || reply.edit || reply.data};
       }
       try {
         assert.deepEqual(await run(`
@@ -1401,12 +1410,92 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         if(empty) {
           assert.equal(view.step,null);
           assert.equal(view.name,'Source');
+          if(process.env.FK_ENGINE_QA) {
+            await run("box.querySelector('.catalog-allow').click()");
+            const context=async()=>{
+              const {session,revision}=(await read({scope:'outline'})).structuredContent;
+              return {session,revision};
+            };
+            async function approve(goal,cancel=false) {
+              const batch={...await context(),goal};
+              const dry=await read(batch,'validate_plan');
+              assert.equal(dry.structuredContent?.executable,true,JSON.stringify([goal,dry]));
+              const propose=()=>read({...batch,request_id:id},'propose_changes'),id=crypto.randomUUID();
+              const review=await propose();
+              assert.equal(review.structuredContent?.state,'pending_review',JSON.stringify(review));
+              const shown=await run("return panel.querySelector('.chat-review .chat-before').textContent");
+              if(goal.kind==='notify_existing') assert.match(shown,/Caller.*Active.*Number.*Assigned to.*Notify user/s);
+              if(goal.kind==='notification_subject') {
+                assert.match(shown,/INC001 · 요약 없음/);
+                assert.match(shown,/return .*fd_data\._1__look_up_record\.record\.number/);
+              }
+              const count=await page.evaluate(()=>events.length);
+              await run(cancel?"panel.querySelector('.chat-review .chat-actions button').click()":
+                "const b=panel.querySelector('.chat-review .chat-fill');b.click();b.click()");
+              const deadline=Date.now()+50000;
+              while(!await run("return panel.querySelector('.chat-review').hidden")) {
+                assert(Date.now()<deadline,'Engine review timed out');
+                await page.waitForTimeout(250);
+              }
+              const result=(await propose()).structuredContent;
+              assert.equal(result?.state,cancel?'canceled':'completed',JSON.stringify([result,await page.evaluate(()=>events),await page.locator('body').innerText()]));
+              if(cancel) assert.equal(await page.evaluate(()=>events.length),count);
+              console.log('PASS engine',goal.kind,result.state);
+            }
+            await approve({kind:'incident_created'});
+            const now=await context();
+            const search=async query=>(await read({...now,scope:'instance',query},'search_actions')).structuredContent.actions[0].ref;
+            const lookup=await search('Look Up Record'),notify=await search('Notify user');
+            const supported=await read({...now,engine:2,action_ref:notify},'get_capabilities');
+            assert.deepEqual(supported.structuredContent.support.fields[0].forms,['pill']);
+            const goal={kind:'notify_existing',customer:'caller',status:'active',recipient:'existing_assignee',count:'latest',lookup,notify};
+            await approve(goal,true);
+            await approve(goal);
+            const events=await page.evaluate(()=>window.events);
+            assert.equal(events[1].conditions,'caller_id={{trigger.current.caller_id}}^active=true^number!={{trigger.current.number}}');
+            assert.equal(events[3].recipient,'{{row0.Record.assigned_to}}');
+            await approve({kind:'urgent_last',priority:1},true);
+            await approve({kind:'undo'});
+            await approve({kind:'redo'});
+            assert.deepEqual(await page.evaluate(()=>window.events.slice(-3)),events.slice(1));
+            const subject={kind:'notification_subject',policy:'auto',fallback:'요약 없음'};
+            const source=(await read({scope:'outline'})).structuredContent;
+            const policy=await read({...await context(),engine:2,step_ref:source.steps.at(-1).ref,field:'subject'},'get_capabilities');
+            assert.equal(policy.structuredContent?.scripts.write,true,JSON.stringify(policy));
+            assert.equal(policy.structuredContent.scripts.executed,false);
+            assert((await read({...await context(),goal:{...subject,policy:'native_only'}},'validate_plan')).isError);
+            const pending={...await context(),goal:subject,request_id:'withdraw_scripts'};
+            const show=()=>read(pending,'propose_changes');
+            assert.equal((await show()).structuredContent.state,'pending_review');
+            const prior=await page.evaluate(()=>window.events.length);
+            await run("box.querySelector('.native-only').click()");
+            assert.equal((await show()).structuredContent.state,'expired');
+            assert((await read({...await context(),goal:subject},'validate_plan')).isError);
+            assert.equal(await page.evaluate(()=>window.events.length),prior);
+            await run("box.querySelector('.native-only').click()");
+            console.log('PASS script opt-out expires review and blocks new calculations before any write');
+            await approve(subject,true);
+            await approve(subject);
+            await approve({kind:'undo'});
+            await approve({kind:'redo'});
+            await approve({kind:'urgent_last',priority:1});
+            assert.equal(await page.evaluate(()=>window.events.at(-1)),'nested move');
+            const updated=(await read({scope:'outline'})).structuredContent;
+            assert.equal(updated.steps.at(-1).parent,updated.steps.at(-2).ref);
+            assert.equal(updated.steps[1].parent,null);
+            const insertBefore=await read({...await context(),operations:[{type:'insert_branch',logic:'if',ref:'earlier',
+              position:'first',condition:{field:'priority',operator:'equals',value:'1'}}]},'validate_plan');
+            assert(insertBefore.isError && /change position|script_renumber/.test(insertBefore.content[0].text),JSON.stringify(insertBefore));
+            console.log('PASS preserved saved script source and blocked renumbering');
+            return;
+          }
           const args={session:view.session,revision:view.revision,operation:'build_incident',priority:1,
             request_id:'new_if',message:'P1 생성 확인'};
           const preview=(await read(args,'propose_flow')).structuredContent;
           assert.equal(preview.state,'pending_review');
           assert.deepEqual(await page.evaluate(()=>window.events),[]);
           await run("const b=panel.querySelector('.chat-review .chat-fill');b.click();b.click()");
+          await page.waitForFunction(()=>window.events.length===3,null,{timeout:30000});
           await whenDiagram(g=>g.getRootNode().querySelector('.chat-review').hidden);
           const result=(await read({session:view.session,proposal_id:preview.proposal_id},'get_edit_result')).structuredContent;
           assert.equal(result.state,'created');
@@ -1416,6 +1505,78 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           assert.equal(after.steps.length,3);
           assert.equal(after.steps[2].parent,after.steps[1].ref);
           assert(!JSON.stringify([after,result]).includes(args.message));
+          const base={session:after.session,revision:after.revision};
+          const batch={...base,operations:[
+            {type:'insert_branch',ref:'high',logic:'else_if',after:after.steps[1].ref,
+              condition:{field:'priority',operator:'equals',value:'2'}},
+            {type:'move',target:after.steps[2].ref,parent:'high'},
+            {type:'insert',kind:'end_flow',ref:'end',parent:'high',position:'last'}
+          ]};
+          const capability=await read(base,'get_capabilities');
+          assert(capability.structuredContent.execute.includes('move'));
+          const schema=await read({...base,step_ref:after.steps[2].ref},'get_action_schema');
+          assert.equal(schema.structuredContent?.fields[0]?.name,'message',JSON.stringify(schema));
+          assert(!JSON.stringify(schema).includes(args.message));
+          const fieldDry=await read({...base,operations:[{type:'set_value',target:after.steps[2].ref,
+            field:'message',value:'Dry run only'}]},'validate_plan');
+          assert.equal(fieldDry.structuredContent?.executable,false,JSON.stringify(fieldDry));
+          assert.deepEqual(fieldDry.structuredContent.changed,[after.steps[2].ref]);
+          const dry=await read(batch,'validate_plan');
+          assert.equal(dry.structuredContent?.executable,true,JSON.stringify(dry));
+          const proposeBatch=()=>read({...batch,request_id:'batch1'},'propose_changes');
+          const review=(await proposeBatch()).structuredContent;
+          assert.equal(review.state,'pending_review');
+          assert.deepEqual((await proposeBatch()).structuredContent,review);
+          assert.equal(await page.evaluate(()=>events.length),3);
+          const shown=await run("return panel.querySelector('.chat-review .chat-before').textContent");
+          assert(shown.includes('Else If') && shown.includes('End Flow') && shown.includes('priority = 2'));
+          assert(!shown.includes('fk-step-'));
+          assert(await run("return panel.querySelectorAll('.chat-before .chat-tree').length===2 && !!panel.querySelector('.chat-tree .changed')"));
+          await run("panel.querySelector('.chat-review .chat-fill').click()");
+          await page.waitForFunction(()=>events.includes('End Flow'),null,{timeout:22000}).catch(async()=>{
+            assert.fail(JSON.stringify([await page.evaluate(()=>events),await proposeBatch(),await run("return panel.querySelector('.plan-status').textContent")]));
+          });
+          await whenDiagram(g=>g.getRootNode().querySelector('.chat-review').hidden);
+          const final=(await proposeBatch()).structuredContent;
+          assert.equal(final.state,'completed',JSON.stringify([final,await page.evaluate(()=>events)]));
+          assert.equal(final.execution.completed,3);
+          assert.equal(final.execution.requiresInspection,false);
+          assert.deepEqual(final.execution.records.map(r=>r.ref),['high',after.steps[2].ref,'end']);
+          assert.deepEqual(await page.evaluate(()=>events.slice(3)),[['If','=','2'],'move','End Flow']);
+          console.log('PASS validated batch, approval, duplicate guard, Else If, move and End Flow with saved definition checks');
+          const snapshot=(await read({scope:'outline'})).structuredContent;
+          const now={session:snapshot.session,revision:snapshot.revision};
+          const search=()=>read({...now,scope:'instance',query:'Format'},'search_actions');
+          assert((await search()).isError);
+          await run("box.querySelector('.catalog-allow').click()");
+          const intentSearch=await read({...now,scope:'intent',query:'텍스트 형식을 변환해 줘'},'search_actions');
+          assert.equal(intentSearch.structuredContent?.discovery.candidates[0].name,'QA Format Text',JSON.stringify(intentSearch));
+          const catalogResult=await search();
+          const item=catalogResult.structuredContent?.actions[0];
+          assert.equal(item?.name,'QA Format Text',JSON.stringify(catalogResult));
+          assert(!JSON.stringify(item).includes('e'.repeat(32)));
+          const meta=(await read({...now,action_ref:item.ref},'get_action_schema')).structuredContent;
+          assert.equal(meta.outputs[0].name,'summary');
+          assert.equal(meta.fields.length,4);
+          const addition={...now,operations:[{type:'insert',kind:'action',ref:'format',action_ref:item.ref,name:item.name,
+            inputs:[{field:'subject',value:'New literal'},{field:'enabled',value:true},{field:'count',value:3},{field:'table',value:'incident'}]}]};
+          const validation=await read(addition,'validate_plan');
+          assert.equal(validation.structuredContent?.executable,true,JSON.stringify(validation));
+          const insert=()=>read({...addition,request_id:'catalog1'},'propose_changes');
+          const reviewAction=(await insert()).structuredContent;
+          assert.equal(reviewAction.state,'pending_review');
+          assert.equal(await page.evaluate(()=>events.length),6);
+          const previewText=await run("return panel.querySelector('.chat-review .chat-before').textContent");
+          assert(previewText.includes('QA Spoke') && previewText.includes('New literal') && previewText.includes('incident'));
+          await run("panel.querySelector('.chat-review .chat-fill').click()");
+          await page.waitForFunction(()=>events.length===7,null,{timeout:18000}).catch(async()=>{
+            assert.fail(JSON.stringify([await page.evaluate(()=>events),await insert(),await run("return panel.querySelector('.plan-status').textContent")]));
+          });
+          await whenDiagram(g=>g.getRootNode().querySelector('.chat-review').hidden);
+          const saved=(await insert()).structuredContent;
+          assert.equal(saved.state,'completed',JSON.stringify(saved));
+          assert.deepEqual(await page.evaluate(()=>events.slice(6)),[['incident','New literal','true','3']]);
+          console.log('PASS instance search, explicit scope, custom action insert, four typed inputs, approval and V2 readback');
           await run("box.querySelector('.mcp-stop').click()");
           console.log('PASS MCP approved empty draft → trigger → Priority If → nested Log once, redacted readback');
           await checkSidebarAgent(run);
@@ -1560,13 +1721,35 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     async function checkSidebarAgent(run) {
       // Only the synthetic draft is ever sent to the opt-in live Codex test.
       assert.equal(new URL(page.url()).hostname,'dev-test.service-now.com');
-      await page.evaluate(require('./studio-builder.test.cjs').mount,{});
-      await whenDiagram(g=>!!g.querySelector('.fk-graph .fk-empty'));
+      await page.evaluate(require('./studio-builder.test.cjs').mount,{batch:true,incident:true});
+      await whenDiagram(g=>g.querySelectorAll('.fk-graph button.fk-node').length===1 && g.textContent.includes('Incident Created'));
       const native=process.env.FK_CODEX_QA ? (await import('./mcp/test/native-codex.mjs')).nativeCodex() : null;
       const inject=msg=>run('qaPort.read('+JSON.stringify(msg)+')');
       const prompt=text=>run("const input=panel.querySelector('textarea');input.value="+JSON.stringify(text)+
         ";input.dispatchEvent(new Event('input'));panel.querySelector('.chat-send').click();return qaPort.frame");
       try {
+        assert(await run(`const b=panel.querySelector('.agent-signin');
+          if(!b.getClientRects().length || b.textContent!==chrome.i18n.getMessage('agentSignIn')) return false;
+          panel.querySelector('.agent-setup').click();
+          const correct=box.querySelector('code').textContent===chrome.runtime.id && !box.hidden;
+          box.querySelector('.mcp-stop').click();return correct;`));
+        if(!native) {
+          await run(`qaPort.postMessage=f=>qaPort.frame=f;
+            panel.querySelector('.agent-signin').click();
+            box.querySelector('.chat-fill').click()`);
+          await inject({type:'agentReady',models:[],canSignIn:true,chatgpt:true});
+          assert(await run("return qaPort.frame.type==='agentLogin' && box.querySelector('.agent-settings').hidden"));
+          await run('qaPort.open=chrome.windows.create;chrome.windows.create=async opts=>{qaPort.popup=opts};');
+          try {
+            await inject({type:'agentLoginUrl',url:'https://auth.openai.com/authorize?state=test'});
+            assert(await run("return qaPort.popup.type==='popup' && qaPort.popup.url==='https://auth.openai.com/authorize?state=test'"));
+            await inject({type:'agentReady',models:[],canSignIn:true,chatgpt:true});
+            assert(await run("return box.querySelector('small').textContent===chrome.i18n.getMessage('agentChatGPT')"));
+          } finally {
+            await run("chrome.windows.create=qaPort.open;box.querySelector('.mcp-stop').click();qaPort.frame=null");
+          }
+          console.log('PASS visible ChatGPT sign-in, setup ID, explicit reauthentication and separate browser window');
+        }
         assert.deepEqual(await run("qaPort.name=null;qaPort.closed=false;qaPort.postMessage=f=>qaPort.frame=f;"+
           "const input=panel.querySelector('textarea');input.value='Private local draft';input.dispatchEvent(new Event('input'));"+
           "panel.querySelector('.agent-start').click();return [box.hidden,qaPort.name]"),[false,null]);
@@ -1576,9 +1759,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           await inject({type:'agentLoginRequired'});
           assert(await run("return box.querySelector('.chat-fill').textContent===chrome.i18n.getMessage('agentSignIn')"));
           assert(await run("box.querySelector('.chat-fill').click();return qaPort.frame.type==='agentLogin'"));
+          await run("qaPort.open=chrome.windows.create;chrome.windows.create=async ()=>{}");
+          try {await inject({type:'agentLoginUrl',url:'https://chatgpt.com/authorize?state=test'});}
+          finally {await run("chrome.windows.create=qaPort.open");}
           await run("qaPort.frame=null");
         }
-        const boot=native?await native.next():{type:'agentReady',model:'demo',effort:'medium',models:[
+        const boot=native?await native.next():{type:'agentReady',chatgpt:true,discovery:true,model:'demo',effort:'medium',models:[
           {model:'demo',label:'Demo',efforts:['medium'],defaultEffort:'medium'},
           {model:'other',label:'Long display name for another model',efforts:['high','low'],defaultEffort:'high'}]};
         assert.equal(boot.type,'agentReady');await inject(boot);
@@ -1588,6 +1774,46 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           "return [m.value,e.value,m.options.length]");
         assert.deepEqual(chosen,native?[boot.model,boot.effort,boot.models.length]:['other','low',2]);
         assert.deepEqual(await run("return [box.querySelector('input').hidden,panel.querySelector('textarea').value,qaPort.frame || null]"),[true,'',null]);
+        if(!native) {
+          assert(await run("return !panel.querySelector('.catalog-open') && box.querySelector('.catalog-allow').checked"));
+          const ask=await prompt('텍스트 형식을 변환하는 단계를 추가해 줘.');
+          const request=crypto.randomUUID();
+          await inject({type:'read',request,scope:'outline'});
+          const response=await run("return new Promise(resolve=>{const poll=()=>qaPort.frame?.request==="+JSON.stringify(request)+
+            "?resolve(qaPort.frame):requestAnimationFrame(poll);poll()})");
+          const candidate=response.flow.discovery?.candidates[0];
+          assert.equal(candidate?.name,'QA Format Text',JSON.stringify(response));
+          assert.equal(candidate.fields.length,4);assert.equal(candidate.outputs[0].name,'summary');
+          assert(!JSON.stringify(response).includes('Private local draft'));
+          await inject({type:'agentDelta',request:ask.request,item:'candidate',text:'QA Format Text'});
+          await inject({type:'agentEnd',request:ask.request,state:'done'});
+          console.log('PASS natural Korean request automatically discovers an unseen matching action and schema on the first read');
+        }
+        const responseFor=request=>run("return new Promise(resolve=>{const poll=()=>qaPort.frame?.request==="+JSON.stringify(request)+
+          "?resolve(qaPort.frame):requestAnimationFrame(poll);poll()})");
+        async function readOutline() {
+          const request=crypto.randomUUID();
+          await inject({type:'read',request,scope:'outline'});
+          return (await responseFor(request)).flow;
+        }
+        const answer=async(ask,text)=>{
+          await inject({type:'agentDelta',request:ask.request,item:'reply',text});
+          await inject({type:'agentEnd',request:ask.request,state:'done'});
+        };
+        if(!native) {
+          const ask=await prompt('기존 장애 티켓을 찾아줘');
+          const flow=await readOutline();
+          assert.equal(flow.discovery.decision,'record_count');
+          assert(await run("return !panel.querySelector('.chat-choice').hidden && panel.querySelector('.chat-choice button').disabled"));
+          await answer(ask,'How many?');
+          const choice=await run("const b=panel.querySelector('.chat-choice button:last-child');b.click();return qaPort.frame");
+          assert.equal(choice.type,'agentAsk');assert.match(choice.text,/모두|all/);
+          assert(await run("return panel.querySelector('.chat-choice').hidden && panel.querySelector('.chat-review').hidden"));
+          await answer(choice,'All matches');
+          assert.deepEqual(await page.evaluate(()=>window.events),[]);
+          console.log('PASS conversational business choices require no action name and cannot approve a write');
+        }
+        let lastFlow;
         for(const state of ['canceled','created']) {
           const ask=await prompt('현재 Flow를 새로 조회하고 맨 끝에 Test log 라는 문구로 Global Log 하나를 추가하도록 append_log를 제안해 줘. 결과를 한국어로 한 문장으로 알려줘.');
           assert.equal(ask.type,'agentAsk');assert(!ask.text.includes('Private local draft'));
@@ -1621,7 +1847,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
               "?resolve(qaPort.frame):requestAnimationFrame(poll);poll()})");
             assert(!result.error,result.error);
             if(frame.type==='read') {
-              flow=result.flow;assert.equal(flow.name,'Source');
+              flow=result.flow;lastFlow=flow;assert.equal(flow.name,'Source');
               assert(!JSON.stringify(flow).includes('Private local draft'));
               if(!native) queue.push({type:'plan',request:crypto.randomUUID(),session:flow.session,revision:flow.revision,
                 request_id:'test_'+state,operation:'append_log',message:'Test log'});
@@ -1645,10 +1871,93 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           console.log('PASS sidebar → Codex → MCP → review → '+state+' → sidebar'+(native?' with live App Server and native host':' with synthetic transport'));
         }
         if(!native) {
+          const follow=await prompt('방금 추가한 단계가 있어?');
+          const current=await readOutline();
+          assert.equal(current.session,lastFlow.session);
+          assert(current.revision>lastFlow.revision && current.steps.some(s=>s.title.includes('Log')));
+          assert.equal(current.discovery,undefined);
+          await answer(follow,'One log');
+          // Force the same editor's Studio port to be rebound while the Codex port stays open.
+          const count=await run("return panel.querySelectorAll('.chat-message.agent').length");
+          assert(await run(`return (async()=>{
+            const key='floky.editor.'+new URLSearchParams(location.search).get('tab');
+            const saved=await chrome.storage.session.get(key);
+            await chrome.storage.session.remove(key);
+            await new Promise(resolve=>setTimeout(resolve,100));
+            const retained=!qaPort.closed && panel.querySelector('textarea').disabled;
+            await chrome.storage.session.set(saved);
+            return retained;
+          })()`));
+          await whenDiagram(g=>!!g.querySelector('.fk-graph') && !g.getRootNode().querySelector('textarea').disabled);
+          assert.equal(await run("return panel.querySelectorAll('.chat-message.agent').length"),count);
+          const askAgain=await prompt('방금 만든 단계 뒤에 두 번째 기록을 남겨줘');
+          assert.equal(askAgain.type,'agentAsk');
+          const fresh=await readOutline();
+          assert.equal(fresh.session,lastFlow.session);
+          assert(fresh.revision>current.revision && fresh.steps.some(s=>s.title.includes('Log')),JSON.stringify(fresh));
+          const second=crypto.randomUUID();
+          await inject({type:'plan',request:second,session:fresh.session,revision:fresh.revision,
+            request_id:'second',operation:'append_log',message:'Second log'});
+          await whenDiagram(g=>!g.getRootNode().querySelector('.chat-review').hidden);
+          assert.deepEqual(await page.evaluate(()=>window.events),[['root','Test log']]);
+          await run("panel.querySelector('.chat-review .chat-fill').click()");
+          assert.equal((await responseFor(second)).edit.state,'created');
+          await answer(askAgain,'Second step ready');
+          assert.deepEqual(await page.evaluate(()=>window.events),[['root','Test log'],['root','Second log']]);
+          assert(await run("return !qaPort.closed && panel.activeElement===panel.querySelector('textarea')"));
+          console.log('PASS first approval → same editor reconnect → fresh outline → second approval in one conversation');
+          const third=await prompt('이제 텍스트 형식을 변환하는 단계도 추가해 줘.');
+          const outline=await readOutline();
+          const {toolReply}=await import('./mcp/tools.mjs');
+          const candidate=toolReply('read','outline',{flow:outline}).structuredContent.discovery.candidates[0];
+          assert.equal(candidate.name,'QA Format Text');
+          assert.equal(outline.session,fresh.session);
+          assert.equal(outline.steps.filter(s=>s.title.includes('Log')).length,2);
+          const change={session:outline.session,revision:outline.revision,comparison:{mode:'priority',priority:1},operations:[
+            {type:'insert',kind:'action',name:candidate.name,action_ref:candidate.ref,ref:'format',
+             inputs:[{field:'subject',value:'Third'},{field:'enabled',value:true},{field:'count',value:3},{field:'table',value:'incident'}]}]};
+          const validation=crypto.randomUUID();
+          await inject({type:'validate',request:validation,...change});
+          const result=await responseFor(validation);
+          assert(result.data?.executable,JSON.stringify(result));
+          assert.equal(result.data.routes.length,2);
+          const request=crypto.randomUUID();
+          await inject({type:'changes',request,request_id:'third',...change});
+          await whenDiagram(g=>!g.getRootNode().querySelector('.chat-review').hidden);
+          assert.equal(await page.evaluate(()=>events.length),2);
+          assert(await run(`const apply=panel.querySelector('.chat-review .chat-fill');
+            const buttons=panel.querySelectorAll('.chat-route');
+            if(!apply.disabled || buttons.length!==2) return false;
+            buttons[1].click();
+            const preview=panel.querySelector('.chat-tree:last-child');
+            if(apply.disabled || !preview.textContent.includes('priority = 1')) return false;
+            buttons[0].click();
+            return buttons[0].getAttribute('aria-pressed')==='true' &&
+              !panel.querySelector('.chat-tree:last-child').textContent.includes('priority = 1') &&
+              panel.querySelector('.chat-tree:last-child .changed').textContent.includes('Third')`));
+          assert.equal(await page.evaluate(()=>events.length),2);
+          await run("panel.querySelector('.chat-review .chat-fill').click()");
+          await whenDiagram(g=>g.getRootNode().querySelector('.chat-review').hidden);
+          const saved=toolReply('changes',null,await responseFor(request)).structuredContent;
+          assert.equal(saved.state,'completed',JSON.stringify(saved));
+          assert.equal(saved.selected_option,1);
+          await answer(third,'Saved');
+          const check=await prompt('전체 흐름을 요약해줘');
+          const updated=await readOutline();
+          assert.equal(updated.session,outline.session);
+          assert(updated.steps.some(s=>s.title.includes(candidate.name)));
+          assert(!updated.discovery);
+          await answer(check,'Three actions');
+          console.log('PASS same conversation finds a new action, validates, previews, verifies saved inputs and answers a follow-up');
           await checkChatMarkdown(run,prompt,inject);
           const ask=await prompt('Stop test');const stop=await run("panel.querySelector('.agent-halt').click();return qaPort.frame");
           assert.deepEqual(stop,{type:'agentStop',request:ask.request});
+          await inject({type:'read',request:crypto.randomUUID(),scope:'outline'});
           await inject({type:'agentEnd',request:ask.request,state:'stopped'});
+          const resumed=await prompt('현재 상태를 알려줘');
+          assert.equal(resumed.type,'agentAsk');
+          assert.equal((await readOutline()).session,fresh.session);
+          await answer(resumed,'OK');
           assert.equal(await run("return panel.querySelectorAll('.chat-message.agent b').length"),0);
         }
         assert.deepEqual(await run("box.querySelector('.mcp-stop').click();return [qaPort.closed,panel.querySelector('textarea').value,"+
@@ -3020,16 +3329,21 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     console.log('PASS one-time settings migration, prefixed values take precedence, unrelated keys survive');
     console.log('PASS paired light/dark palettes, independent settings, Studio theme over browser preference, placeholder and control contrast, legacy migration');
     console.log('PASS appearance presets, font, RGB and HEX synchronization and validation, draft cancellation, saved canvas styles, persistence and reset');
-    await page.goto(fixture+'?new-draft');
-    await page.evaluate(require('./studio-builder.test.cjs').mount,{});
-    await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
-    await panel.locator('#layout').click();
+    await checkBatch(tabInfo);
+    async function checkBatch(tabInfo) {
+    await page.goto(fixture+'?sysId='+'a'.repeat(32));
+    await page.evaluate(require('./studio-builder.test.cjs').mount,{batch:true});
+    const tabs=(await dev.send('Target.getTargets',{filter:[{type:'tab'}]})).targetInfos;
+    const match=tabs.find(t=>t.url===page.url()) || tabInfo;
+    await dev.send('Extensions.triggerAction',{id,targetId:match.targetId});
+    await panel.locator('#layout').click({timeout:5000});
     await page.locator('[data-native-panel]').waitFor({state:'attached'});
     await whenDiagram(g=>g.getRootNode().querySelector('.flow-name')?.textContent==='Source');
     await inSidePanel(nativeUi+".querySelector('#diagram').click()");
     await whenDiagram(g=>g.querySelector('.fk-graph .fk-empty'));
     await checkMcp(inSidePanel,nativeUi,true);
     assert.deepEqual(errors,[]);
+    }
     console.log('PASS field/value search, direct value focus, forwarding new field query, duplicate insertion deduplication, category keyboard selection and exact action insertion');
     console.log('PASS navigation, portal search, option selection, field focus return, branch cancel, nested insertion, new card focus, native Escape, teardown');
   } finally {await ctx.close();}

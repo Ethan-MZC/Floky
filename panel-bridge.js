@@ -130,6 +130,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
       title=document.querySelector('#header-title-input')?.value || document.title;
       port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,selectionVersion,
+        structure:readRequest ? diagram.structure : undefined,
         readRequest,readReady:readRequest && diagram.ready && (!diagram.selectedId || !!card),
         subflow:diagram.subflowChange,dependencies:fullGraph ? diagram.dependencies : undefined,
         scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});

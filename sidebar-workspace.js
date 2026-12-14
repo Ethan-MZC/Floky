@@ -21,6 +21,18 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
   submit.type='submit';submit.title=msg('chatSend');submit.setAttribute('aria-label',submit.title);
   submit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>';
   input.rows=2;input.maxLength=2000;input.placeholder=msg('chatPlaceholder');input.setAttribute('aria-label',input.placeholder);
+  const choice=make('div','chat-choice');
+  const resumeGoal=make('button','',msg('resumeGoal')),discardGoal=make('button','',msg('discardGoal'));
+  resumeGoal.type=discardGoal.type='button';
+  const handoff=make('div','chat-choice');handoff.hidden=true;
+  handoff.append(resumeGoal,discardGoal);
+  choice.hidden=true;
+  choice.append(make('strong','',msg('chooseCount')));
+  for(const key of ['chooseOne','chooseAll']) {
+    const route=make('button','',msg(key));route.type='button';
+    route.onclick=()=>{ask(route.textContent,true);input.focus();};
+    choice.append(route);
+  }
   const tools=make('div','chat-prompts');
   for(const key of ['chatSummary','chatSelection']) {
     const button=make('button','',msg(key));button.type='button';
@@ -38,7 +50,9 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
   cancel.type='button';apply.type='submit';actions.append(cancel,apply);
   review.hidden=true;
   const beforeLabel=make('small','',msg('chatBefore')),hint=make('small','',msg('chatCommitHint'));
-  review.append(target,beforeLabel,before,labelAfter,hint,actions);
+  const routes=make('div','chat-routes');routes.hidden=true;
+  routes.setAttribute('role','group');routes.setAttribute('aria-label',msg('routeChoose'));
+  review.append(target,routes,beforeLabel,before,labelAfter,hint,actions);
   const empty=make('div','chat-empty');
   const mark=make('img','chat-brand');mark.src='icons/floky-128.png';mark.alt='';
   empty.append(mark,make('h2','',msg('chatIntro')),make('p','',msg('chatIntroDetail')));
@@ -46,9 +60,16 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
   const halt=make('button','agent-halt',msg('agentStop'));
   halt.type='button';halt.hidden=true;
   footer.append(mode,halt,submit);
-  compose.append(input,footer);thread.append(log,status,review,tools,compose);content.after(thread);
+  compose.append(input,footer);thread.append(log,status,choice,handoff,review,tools,compose);content.after(thread);
   let flow='',entries=[],pending=null,reader,proposal=null,selectionVersion,timeout;
-  let local=null,answering=false,streamItem=null,renderTimer;
+  let local=null,answering=false,streamItem=null,renderTimer,reconnecting=false;
+  let goal,forget;
+  function discard() {clearTimeout(forget);goal=null;handoff.hidden=true;}
+  discardGoal.onclick=discard;
+  resumeGoal.onclick=()=>{
+    if(!local || !goal || answering || proposal || input.value || goal.origin!==new URL(flow).origin) return;
+    input.value=goal.text;discard();updateInput();input.focus();
+  };
   const mcp=globalThis.flokyMcpPanel({ui,make,msg,footer,content,title,openDiagram,requestRead,
     selectionVersion:()=>selectionVersion,reviewEdit,cancelEdit,agentEvent,canConnect:()=>!!flow && !proposal && !pending});
   halt.onclick=()=>{halt.disabled=true;mcp.interrupt();};
@@ -80,6 +101,11 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     if(follow) log.scrollTop=log.scrollHeight;
   }
   function agentEvent(event) {
+    if(event.type==='clearChoice') {choice.hidden=true;return;}
+    if(event.type==='recordCount') {
+      if(local && answering && !proposal && msg('chooseCount')) {choice.hidden=false;updateInput();}
+      return;
+    }
     if(event.type==='agentDelta') {
       if(!answering) return;
       if(event.item!==streamItem || entries.at(-1)?.role!=='agent') {
@@ -94,11 +120,15 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     if(event.type==='agentReady') {
       // A local note or unfinished prompt must never silently become an AI prompt.
       local={entries,draft:input.value};entries=[];input.value='';
+      if(goal && goal.origin!==new URL(flow).origin) discard();
+      handoff.hidden=!goal;
     } else if(event.type==='disconnect') {
+      handoff.hidden=true;
       if(!local) return;
-      entries=local.entries;input.value=local.draft;local=null;
+      choice.hidden=true;entries=local.entries;input.value=local.draft;local=null;
     } else if(event.type==='agentEnd') {
       flushStream();
+      if(event.state!=='done') choice.hidden=true;
       if(event.state!=='done' || !streamItem)
         append('reply',msg(event.state==='stopped'?'agentStopped':event.state==='invalidModel'?'agentModelError':'agentNoReply'));
     } else return;
@@ -136,11 +166,33 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
       if(alreadyOpen) event.stopImmediatePropagation();
     }
   });
+  function pause() {
+    if(!flow || !local || !mcp.pause()) return false;
+    reconnecting=true;choice.hidden=true;
+    if(proposal) endReview(proposal.sending?(proposal.plan?'planSwitched':'chatUnknown'):'chatExpired');
+    input.disabled=true;updateInput();
+    return true;
+  }
   function bind(url,name) {
+    if(reconnecting) {
+      reconnecting=false;
+      if(url && url===flow) {
+        mcp.resume();reader.invalidate();selectionVersion=undefined;
+        if(local && content.hidden) requestAnimationFrame(()=>{if(local && !proposal && !thread.hidden) input.focus();});
+      }
+    }
     const label=name || msg('workspaceWaiting');
     if(title.textContent!==label) title.textContent=label;
     title.title=label;
     if(url!==flow) {
+      if(local && flow) {
+        // Never carry tool results, history, approvals or references to another document.
+        const request=entries.find(e=>e.role==='user')?.text;
+        if(request && !/fk-step-\d+|action-[\da-f-]{36}|[a-f\d]{32}|https?:|\{\{/i.test(request)) {
+          discard();goal={origin:new URL(flow).origin,text:request};
+          forget=setTimeout(discard,300000);
+        }
+      }
       mcp.bind(!!url);
       if(pending) append('reply',msg('chatInterrupted'));
       if(proposal?.plan && proposal.sending) endReview('planSwitched');
@@ -169,21 +221,26 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     if(follow) log.scrollTop=log.scrollHeight;
     save();
   }
-  function endReview(key) {
+  function endReview(key,execution) {
     clearTimeout(timeout);
     if(proposal.report) {
       const state={chatFilled:'filled',mcpCreated:'created',planCreated:'created',planPartial:'partial',
         planUnavailable:'unavailable',chatCanceled:'canceled',chatExpired:'expired',chatUnavailable:'unavailable',mcpUnavailable:'unavailable'};
-      proposal.report(state[key] || 'unknown',after.value.trim()!==proposal.original);
+      proposal.report(execution?.state==='CONFLICT'?'conflict':key==='coreSaved'?'completed':state[key] || 'unknown',
+        after.value.trim()!==proposal.original,execution);
     } else if(!input.value && key!=='chatFilled') input.value=msg('chatNotePrefix')+' '+after.value;
+    if(proposal.plan && key==='chatCanceled') key='planCanceled';
+    if(proposal.plan && key==='chatExpired') key='planExpired';
     proposal=null;review.hidden=true;tools.hidden=compose.hidden=false;
+    routes.hidden=true;routes.replaceChildren();
     target.textContent=before.textContent=after.value='';
-    append('reply',msg(key));updateInput();
+    const progress=execution?.requiresInspection ? ' '+msg('confirmedWrites')+' '+execution.completed : '';
+    append('reply',msg(key)+progress);updateInput();
   }
-  function finish(request,result) {
+  function finish(request,result,execution) {
     if(!proposal?.sending || request!==proposal.request) return;
     if(proposal.plan) {
-      endReview(({created:'planCreated',partial:'planPartial',unavailable:'planUnavailable',stale:'chatExpired'})[result] || 'planUnknown');
+      endReview(({completed:'coreSaved',conflict:'chatExpired',created:'planCreated',partial:'planPartial',unavailable:'planUnavailable',stale:'chatExpired'})[result] || 'planUnknown',execution);
       return;
     }
     const copy=proposal.operation==='duplicate_action';
@@ -191,7 +248,7 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     endReview(key || (copy?'mcpUnknown':'chatUnknown'));
   }
   function validate() {
-    apply.disabled=!proposal || proposal.sending || (!proposal.plan && proposal.operation!=='duplicate_action' &&
+    apply.disabled=!proposal || proposal.sending || !!proposal.plan?.routes || (!proposal.plan && proposal.operation!=='duplicate_action' &&
       (!after.value.trim() || after.value.trim()===proposal.before));
   }
   after.oninput=validate;
@@ -211,15 +268,58 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     if(!proposal) return;
     if(proposal.report && Date.now()>=proposal.expires) {endReview('chatExpired');return;}
     clearTimeout(timeout);
-    proposal.report?.('applying',after.value.trim()!==proposal.original);
+    if(proposal.plan?.routes) return;
+    for(const b of routes.querySelectorAll('button')) b.disabled=true;
+    proposal.report?.('applying',after.value.trim()!==proposal.original,undefined,proposal.plan?.selected);
     proposal.sending=true;apply.disabled=cancel.disabled=after.disabled=true;
     const {request,control,before,operation,plan,name}=proposal;
-    timeout=setTimeout(()=>finish(request,'unknown'),plan?95000:4000);
+    timeout=setTimeout(()=>finish(request,'unknown'),plan?170000:4000);
     try {applyEdit({request,control,before,operation,value:after.value.trim(),selectionVersion,plan,name});}
     catch {finish(request,'unknown');}
   };
   function cancelEdit() {
     if(proposal?.report && !proposal.sending) endReview('chatExpired');
+  }
+  function renderPreview(preview) {
+    beforeLabel.textContent=msg('corePreview');
+    before.replaceChildren();
+    for(const [i,rows] of preview.entries()) {
+      if(!rows.length) continue;
+      const section=make('div','chat-tree');
+      section.append(make('strong','',msg(i?'flowAfter':'flowBefore')));
+      for(const row of rows) {
+        const node=make('div',row.changed?'changed':'',row.text);
+        node.style.marginInlineStart=Math.min(row.depth,8)*10+'px';
+        section.append(node);
+      }
+      before.append(section);
+    }
+    before.scrollTop=0;
+  }
+  function renderOptions(plan) {
+    const current=proposal;
+    routes.hidden=false;routes.replaceChildren();
+    beforeLabel.textContent=msg('routeChoose');before.replaceChildren();
+    for(const [index,option] of plan.routes.entries()) {
+      const button=make('button','chat-route');
+      button.type='button';button.setAttribute('aria-pressed','false');
+      const label=option.title || msg('route'+option.key);
+      const detail=option.impact || msg('route'+option.key+'Detail');
+      const suffix=option.priority?' · P'+option.priority:option.next?' · '+option.next:'';
+      button.append(make('strong','',label+suffix),make('span','',detail));
+      if(plan.recommended===index+1) button.append(make('small','route-reason',msg('routeReason_'+plan.reason)));
+      button.onclick=()=>{
+        if(current!==proposal || current.sending) return;
+        refresh();
+        if(current!==proposal) return;
+        if(Date.now()>=current.expires) {endReview('chatExpired');return;}
+        current.plan=globalThis.flokyCore.selectRoute(plan,index);
+        for(const b of routes.children) b.setAttribute('aria-pressed',String(b===button));
+        renderPreview(current.plan.preview);
+        validate();
+      };
+      routes.append(button);
+    }
   }
   function reviewEdit(graph,operation,value,report,plan) {
     if(pending || proposal || !flow) return 'busy';
@@ -227,20 +327,29 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     if(plan) {
       if(operation==='build_incident' && context.steps.length ||
           operation==='append_if_log' && context.trigger!=='Incident Created' ||
-          operation==='create_incident' && context.name===plan.flow_name) return 'unsupported';
+          ['create_incident','create_draft'].includes(operation) && context.name===plan.flow_name) return 'unsupported';
       proposal={request:crypto.randomUUID(),session:context.session,revision:context.revision,name:context.name,
         operation,plan,selectionVersion,control:context.selected};
-      const create=operation==='create_incident';
+      const create=['create_incident','create_draft'].includes(operation);
       target.textContent=create ? msg('planNew')+' · '+plan.flow_name : context.name;
       beforeLabel.textContent=msg('planChanges');
       beforeLabel.hidden=before.hidden=false;
       before.textContent=[create && msg('planApp')+' · '+plan.application,
-        (create || operation==='build_incident') && 'Trigger · Incident Created',
+        operation!=='create_draft' && (create || operation==='build_incident') && 'Trigger · Incident Created',
         plan.priority && 'If · Incident Record → Priority is '+plan.priority,
-        (plan.priority?'↳ ':'')+'Global Log · '+plan.message].filter(Boolean).join('\n');
+        plan.message && (plan.priority?'↳ ':'')+'Global Log · '+plan.message].filter(Boolean).join('\n');
+      if(operation==='core') {
+        if(plan.routes) renderOptions(plan);
+        else renderPreview(plan.preview);
+      }
       labelAfter.hidden=true;after.value='';
-      hint.textContent=msg(create?'planNewHint':'planHint');
-      apply.textContent=msg(create?'planNew':'planApply');
+      hint.textContent=msg(operation==='core'?'coreHint':create?'planNewHint':'planHint');
+      if(plan.notifyRef) hint.textContent+=' '+msg(plan.subject?'subjectScope':'notifyScope');
+      if(plan.recovery) {
+        target.textContent=msg(plan.recovery==='undo'?'undoBatch':'redoBatch')+' · '+context.name;
+        hint.textContent+=' '+msg('recoveryHint');
+      }
+      apply.textContent=msg(plan.routes?'routeApprove':create?'planNew':'planApply');
       cancel.disabled=false;validate();
       compose.hidden=tools.hidden=true;review.hidden=false;
     } else {
@@ -249,8 +358,10 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
       if(operation==='set_annotation' && step.annotation===value) return 'unchanged';
       if(preview(value,context,operation)) return 'stale';
     }
+    choice.hidden=true;
     Object.assign(proposal,{report,original:value,expires:Date.now()+300000});
-    target.textContent='MCP · '+target.textContent;
+    if(!plan) target.textContent='MCP · '+target.textContent;
+    updateInput();
     timeout=setTimeout(cancelEdit,300000);
     choose(true);
     cancel.focus();
@@ -298,6 +409,8 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     if(!flow || !text || pending || proposal || answering) return;
     if(local) {
       if(!mcp.ask(text)) return;
+      discard();
+      choice.hidden=true;
       if(!shortcut) input.value='';
       answering=true;streamItem=null;
       append('user',text);updateInput();
@@ -311,12 +424,14 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
     else refresh();
   }
   function updateInput() {
-    const busy=!!pending || answering;
+    const busy=!!pending || answering || reconnecting;
     submit.disabled=!flow || busy || !input.value.trim();
     submit.hidden=answering;halt.hidden=!answering;
-    const progress=pending?msg('diagramLoading'):answering && !proposal?msg('agentThinking'):'';
+    const progress=reconnecting?msg('panelWaiting'):pending?msg('diagramLoading'):answering && !proposal?msg('agentThinking'):'';
     if(status.textContent!==progress) status.textContent=progress;
     for(const b of tools.children) b.disabled=!flow || busy;
+    for(const b of choice.querySelectorAll('button')) b.disabled=!flow || busy || !!proposal;
+    resumeGoal.disabled=busy || !!proposal || !!input.value;
   }
   input.oninput=()=>{save();updateInput();};
   input.onkeydown=e=>{
@@ -326,5 +441,5 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
   };
   compose.onsubmit=e=>{e.preventDefault();ask(input.value);};
   choose(false);bind('','');redraw();
-  return {bind,refresh,finish,chatControl,readResult:mcp.result};
+  return {bind,pause,refresh,finish,chatControl,readResult:mcp.result};
 };

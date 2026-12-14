@@ -56,6 +56,8 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(json.loads(archive.read("manifest.json")), dict(original, version=target))
                 self.assertIn("flow-context.js", archive.namelist())
                 self.assertIn("mcp-panel.js", archive.namelist())
+                for script in ("core-model", "core-planner", "core-routes", "core-fields", "core-bindings", "core-execution", "core-registry", "core-script", "core-goals", "core-recovery", "studio-core", "action-catalog"):
+                    self.assertIn(script + ".js", archive.namelist())
                 self.assertIn("chat-markdown.js", archive.namelist())
                 self.assertIn("vendor/markdown-it/markdown-it.umd.min.js", archive.namelist())
                 self.assertIn("vendor/markdown-it/LICENSE", archive.namelist())

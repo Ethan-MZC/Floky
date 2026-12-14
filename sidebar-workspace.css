@@ -57,6 +57,17 @@ header #fk-chat[aria-pressed=true],header #diagram[aria-pressed=true] {color:#a2
 :host #fk-results [role=option][aria-selected=true] {background:var(--panel-wash);color:var(--panel-ink);box-shadow:inset 2px 0 var(--panel-mint)}
 
 .chat-view {flex:1;min-height:0;display:flex;flex-direction:column;background:var(--panel-paper)}
+.agent-account {display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px var(--panel-pad);
+  border-bottom:1px solid var(--panel-rule)}
+:host :is(.agent-account,.agent-install) button {font:600 13px/1.4 var(--fk-ui-font);color:var(--panel-ink);background:var(--panel-tint);
+  padding:7px 10px;border-radius:7px;border:1px solid var(--panel-rule)}
+:host .agent-account .agent-signin {flex:1;color:var(--panel-paper);background:var(--panel-ink);border-color:transparent}
+:host .agent-account .agent-signin:disabled {opacity:.55}
+:host :is(.agent-account,.agent-install) button:hover {filter:brightness(.90)}
+.agent-install {display:flex;align-items:center;gap:7px;flex-wrap:wrap;grid-column:1/-1}
+.agent-install code {font:12px/1.5 var(--fk-mono,monospace);overflow-wrap:anywhere;user-select:all}
+.mcp-box:has(.agent-install:not([hidden])) small {grid-column:1/-1}
+.mcp-box:has(.agent-install:not([hidden])) .chat-actions {grid-column:1/-1}
 .chat-log {flex:1;min-height:0;display:flex;flex-direction:column;gap:20px;overflow:auto;overscroll-behavior:contain;
   padding:20px var(--panel-pad);scrollbar-width:thin}
 .chat-empty {width:100%;max-width:30rem;margin:auto;overflow-wrap:anywhere}
@@ -111,11 +122,29 @@ header #fk-chat[aria-pressed=true],header #diagram[aria-pressed=true] {color:#a2
 :host .chat-prompts button {min-height:32px;padding:5px 10px;background:var(--panel-tint);color:var(--panel-ink);border:0;border-radius:6px;font-size:13px;font-weight:400}
 :host .chat-prompts button:hover {background:var(--panel-wash)}
 .chat-empty .chat-prompts {padding:16px 0 0}
+.catalog-permission {grid-column:1/-1;display:flex;align-items:flex-start;gap:7px;font-size:12px;color:var(--panel-soft)}
+.catalog-permission input {width:auto;flex:none;margin:2px 0;accent-color:var(--panel-mint)}
+.mcp-box.is-connected:has(~ .chat-view .chat-review:not([hidden])) .agent-settings {display:none}
 .chat-review {flex:none;max-height:72%;overflow:auto;margin:4px var(--panel-pad) 12px;padding:14px;
   display:grid;gap:7px;border:1px solid var(--panel-rule);border-radius:var(--fk-radius,12px);overflow-wrap:anywhere}
 .chat-review strong {margin-bottom:4px}
+.chat-routes {display:grid;gap:6px}
+:host .chat-route {display:grid;gap:3px;width:100%;text-align:start;white-space:normal;overflow-wrap:anywhere;
+  padding:9px 11px;border-radius:8px;border:1px solid var(--panel-rule);background:var(--panel-paper);color:var(--panel-ink)}
+:host .chat-route[aria-pressed=true] {background:var(--panel-wash);border-color:var(--panel-mint);box-shadow:inset 3px 0 var(--panel-mint)}
+.chat-route strong {margin:0;font-size:14px}
+.chat-route span {color:var(--panel-soft);font-size:13px}
+.chat-review .route-reason {color:var(--panel-mint);font-size:12px;font-weight:600}
+.chat-review:has(.chat-routes:not([hidden])) {max-height:90%}
 .chat-review small,.chat-review label {font:inherit;font-size:13px;color:var(--panel-soft)}
 .chat-before {white-space:pre-wrap;max-height:15vh;overflow:auto}
+.chat-before:has(.chat-tree) {max-height:32vh}
+.chat-tree strong {display:block;color:var(--panel-soft);font-size:12px}
+.chat-tree + .chat-tree {margin-top:12px}
+.chat-tree div {padding:4px 8px;border-inline-start:2px solid var(--panel-rule);overflow-wrap:anywhere}
+.chat-tree div.changed {background:var(--panel-wash);border-color:var(--panel-mint);font-weight:600}
+.chat-choice {display:grid;gap:6px;margin:6px var(--panel-pad);font-size:13px}
+:host .chat-choice button {background:var(--panel-wash);color:var(--panel-ink);padding:8px;text-align:start;white-space:normal}
 .plan-status {padding:8px var(--panel-pad);font:13px/1.45 var(--fk-ui-font);background:var(--panel-wash);color:var(--panel-ink);overflow-wrap:anywhere}
 .chat-review input {display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:8px;font:inherit;
   background:var(--panel-tint);color:var(--panel-ink);border:1px solid var(--panel-rule);border-radius:6px}

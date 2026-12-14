@@ -65,7 +65,8 @@ async function downloadCodex(dir) {
 async function install() {
   if(!versions[target] || readFileSync(join(source,'platform.txt'),'utf8').trim()!==target)
     throw Error('Choose the matching Windows or macOS package.');
-  const check=process.argv[2]==='--check';
+  const checkDownload=win && process.argv[2]==='--check-download';
+  const check=checkDownload || process.argv[2]==='--check';
   const id=check?'a'.repeat(32):(await ask.question('Chrome → chrome://extensions → Floky ID (32 letters): ')).trim();
   if(!/^[a-p]{32}$/.test(id)) throw Error('Invalid Chrome extension ID');
   if(!check) {
@@ -75,13 +76,19 @@ async function install() {
   const installRoot=check?tmpdir():root;
   mkdirSync(installRoot,{recursive:true,mode:0o700});
   const dir=mkdtempSync(join(installRoot,'floky-'));
-  let codex=findCodex();
-  if(!codex && !check) codex=await downloadCodex(dir);
-  if(check && !codex) codex=process.execPath;
-  if(!codex && !await confirm('외부 MCP 연결만 설치 / Install external MCP only?')) return;
+  let codex=checkDownload?null:findCodex();
+  if(!codex && (!check || checkDownload)) codex=await downloadCodex(dir);
+  if(checkDownload && !codex) throw Error('Download check canceled');
+  if(!codex && !check && !await confirm('외부 MCP 연결만 설치 / Install external MCP only?')) return;
   if(codex && !check) {
     console.log('Codex · '+codex);
     if(!await confirm('이 Codex 실행 파일 사용 / Use this Codex executable?')) return;
+  }
+  if(win && codex) {
+    const result=spawnSync(codex,['--version'],{cwd:dir,windowsHide:true,encoding:'utf8',timeout:15000});
+    const version=result.stdout?.match(/^codex-cli (\d+\.\d+\.\d+)/);
+    if(result.status!==0 || !version) throw Error('Codex 실행 실패 / Unable to start Codex CLI.');
+    console.log('Codex CLI '+version[1]);
   }
   const runtime=join(dir,node);
   copyFileSync(join(source,'runtime',node),runtime);
@@ -116,13 +123,20 @@ async function install() {
   }
   // Check the bundled SDK and runtime before registering either Chrome host.
   execFileSync(runtime,['--input-type=module','-e',
-    "import {panelTools} from './codex.mjs'; const t=await panelTools(()=>{}); if(t.definitions.length!==4) process.exit(1);await t.close()"],
+    `import {panelTools} from './codex.mjs';
+     const tools=await panelTools(()=>{});
+     const names=new Set(tools.definitions.map(t=>t.name));
+     await tools.close();
+     for(const name of ['get_flow','get_step','get_capabilities','search_actions','get_action_schema',
+          'search_data_pills','validate_plan','propose_changes','propose_flow','propose_edit','get_edit_result']) {
+       if(!names.has('floky_'+name)) throw Error('Missing Floky tool: '+name);
+     }`],
     {cwd:dir,windowsHide:true,timeout:20000});
   if(check) {console.log('Verified package without registration: '+dir);return;}
   for(const register of registrations) register();
   write('mcp-config.json',JSON.stringify({mcpServers:{floky:{command:runtime,args:[join(dir,'server.mjs'),join(dir,'bridge.txt')]}}},null,2));
   console.log('설치 완료 / Installed · '+dir);
-  if(codex) console.log('Chrome → Workflow Studio → Floky → Codex');
+  if(codex) console.log('Workflow Studio → Floky → 채팅 / Chat → ChatGPT로 로그인 / Sign in with ChatGPT');
   console.log('External agent settings · '+join(dir,'mcp-config.json'));
 }
 

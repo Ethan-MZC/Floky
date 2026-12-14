@@ -9,7 +9,7 @@ test('Only selection, reviewed edits, draft plans and status tools are available
   const client=await agent('build/missing.txt');
   t.after(()=>client.close());
   const {tools}=await client.listTools();
-  assert.deepEqual(tools.map(t=>t.name).sort(),['get_edit_result','get_flow','propose_edit','propose_flow']);
+  assert.deepEqual(tools.map(t=>t.name).sort(),['get_action_schema','get_capabilities','get_edit_result','get_flow','get_step','propose_changes','propose_edit','propose_flow','search_actions','search_data_pills','validate_plan']);
   assert.equal(tools.find(t=>t.name==='get_flow').annotations.readOnlyHint,true);
   assert.equal(tools.find(t=>t.name==='propose_edit').annotations.readOnlyHint,false);
   assert.equal(tools.find(t=>t.name==='propose_flow').annotations.readOnlyHint,false);

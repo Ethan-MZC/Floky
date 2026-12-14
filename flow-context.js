@@ -24,7 +24,7 @@ globalThis.flokyFlowReader=()=>{
     if(signature!==previous) {previous=signature;revision++;}
     return {session,revision,name,steps,selected,notice,trigger};
   }
-  return {read};
+  return {read,invalidate(){previous='';}};
 };
 
 // The common selected-step request needs only a path. Keep free-form notes

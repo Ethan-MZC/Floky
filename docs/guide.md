@@ -105,9 +105,19 @@ In the development build, enter the exact step name to see its parent, branch an
 
 ### Chat with Codex in the sidebar
 
-Install the [Floky helper](../mcp/README.md) for Windows x64, Apple Silicon or Intel Mac. Open **Chat → Codex → Connect Codex**. If prompted, choose **Sign in with ChatGPT**, complete sign-in on the official page and return to Studio. Choose an available model and reasoning level. Try “Summarize this Flow, then propose a Log at the end with the message Test log.” Review the proposed change. Approving or canceling returns the result to Codex in the same conversation. **Stop response** stops the current reply. It cannot reverse an approved edit.
+Install the [Floky helper](../mcp/README.md) for your computer. In Windows, use **Chat → Setup guide** to copy your Chrome extension ID for `Install.cmd`.
+
+Open **Chat → Sign in with ChatGPT**. Review the account notice and finish signing in on the official OpenAI page in a separate window. Keep the Studio tab and sidebar open. Signing in can change the Codex account used on this computer. To keep using an existing sign-in, choose **Codex → Connect Codex**.
+
+Choose an available model and reasoning level. Try “Summarize this Flow, then propose a Log at the end with the message Test log.” Review the proposed change. Approving or canceling returns the result to Codex in the same conversation. **Stop response** stops the current reply. It cannot reverse an approved edit.
 
 Messages and requested Flow details can go to your model provider. Local chat history and the unfinished local draft stay separate. **Disconnect** restores local chat. Switching editors closes the Codex conversation. For new Flow creation, check the status at the top of the sidebar and reconnect to inspect the new draft.
+
+### Describe the result you want
+
+With automatic action discovery enabled, try “When someone reports an incident, find an existing ticket.” Floky checks the installed actions and their inputs. If both lookup options are available, you can specify one match or all matches. Choosing a scope sends a follow-up message. It leaves the draft unchanged.
+
+For a supported batch, review the current and proposed paths, highlighted steps and input values. Approval lets Floky edit the draft and check the saved steps. Continue in the same conversation after the response. A short interruption in the same editor can recover for up to ten seconds. If a review expires or the result is uncertain, inspect Studio before proposing another change.
 
 ### Read the selected step from your agent
 

@@ -71,7 +71,7 @@ jobs:
       - name: Test release tooling and the flow reader
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
-          node --test flow-context.test.cjs
+          node --test core.test.cjs core-script.test.cjs flow-context.test.cjs local-engine.test.cjs
       - name: Package only extension files
         id: build
         env:
@@ -90,6 +90,8 @@ jobs:
           node studio-builder.test.cjs
           FK_LOCALE=en node workflow-studio.test.cjs
           FK_LOCALE=ko node workflow-studio.test.cjs
+          FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=en node workflow-studio.test.cjs
+          FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=ko node workflow-studio.test.cjs
 
   publish:
     needs: [verify, windows-mcp, macos-mcp]

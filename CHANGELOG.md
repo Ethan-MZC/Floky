@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.28.1
+
+- Describe an outcome in chat, compare matching options and review highlighted changes. Keep the conversation open across brief interruptions in the same editor.
+
+[0.28.1 release notes](docs/releases/0.28.1.md)
+
+## 0.28.0
+
+- Preview a batch of Workflow Studio edits, approve it in the Floky sidebar, and check which changes were saved.
+
+[0.28.0 release notes](docs/releases/0.28.0.md)
+
 ## 0.27.1
 
 - Show Workflow Studio step icons in diagram cards, with built-in symbols when artwork is unavailable. Align icons across zoom levels and place step numbers outside the cards.

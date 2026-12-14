@@ -6,6 +6,11 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   start.type='button';start.disabled=true;footer.lastElementChild.before(start);
   const agent=make('button','agent-start',msg('agentConnect'));
   agent.type='button';agent.title=msg('agentStart');start.before(agent);
+  const account=make('div','agent-account');
+  const signIn=make('button','agent-signin',msg('agentSignIn')),setup=make('button','agent-setup',msg('agentSetup'));
+  signIn.type=setup.type='button';
+  account.append(signIn,setup);
+  footer.closest('.chat-view').prepend(account);
   const box=make('form','mcp-box'),status=make('small',''),code=make('input','mcp-code');
   status.setAttribute('role','status');
   code.placeholder=msg('mcpCode');code.setAttribute('aria-label',code.placeholder);
@@ -17,9 +22,36 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     const label=make('label','',msg(key));
     label.append(select);settings.append(label);
   }
-  actions.append(stop,ok);box.append(status,code,actions,settings);content.before(box);
+  const install=make('div','agent-install'),id=make('code','',chrome.runtime.id);
+  const copy=make('button','',msg('agentCopyId'));
+  copy.type='button';
+  copy.onclick=async()=>{
+    try {await navigator.clipboard.writeText(chrome.runtime.id);copy.textContent=msg('chatCopied');}
+    catch {copy.textContent=msg('chatCopyFailed');}
+  };
+  install.append(id,copy);
+  actions.append(stop,ok);box.append(status,code,install,actions,settings);content.before(box);
+  const permission=make('label','catalog-permission'),allow=make('input','catalog-allow');
+  allow.type='checkbox';permission.append(allow,msg('catalogAllow'));box.append(permission);
+  const scriptPermission=make('label','catalog-permission'),nativeOnly=make('input','native-only');
+  nativeOnly.type='checkbox';scriptPermission.append(nativeOnly,msg('nativeOnly'));box.append(scriptPermission);
+  globalThis.flokyNativeOnly=()=>nativeOnly.checked;
+  nativeOnly.onchange=()=>{cancelEdit();};
   let channel,reader,challenge,attempts,timer,pending,turn=0,session,pairedToken;
-  let direct=false,chat=null,reviewRequest=null,models=[],login=null;
+  let direct=false,chat=null,reviewRequest=null,models=[],login=null,explicitLogin=false,paused=false;
+  // Chrome caches the unpacked extension's locale catalog until a reload.
+  // Use the bundled strings for newly added controls during a development update.
+  if(!msg('agentSetup') || !msg('catalogAllow')) {
+    const native=msg,lang=document.documentElement.lang.startsWith('ko')?'ko':'en';
+    setup.hidden=true;
+    fetch(chrome.runtime.getURL('_locales/'+lang+'/messages.json')).then(response=>response.json()).then(messages=>{
+      msg=(key,args)=>native(key,args) || messages[key]?.message || '';
+      setup.textContent=msg('agentSetup');setup.hidden=false;
+      permission.lastChild.textContent=msg('catalogAllow');
+      if(status.dataset.key) status.textContent=msg(status.dataset.key);
+      copy.textContent=msg('agentCopyId');
+    }).catch(()=>{});
+  }
   const proposals=new Map();
   function listEfforts(preferred) {
     const selected=models.find(m=>m.model===model.value);
@@ -43,40 +75,68 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     listEfforts(message.effort);
   }
   function show(key) {
-    start.hidden=agent.hidden=!!key;box.hidden=!key;
-    status.textContent=key ? msg(key) : '';
-    if(key==='agentFailed' || key==='mcpFailed') status.textContent+=' · ID '+chrome.runtime.id;
+    start.hidden=agent.hidden=account.hidden=!!key;box.hidden=!key;
+    status.dataset.key=key || '';
+    status.textContent=key ? msg(key) || msg(key==='agentChatGPT'?'agentActive':'agentDisclosure') : '';
+    install.hidden=!['agentSetupInfo','agentFailed','mcpFailed','agentUpdate'].includes(key);
+    copy.textContent=msg('agentCopyId');
     const connected=!!reader;
+    permission.hidden=!msg('catalogAllow') || !connected && !['agentDisclosure','mcpDisclosure','agentLoginDisclosure'].includes(key);
+    scriptPermission.hidden=permission.hidden || !msg('nativeOnly');
     stop.textContent=msg(connected?'mcpStop':'cancel');
     box.classList.toggle('is-connected',connected);
-    settings.hidden=key!=='agentActive';
+    settings.hidden=key!=='agentActive' && key!=='agentChatGPT';
     code.hidden=!challenge;code.required=!!challenge;code.value='';
-    ok.hidden=!['mcpDisclosure','agentDisclosure','agentLoginRequired'].includes(key) && !challenge;
-    ok.textContent=msg(challenge?'mcpApprove':key==='agentLoginRequired'?'agentSignIn':direct?'agentConnect':'mcpConnect');
+    ok.hidden=!['mcpDisclosure','agentDisclosure','agentLoginRequired','agentLoginDisclosure'].includes(key) && !challenge;
+    ok.textContent=msg(challenge?'mcpApprove':key==='agentLoginRequired' || explicitLogin?'agentSignIn':direct?'agentConnect':'mcpConnect');
     status.scrollTop=0;
     if(challenge) code.focus();
   }
   function close(key) {
     turn++;clearTimeout(timer);
+    paused=false;allow.checked=false;intent='';supportsDiscovery=false;
+    globalThis.flokyResetCatalog?.();
     const old=channel;
     channel=reader=challenge=pending=session=pairedToken=chat=reviewRequest=null;
-    login=null;models=[];model.replaceChildren();effort.replaceChildren();
+    login=null;explicitLogin=false;models=[];model.replaceChildren();effort.replaceChildren();
     if(proposals.size) cancelEdit();
     if(direct) agentEvent({type:'disconnect'});
     direct=false;
     proposals.clear();
     old?.disconnect();show(key);
   }
-  function bind(enabled) {close();start.disabled=agent.disabled=!enabled;}
+  function bind(enabled) {close();start.disabled=agent.disabled=signIn.disabled=!enabled;}
+  function pause() {
+    if(!direct || !reader) return false;
+    paused=true;session=null;intent='';
+    globalThis.flokyResetCatalog?.();
+    if(pending) {
+      const {request}=pending;pending=null;
+      channel.postMessage({request,error:'not_ready'});
+    }
+    return true;
+  }
+  function resume() {
+    paused=false;
+    if(reader) reader.invalidate();
+  }
+  function beginLogin() {
+    clearTimeout(timer);timer=setTimeout(()=>close('agentLogin'),300000);
+    login='opening';show('agentLoginWaiting');
+    try {channel.postMessage({type:'agentLogin'});} catch {close('agentLogin');}
+  }
+  const batchKey=message=>JSON.stringify([message.operations,message.comparison,message.goal]);
   function propose(message,context,graph) {
     const {request,request_id,step_ref,revision,value,operation}=message;
-    const plan=message.type==='plan' ? message.plan : null;
+    const plan=['plan','changes'].includes(message.type) ? message.plan : null;
     if(session!==context.session || (!plan && context.selected!==step_ref) || context.revision!==revision)
       return channel.postMessage({request,error:'stale'});
     if(proposals.size>=128) return channel.postMessage({request,error:'limit'});
     const edit={session,proposal_id:crypto.randomUUID(),step_ref:step_ref || null,state:'pending_review',user_modified:false};
     const origin=channel;
-    const error=reviewEdit(graph,operation,value?.trim() || '',(state,modified)=>{
+    const error=reviewEdit(graph,operation,value?.trim() || '',(state,modified,execution,selected)=>{
+      if(selected && state==='applying') edit.selected_option=selected;
+      if(execution) edit.execution=execution;
       edit.state=state;edit.user_modified=modified;
       // A sidebar-initiated turn stays open until Studio or the user answers.
       // External clients keep the original asynchronous proposal/status API.
@@ -85,11 +145,15 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
       }
     },plan);
     if(error) return channel.postMessage({request,error});
-    proposals.set(request_id,{edit,revision,value,operation,plan:JSON.stringify(plan)});
+    proposals.set(request_id,{edit,revision,value,operation,plan:message.type==='changes'?batchKey(message):JSON.stringify(plan)});
     if(direct) reviewRequest=request;
     else channel.postMessage({request,edit});
   }
-  function result(request,ready) {
+  let intent='',supportsDiscovery=false;
+  allow.onchange=()=>{
+    if(!allow.checked) {intent='';globalThis.flokyResetCatalog?.();cancelEdit();agentEvent({type:'clearChoice'});}
+  };
+  async function result(request,ready) {
     if(!pending || pending.request!==request) return;
     const message=pending;pending=null;
     const graph=ui.querySelector('#fk-diagram:not([hidden]):not([aria-busy])');
@@ -97,9 +161,56 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
       channel.postMessage({request,error:'not_ready'});return;
     }
     const context=reader.read(graph,title.textContent,selectionVersion());
+    if(!['read','propose','plan'].includes(message.type)) {
+      if(context.session!==message.session || context.revision!==message.revision)
+        return channel.postMessage({request,error:'stale'});
+      const origin=channel;
+      pending=message;
+      try {
+        const needsCatalog=message.type==='actions' && ['instance','intent'].includes(message.scope) || !!message.action_ref || !!message.path ||
+          message.type==='capabilities' && !!message.step_ref ||
+          ['notify_existing','notification_subject'].includes(message.goal?.kind) ||
+          message.operations && globalThis.flokyCore.batches(message).flat().some(op=>op.action_ref);
+        if(needsCatalog && !allow.checked) throw Error('catalog_disabled');
+        const data=await globalThis.flokyCoreRequest(message,context,graph.flokyStructure);
+        if(needsCatalog && !allow.checked) throw Error('catalog_disabled');
+        if(channel!==origin || pending!==message) return;
+        if(!graph.isConnected || reader.read(graph,title.textContent,selectionVersion()).revision!==context.revision)
+          return channel.postMessage({request,error:'stale'});
+        if(message.type==='changes') return propose({...message,operation:'core',plan:data,value:undefined,step_ref:undefined},context,graph);
+        const reply={request,data};
+        channel.postMessage(new TextEncoder().encode(JSON.stringify(reply)).length>256*1024 ? {request,error:'too_large'} : reply);
+      } catch(e) {
+        if(channel===origin && pending===message) {
+          const allowed=['identity','dependency','dependency_cycle','incomplete','stale','unreachable','branch','condition','readonly','missing_target','invalid','invalid_field','unchanged','catalog_disabled','catalog_unavailable','limit',
+            'catalog_denied','catalog_timeout','reference_cycle','depth','field_missing','trigger_required','recipient','clarify','sort_required','no_match_policy','duplicate_policy','list_scope',
+            'script_permission','script_renumber','script_unresolved','return_type'];
+          channel.postMessage({request,error:allowed.includes(e.message) || ['duplicate_route','ambiguous_pill'].includes(e.message)?e.message:'unsupported_plan'});
+        }
+      } finally {if(pending===message) pending=null;}
+      return;
+    }
     if(message.type!=='read') return propose(message,context,graph);
     session=context.session;
     const flow=globalThis.flokyMcpView(context,message.scope);
+    // Enrich the first fresh read of this user turn, never a cached graph or a local draft.
+    // Ordinary reads still work if metadata is unavailable or slow.
+    if(direct && allow.checked && intent && chat) {
+      const current=chat,origin=channel,text=intent;
+      intent='';pending=message;
+      let timeout;
+      try {
+        const discovery=await Promise.race([globalThis.flokySuggestActions(context.session,text),
+          new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),6500);})]);
+        if(discovery && allow.checked && chat===current) flow.discovery=discovery;
+      } catch { /* Explicit instance search remains available to the agent. */ }
+      finally {clearTimeout(timeout);if(pending===message) pending=null;}
+      if(channel!==origin || chat!==current || paused || !session) return;
+      if(!graph.isConnected || reader.read(graph,title.textContent,selectionVersion()).revision!==context.revision)
+        return channel.postMessage({request,error:'stale'});
+    }
+    if(flow.discovery?.decision==='record_count')
+      agentEvent({type:'recordCount'});
     const reply={request,flow};
     channel.postMessage(new TextEncoder().encode(JSON.stringify(reply)).length>256*1024 ?
       {request,error:'too_large'} : reply);
@@ -107,6 +218,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   function incoming(message) {
     if(direct) {
       if(message?.type==='agentLoginRequired' && !reader && !login) {
+        if(explicitLogin) return beginLogin();
         clearTimeout(timer);timer=setTimeout(()=>close('agentLogin'),300000);
         login='required';show('agentLoginRequired');ok.focus();return;
       }
@@ -117,7 +229,10 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
           return close('agentLogin');
         login='waiting';
         const current=turn;
-        chrome.tabs.create({url:url.href}).catch(()=>{if(current===turn) close('agentLogin');});
+        // A tab-specific side panel may unload on a tab change. Keep Studio
+        // and the native callback listener alive in the original window.
+        chrome.windows.create({url:url.href,type:'popup',width:560,height:740})
+          .catch(()=>{if(current===turn) close('agentLogin');});
         return;
       }
       if(message?.type==='agentError') {
@@ -125,8 +240,12 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
         return close(reason);
       }
       if(message?.type==='agentReady' && !reader) {
+        if(explicitLogin && !login) return message.canSignIn ? beginLogin() : close('agentUpdate');
+        if(login && (login!=='waiting' || message.chatgpt===false)) return close('agentLogin');
         clearTimeout(timer);login=null;reader=globalThis.flokyFlowReader();configure(message);
-        show('agentActive');agentEvent(message);
+        // Previous Helpers strictly reject any extra fields in get_flow.
+        supportsDiscovery=message.discovery===true;
+        show(message.chatgpt?'agentChatGPT':'agentActive');agentEvent(message);
         if(ui.getElementById('fk-diagram')?.hidden) openDiagram();
         return;
       }
@@ -135,15 +254,19 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
         if(message.request!==chat || message.type==='agentDelta' &&
             (typeof message.text!=='string' || typeof message.item!=='string')) return close('agentFailed');
         if(message.type==='agentEnd') {
-          if(reviewRequest || pending) return close('agentFailed');
-          chat=null;model.disabled=!models.length;listEfforts(effort.value);
+          // A canceled turn can end before a Studio read or review returns.
+          // Drop the obsolete request without ending the underlying conversation.
+          pending=null;
+          if(reviewRequest) {reviewRequest=null;cancelEdit();}
+          chat=null;intent='';model.disabled=!models.length;listEfforts(effort.value);
         }
         agentEvent(message);return;
       }
     }
     if(message?.type==='ready' && !reader && !challenge) {show('mcpWaiting');return;}
     const {type,request,scope,code:token}=message || {};
-    if(!['read','propose','result','plan'].includes(type) || typeof request!=='string' || !/^[a-f0-9-]{36}$/.test(request) ||
+    if(!['read','propose','result','plan','changes','validate','capabilities','schema','pills','step','actions'].includes(type) ||
+        typeof request!=='string' || !/^[a-f0-9-]{36}$/.test(request) ||
         type==='read' && !['selection','outline'].includes(scope) ||
         (!direct && (typeof token!=='string' || !/^\d{8}$/.test(token))) || pending || reviewRequest)
       return close('mcpFailed');
@@ -157,11 +280,28 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
       channel.postMessage({request,error:'pairing_required'});return;
     }
     if(!direct && token!==pairedToken) return close('mcpFailed');
+    if(paused) return channel.postMessage({request,error:'not_ready'});
     if(type!=='read' && (!session || session!==message.session))
       return channel.postMessage({request,error:'stale'});
     if(type==='result') {
       const hit=[...proposals.values()].find(p=>p.edit.proposal_id===message.proposal_id);
       return channel.postMessage(hit ? {request,edit:hit.edit} : {request,error:'missing'});
+    }
+    if(type==='changes' || type==='validate') {
+      try {
+        if(message.goal) {
+          if(message.operations || message.comparison) throw Error('invalid');
+          globalThis.flokyCore.goalRefs(message.goal);
+        } else globalThis.flokyCore.batches(message);
+      }
+      catch(e) {return channel.postMessage({request,error:['clarify','limit','list_scope','duplicate_policy'].includes(e.message)?e.message:'invalid'});}
+      if(type==='changes') {
+        const id=message.request_id;
+        if(typeof id!=='string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(id)) return channel.postMessage({request,error:'invalid'});
+        const prior=proposals.get(id);
+        if(prior) return channel.postMessage(prior.operation==='core' && prior.revision===message.revision &&
+          prior.plan===batchKey(message)?{request,edit:prior.edit}:{request,error:'conflict'});
+      }
     }
     if(type==='propose' || type==='plan') {
       const {value,operation,request_id,revision,step_ref}=message;
@@ -185,20 +325,20 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     pending=message;
     try {requestRead(request);} catch {close('mcpFailed');}
   }
-  function select(useCodex) {
+  function select(useCodex,authenticate=false) {
     if(!canConnect() || !box.hidden) return;
-    direct=useCodex;show(direct?'agentDisclosure':'mcpDisclosure');ok.focus();
+    direct=useCodex;explicitLogin=authenticate;
+    allow.checked=useCodex && !!msg('catalogAllow');
+    show(authenticate?'agentLoginDisclosure':direct?'agentDisclosure':'mcpDisclosure');ok.focus();
   }
   start.onclick=()=>select(false);
   agent.onclick=()=>select(true);
-  stop.onclick=()=>{close();start.focus();};
+  signIn.onclick=()=>select(true,true);
+  setup.onclick=()=>{if(box.hidden) {show('agentSetupInfo');copy.focus();}};
+  stop.onclick=()=>{const focus=explicitLogin?signIn:direct?agent:start;close();focus.focus();};
   box.onsubmit=async event=>{
     event.preventDefault();
-    if(login==='required' && direct && channel) {
-      login='opening';show('agentLoginWaiting');
-      try {channel.postMessage({type:'agentLogin'});} catch {close('agentLogin');}
-      return;
-    }
+    if(login==='required' && direct && channel) return beginLogin();
     if(challenge) {
       if(code.value!==challenge) return ++attempts>=3 ? close('mcpExpired') : show('mcpWrong');
       clearTimeout(timer);pairedToken=challenge;challenge=null;reader=globalThis.flokyFlowReader();
@@ -225,8 +365,9 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   window.addEventListener('pagehide',()=>close());
   bind(false);
   function ask(text) {
-    if(!direct || !reader || !channel || chat) return false;
+    if(paused || !direct || !reader || !channel || chat) return false;
     chat=crypto.randomUUID();
+    intent=supportsDiscovery && allow.checked && globalThis.flokyCore.creationRequest(text) ? text : '';
     const request={type:'agentAsk',request:chat,text};
     if(model.value) request.model=model.value;
     if(effort.value) request.effort=effort.value;
@@ -239,5 +380,5 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     try {channel.postMessage({type:'agentStop',request:chat});}
     catch {close('agentFailed');}
   }
-  return {bind,result,ask,interrupt};
+  return {bind,result,ask,interrupt,pause,resume};
 };

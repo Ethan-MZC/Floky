@@ -34,6 +34,192 @@ function requestDiagram() {
   if(control) port?.postMessage({type:'click',control,flowUrl});
 }
 let build=null;
+const core=globalThis.flokyCore,studio=globalThis.flokyStudioCore,executor=core.executor();
+async function metadata(request) {
+  const doc=boundDocument,url=flowUrl;
+  core.check(doc && url,'stale');
+  const [response]=await chrome.scripting.executeScript({target:{tabId,documentIds:[doc]},
+    world:'MAIN',func:readActionCatalog,args:[request]});
+  core.check(boundDocument===doc && flowUrl===url,'stale');
+  return response?.result;
+}
+const catalog=core.catalogClient(metadata),registry=core.registry(metadata),recovery=core.recovery();
+let engineEpoch=0,identity;
+globalThis.flokyResetCatalog=()=>{engineEpoch++;identity=null;catalog.reset();registry.reset();recovery.reset();};
+async function access() {
+  const epoch=engineEpoch,context=await metadata({context:true});
+  core.check(epoch===engineEpoch && context?.key,'stale');
+  if(identity && identity!==context.key) {globalThis.flokyResetCatalog();throw Error('stale');}
+  identity=context.key;
+  return {...context,permission:context.permission && !globalThis.flokyNativeOnly?.(),adapter:true};
+}
+globalThis.flokySuggestActions=async(session,text)=>{await access();return catalog.suggest(session,text);};
+async function definition(doc,url,expected,part='core') {
+  const flow=url.match(/(?:#\/flow-designer\/|sysId%3D|[?&]sysId=|\/builder\/flow\/)([a-f0-9]{32})\b/i)?.[1];
+  if(!flow || !doc || boundDocument!==doc || flowUrl!==url) throw Error('incomplete');
+  const [response]=await chrome.scripting.executeScript({target:{tabId,documentIds:[doc]},
+    world:'MAIN',func:readSubflow,args:[flow,part,expected || null]});
+  if(boundDocument!==doc || flowUrl!==url) throw Error('stale');
+  return response?.result;
+}
+globalThis.flokyCoreRequest=async (message,context,structure)=>{
+  const {type,step_ref,query='',goal}=message;
+  const epoch=engineEpoch,doc=boundDocument,url=flowUrl;
+  const permission=await access();
+  if(type==='actions' && message.scope==='instance') return catalog.search(context.session,query,message.offset);
+  if(type==='actions' && message.scope==='intent') {
+    const discovery=await catalog.suggest(context.session,query);
+    return {actions:discovery.candidates.map(({ref,name,kind,spoke})=>({ref,name,kind,spoke})),discovery};
+  }
+  if(type==='schema' && message.action_ref) {
+    const {fields,outputs,complete}=await catalog.resolve(context.session,message.action_ref);
+    return {fields,outputs,complete};
+  }
+  if(type==='capabilities') {
+    let scripts;
+    if(message.engine===2) {
+      const draft=step_ref?studio.join(context,structure,await definition(doc,url)):null;
+      const row=draft?.steps.find(s=>s.id===step_ref),slot=row?.flowValues?.[message.field];
+      if(step_ref) core.check(slot,'invalid_field');
+      const target=slot?.scriptable && slot.returnType==='string' && message.field==='subject' && slot.empty && row.editable;
+      scripts=core.scriptSupport({...permission,context:'inline',scriptable:!!target,adapter:false});
+      if(target && recovery.tracksTrigger()) {
+        const state=await definition(doc,url,null,'trigger');
+        if(state?.flow===draft.flow) draft.steps[0].digest=state.trigger?.digest;
+        const source=draft.steps.find(s=>s.id===draft.steps.find(t=>t.id===row.parent)?.condition?.source);
+        scripts.write=!!(scripts.generate && recovery.last(draft,context.session)===row.id && source?.scriptName==='look_up_record');
+      }
+    }
+    return {version:message.engine===2?2:1,simulate:core.operations,...scripts?{scripts}:{},
+    ...message.engine===2 && message.action_ref?{support:core.capabilities(await catalog.resolve(context.session,message.action_ref),message.placement)}:{},
+    execute:['insert_branch','move','insert','wrap_steps'],
+    limits:['Inactive draft with complete saved V2 definitions and mounted cards',
+      'Incident Created priority 1-5, reference empty/not_empty and verified choice outcomes. Append branches and End Flow. Move actions to the end of a branch.',
+      'Primitive inputs, exact string or reference pills, dictionary-checked Incident AND conditions. Exact picker and saved value required. English Studio only. No loop or bulk writer.',
+      '16 operations, 16 commands, 4 distinct actions across alternatives. Do not automatically split.',
+      'Optional comparisons include priority, outcome, continuation and custom. Only one explicitly chosen route can be approved.',
+      'Engine 2 supports incident_created, notify_existing, notification_subject, urgent_last and separate review of saved structural undo/redo within this document.',
+      'Existing inline scripts are analyzed locally. Only notification_subject can generate code for a verified empty subject. No API calls or script execution. Other existing input edits are simulation only.']};
+  }
+  const saved=await definition(doc,url);
+  if(goal && (['incident_created','notify_existing'].includes(goal.kind) || recovery.tracksTrigger())) {
+    const state=await definition(doc,url,null,'trigger');
+    core.check(state?.flow && state.flow===saved?.flow && !!state.trigger===(goal.kind!=='incident_created'),'incomplete');
+    saved.trigger=state.trigger;
+  }
+  const before=core.rebuild(studio.join(context,structure,saved));
+  if(type==='pills' && message.path) core.enrich(before,await registry.dictionary(context.session,[message.path]));
+  if(type==='actions') return {actions:core.catalog(before,query)};
+  if(type==='pills' && message.action_ref) {
+    const definition=await catalog.resolve(context.session,message.action_ref);
+    core.check(definition.complete,'incomplete');
+    return {pills:core.forInput(before,definition.fields,message)};
+  }
+  const step=before.steps.find(s=>s.id===step_ref);
+  if(['step','schema','pills'].includes(type)) {
+    core.check(step,'missing_target');
+    if(type==='step') return {ref:step.id,kind:step.kind,parent:step.parent,children:step.children,
+      complete:step.complete,sources:[...new Set(step.pills.map(p=>p.source))]};
+    if(type==='schema') return {fields:core.schema(step),outputs:core.schema({schema:step.outputs})};
+    return {pills:core.pills(before,step_ref,query)};
+  }
+  const [probe]=await chrome.scripting.executeScript({target:{tabId,documentIds:[boundDocument]},
+    func:globalThis.flokyStudioBuild,args:[{operation:'inspect_core'},flowUrl,context.name]});
+  core.check(probe?.result==='ready','readonly');
+  const session=context.session;
+  const validateReview=plan=>type==='validate'?{valid:true,executable:true,
+    changed:core.diff(plan.before,plan.after).map(d=>d.id),steps:plan.after.steps.length}:plan;
+  if(goal?.kind==='incident_created') {
+    core.check(!before.steps.length,'trigger_required');
+    const after=core.model({...before,steps:[{id:'created',kind:'trigger',name:'Incident Created'}]});
+    return validateReview({operation:'core',session,before,after,initialize:true,epoch,
+      preview:[[],core.previewRows(after,new Set(['created']))]});
+  }
+  if(['undo','redo'].includes(goal?.kind)) return validateReview(recovery.propose(before,session,goal.kind));
+  if(goal?.kind==='notification_subject') {
+    const id=recovery.last(before,session);
+    const paths=goal.fallback?['number','short_description']:['number'];
+    core.enrich(before,await registry.dictionary(session,paths));
+    return validateReview(core.subjectPlan(before,session,id,goal,permission));
+  }
+  const refs=goal?core.goalRefs(goal):[...new Set(core.batches(message).flat().map(op=>op.action_ref).filter(Boolean))];
+  core.check(refs.length<=4,'limit');
+  if(refs.length) before.catalog=Object.fromEntries(await Promise.all(refs.map(async ref=>
+    [ref,await catalog.resolve(context.session,ref)])));
+  if(goal) message={revision:message.revision,operations:core.design(before,goal,recovery.last(before,session))};
+  const {operations}=message;
+  const paths=core.pathsFor(core.batches(message));
+  if(goal?.kind==='notify_existing') paths.push('sys_created_on');
+  if(paths.length) core.enrich(before,await registry.dictionary(session,paths));
+  if(goal?.kind==='notify_existing') core.check(before.dictionary.sys_created_on.type==='datetime','sort_required');
+  core.check(epoch===engineEpoch && doc===boundDocument && url===flowUrl,'stale');
+  if(message.comparison) {
+    const comparison=core.comparePlans(before,message,studio.compile);
+    if(type==='validate') return core.routeSummary(comparison);
+    return {operation:'core',session:context.session,before,...comparison};
+  }
+  const result=core.simulate(before,message);
+  let compiled,blocked;
+  try {compiled=studio.compile(before,operations);}
+  catch(error) {if(type!=='validate') throw error;blocked=error.message;}
+  if(type==='validate') return {valid:true,executable:!!compiled,changed:result.diff.map(d=>d.id),steps:result.after.steps.length,
+    ...goal && blocked?{blocked}:{}};
+  const changed=new Set(result.diff.map(d=>d.id));
+  return {operation:'core',session:context.session,before,operations,
+    ...goal?.kind==='notify_existing'?{notifyRef:operations.at(-1).ref}:{},
+    preview:[core.previewRows(before,changed),core.previewRows(result.after,changed)]};
+};
+async function runCore(job) {
+  const {plan,doc,request,name}=job;
+  const deadline=Date.now()+150000;
+  const epoch=engineEpoch;
+  const current=()=>job===build && port===job.port && boundDocument===doc && flowUrl===job.flowUrl &&
+    Date.now()<deadline && epoch===engineEpoch && recovery.valid(plan);
+  const trigger=()=>definition(doc,job.flowUrl,null,'trigger');
+  const read=async expected=>{
+    core.check(current(),'stale');
+    const saved=await definition(doc,job.flowUrl,expected);
+    if(plan.before.steps[0]?.digest) saved.trigger=(await trigger())?.trigger;
+    core.check(current(),'stale');
+    return saved;
+  };
+  const apply=async action=>{
+    core.check(current(),'stale');
+    const [response]=await chrome.scripting.executeScript({target:{tabId,documentIds:[doc]},
+      func:globalThis.flokyStudioBuild,args:[{...action,deadline},job.flowUrl,name]});
+    return response?.result;
+  };
+  const commands=plan.initialize?[{id:'created'}]:plan.recovery || plan.subject?plan.commands:studio.compile(plan.before,plan.operations).commands;
+  const adapter=plan.initialize?{
+    matches:async()=>{const state=await trigger(),saved=await read();
+      return state?.flow===plan.before.flow && state.trigger===null && saved?.flow===plan.before.flow && !saved.steps.length;},
+    apply:()=>apply({operation:'core',kind:'trigger'}),
+    read:trigger,verify:(_,state)=>state?.flow===plan.before.flow && !!state.trigger?.digest
+  }:studio.writer(plan.before,read,apply);
+  const matches=adapter.matches;
+  adapter.matches=async c=>{
+    try {
+      const permission=await access();
+      if(plan.subject && !core.verifySubject(plan,permission)) return false;
+      if(plan.authorization && (!core.verifySubject(plan.authorization,permission) ||
+        plan.recovery==='redo' && !core.same(plan.commands,plan.authorization.commands))) return false;
+      for(const [ref,entry] of Object.entries(plan.before.catalog || {}))
+        if(!core.same(entry,await catalog.resolve(plan.session,ref))) return false;
+      const dict=plan.before.dictionary;
+      if(dict && !core.same(dict,await registry.dictionary(plan.session,Object.keys(dict),true))) return false;
+      return current() && await matches(c);
+    } catch {return false;}
+  };
+  await executor.execute(request,commands,adapter,true);
+  const {state,completed,journal,requiresInspection}=executor.recover(request);
+  if(current()) {
+    if(state==='COMPLETED' && !plan.initialize) recovery.record(plan,commands,adapter.identities());
+    else recovery.reset();
+  }
+  const records=journal.map(({ref,states})=>({ref,state:states.at(-1)}));
+  finishBuild(request,({COMPLETED:'completed',CONFLICT:'conflict',PARTIAL:'partial',FAILED:'unavailable'})[state] || 'unknown',
+    {state,completed,records,requiresInspection});
+}
 const buildStatus=document.createElement('div');
 buildStatus.setAttribute('role','status');buildStatus.className='plan-status';buildStatus.hidden=true;
 content.before(buildStatus);
@@ -44,30 +230,34 @@ function dispatchEdit(draft) {
   if(build) throw Error('Busy');
   if(!draft.plan) {port.postMessage({...draft,type:'apply-edit',flowUrl});return;}
   const {request,selectionVersion,name}=draft;
-  const plan=globalThis.flokyFlowPlan(draft.plan);
+  const plan=draft.operation==='core' ? draft.plan : globalThis.flokyFlowPlan(draft.plan);
   if(!plan || !boundDocument || !port) throw Error('No editor');
   build={plan,request,name,flowUrl,doc:boundDocument,port,started:false};
   build.timer=setTimeout(()=>finishBuild(request,'stale'),4000);
   port.postMessage({type:'validate-build',request,selectionVersion,name,flowUrl});
 }
-function finishBuild(request,result) {
+function finishBuild(request,result,execution) {
   if(build?.request!==request) return;
   clearTimeout(build.timer);build=null;
-  workspace.finish(request,result);
-  buildMessage(({created:'planCreated',partial:'planPartial',unavailable:'planUnavailable',stale:'chatExpired'})[result] || 'planUnknown');
+  workspace.finish(request,result,execution);
+  buildMessage(({completed:'coreSaved',conflict:'chatExpired',created:'planCreated',partial:'planPartial',unavailable:'planUnavailable',stale:'chatExpired'})[result] || 'planUnknown');
 }
 async function runBuild({request,approved}) {
   if(build?.request!==request || build.started) return;
   if(!approved || port!==build.port || flowUrl!==build.flowUrl || boundDocument!==build.doc)
     return finishBuild(request,'stale');
   build.started=true;clearTimeout(build.timer);
-  build.timer=setTimeout(()=>finishBuild(request,'unknown'),85000);
+  build.timer=setTimeout(()=>finishBuild(request,'unknown'),160000);
   const {plan,doc,name}=build;
   buildMessage('planWorking');
   try {
-    const target=plan.operation==='create_incident' ? {tabId,frameIds:[0]} : {tabId,documentIds:[doc]};
-    const [response]=await chrome.scripting.executeScript({target,func:globalThis.flokyStudioBuild,args:[plan,flowUrl,name]});
-    finishBuild(request,response?.result || 'unknown');
+    if(plan.operation==='core') return await runCore(build);
+    const target=['create_incident','create_draft'].includes(plan.operation) ? {tabId,frameIds:[0]} : {tabId,documentIds:[doc]};
+    const [response]=await chrome.scripting.executeScript({target,func:globalThis.flokyStudioBuild,args:[plan,flowUrl,name,true]});
+    const output=response?.result;
+    if(build?.request!==request) return;
+    finishBuild(request,output?.result || output || 'unknown');
+    if(output?.stage) buildStatus.textContent+=' · '+output.stage;
   } catch {finishBuild(request,'unknown');}
 }
 buildStatus.onclick=()=>{if(!build) buildStatus.hidden=true;};
@@ -145,6 +335,14 @@ function render(parent,old,view,acknowledged) {
   view.children.forEach((child,index)=>render(node,node.childNodes[index],child,acknowledged));
   while(node.childNodes.length>view.children.length) node.lastChild.remove();
 }
+// Only retain a direct conversation across a transient Studio port loss.
+// A different Chrome document or editor URL requires a new connection.
+let suspended=null;
+function endSuspension(reset) {
+  if(!suspended) return;
+  clearTimeout(suspended.timer);suspended=null;
+  if(reset) workspace.bind('', '');
+}
 async function connect() {
   const turn=++connection;
   clearTimeout(retry);
@@ -154,6 +352,7 @@ async function connect() {
   if(doc && port && boundDocument===doc) return;
   const previous=port;port=null;previous?.disconnect();
   waiting();
+  if(suspended && doc && suspended.doc!==doc) endSuspension(true);
   if(!doc) {recover();return;}
   revision=0;
   const channel=chrome.tabs.connect(tabId,{documentId:doc,name:'floky-panel'});
@@ -180,6 +379,7 @@ async function connect() {
       else ready();
       return;
     }
+    if(suspended) endSuspension(suspended.doc!==doc || suspended.url!==message.flowUrl);
     flowUrl=message.flowUrl;
     const scheme=message.palette?.scheme || message.scheme;
     const design=message.palette?.design;
@@ -245,7 +445,11 @@ async function connect() {
     lastPane=pane;
     lastStep=current?.id;lastReveal=message.reveal;
     workspace.refresh(message.selectionVersion,!!message.graph || message.cards.length>0 || !showDiagram);
-    if(message.readRequest) workspace.readResult(message.readRequest,message.readReady);
+    if(message.readRequest) {
+      const pane=ui.getElementById('fk-diagram');
+      if(pane) pane.flokyStructure=message.structure;
+      workspace.readResult(message.readRequest,message.readReady);
+    }
     const selected=ui.querySelector('[role=option][aria-selected=true]');
     if(selected && selected!==lastSelected) {
       const list=selected.parentElement, row=selected.getBoundingClientRect(), box=list.getBoundingClientRect();
@@ -272,8 +476,12 @@ function waiting() {
   clearTimeout(clickTimer);stopGlide();subflowRevision=0;
   viewport.update(null);
   explorer.update('',null);
+  if(!suspended && boundDocument && flowUrl && workspace.pause()) {
+    suspended={doc:boundDocument,url:flowUrl,timer:setTimeout(()=>endSuspension(true),10000)};
+    if(build) finishBuild(build.request,'unknown');
+  }
   lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
-  workspace.bind('', '');
+  if(!suspended) workspace.bind('', '');
   resumeHint.hidden=true;
   if(content.firstElementChild?.getAttribute('role')==='status') return;
   const brand=document.createElement('strong');brand.textContent='Floky';toolbar.replaceChildren(brand);
