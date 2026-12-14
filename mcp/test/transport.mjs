@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {isAbsolute} from 'node:path';
+import {readFileSync} from 'node:fs';
+import {isAbsolute,join} from 'node:path';
 import {Client} from '@modelcontextprotocol/client';
 import {StdioClientTransport} from '@modelcontextprotocol/client/stdio';
 
@@ -14,8 +15,17 @@ export async function agent(config='build/qa/bridge.txt') {
   return client;
 }
 
+// Use the isolated package self-check. This never registers a native host.
+export function macLauncher(setup=process.env.FK_MAC_SETUP) {
+  assert(setup,'Set FK_MAC_SETUP to extracted setup.mjs');
+  const info=execFileSync(process.execPath,[setup,'--check'],{encoding:'utf8',timeout:30000});
+  const dir=info.match(/without registration: (.+)/)[1];
+  const {path}=JSON.parse(readFileSync(join(dir,'com.floky.bridge.json'),'utf8'));
+  return [path,join(dir,'bridge.txt')];
+}
+
 // Replace only Chrome's native host launcher and its binary framing.
-// The MCP client, server, Windows executable and pipe run as shipped.
+// The MCP client, server, packaged launcher and pipe or socket run as shipped.
 export async function bridge(program=exe,config='build/qa/bridge.txt') {
   const host=spawn(program,[origin],{windowsHide:true});
   const stream=host.stdout[Symbol.asyncIterator]();

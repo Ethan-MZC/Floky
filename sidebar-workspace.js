@@ -345,6 +345,7 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead)=
       labelAfter.hidden=true;after.value='';
       hint.textContent=msg(operation==='core'?'coreHint':create?'planNewHint':'planHint');
       if(plan.notifyRef) hint.textContent+=' '+msg(plan.subject?'subjectScope':'notifyScope');
+      if(plan.continueOnError) hint.textContent+=' '+msg('lookupErrorScope');
       if(plan.recovery) {
         target.textContent=msg(plan.recovery==='undo'?'undoBatch':'redoBatch')+' · '+context.name;
         hint.textContent+=' '+msg('recoveryHint');

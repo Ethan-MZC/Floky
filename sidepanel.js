@@ -99,6 +99,7 @@ globalThis.flokyCoreRequest=async (message,context,structure)=>{
       '16 operations, 16 commands, 4 distinct actions across alternatives. Do not automatically split.',
       'Optional comparisons include priority, outcome, continuation and custom. Only one explicitly chosen route can be approved.',
       'Engine 2 supports incident_created, notify_existing, notification_subject, urgent_last and separate review of saved structural undo/redo within this document.',
+      'For notify_existing by email use Global Look Up Record and Global Send Email. Supply only inputs [{field:"ah_subject",value:"the confirmed subject"}]. The engine binds ah_to and its nonempty guard to the matched assignee email. Global Send Notification has no direct recipient. Do not guess a subject. The Studio lookup continues on errors, not just no match.',
       'Existing inline scripts are analyzed locally. Only notification_subject can generate code for a verified empty subject. No API calls or script execution. Other existing input edits are simulation only.']};
   }
   const saved=await definition(doc,url);
@@ -166,7 +167,8 @@ globalThis.flokyCoreRequest=async (message,context,structure)=>{
     ...goal && blocked?{blocked}:{}};
   const changed=new Set(result.diff.map(d=>d.id));
   return {operation:'core',session:context.session,before,operations,
-    ...goal?.kind==='notify_existing'?{notifyRef:operations.at(-1).ref}:{},
+    ...goal?.kind==='notify_existing'?{notifyRef:operations.at(-1).ref,
+      continueOnError:operations[0].inputs.some(i=>i.field==='__snc_dont_fail_on_error' && i.value===true)}:{},
     preview:[core.previewRows(before,changed),core.previewRows(result.after,changed)]};
 };
 async function runCore(job) {
@@ -183,11 +185,14 @@ async function runCore(job) {
     core.check(current(),'stale');
     return saved;
   };
+  let failedStage;
   const apply=async action=>{
     core.check(current(),'stale');
     const [response]=await chrome.scripting.executeScript({target:{tabId,documentIds:[doc]},
-      func:globalThis.flokyStudioBuild,args:[{...action,deadline},job.flowUrl,name]});
-    return response?.result;
+      func:globalThis.flokyStudioBuild,args:[{...action,deadline},job.flowUrl,name,true]});
+    const output=response?.result;
+    failedStage=output?.stage;
+    return output?.result || output;
   };
   const commands=plan.initialize?[{id:'created'}]:plan.recovery || plan.subject?plan.commands:studio.compile(plan.before,plan.operations).commands;
   const adapter=plan.initialize?{
@@ -219,6 +224,7 @@ async function runCore(job) {
   const records=journal.map(({ref,states})=>({ref,state:states.at(-1)}));
   finishBuild(request,({COMPLETED:'completed',CONFLICT:'conflict',PARTIAL:'partial',FAILED:'unavailable'})[state] || 'unknown',
     {state,completed,records,requiresInspection});
+  if(failedStage && state!=='COMPLETED') buildStatus.textContent+=' · '+failedStage;
 }
 const buildStatus=document.createElement('div');
 buildStatus.setAttribute('role','status');buildStatus.className='plan-status';buildStatus.hidden=true;

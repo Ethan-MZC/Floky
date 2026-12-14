@@ -33,9 +33,13 @@ globalThis.flokyStudioCore=(()=>{
       });
       const guard=row.guard && {...row.guard,source:ids.get(row.guard.source)};
       if(guard) check(guard.source,'dependency');
-      const step=C.includeRecord({...n,kind,digest:row.digest,shellDigest:row.shellDigest,definition:row.definition,target:row.target,scriptName:row.scriptName,
+      // The collapsed card expands the table and predicate in its text. Its
+      // pill picker continues to use the saved action name after reopening.
+      const incidentRecord=row.incidentRecord===true && row.label==='Look Up Record' && n.spoke==='Global';
+      const name=incidentRecord && /^Look Up Incident Record(?: where\b|$)/.test(n.name)?row.label:n.name;
+      const step=C.includeRecord({...n,name,kind,digest:row.digest,shellDigest:row.shellDigest,definition:row.definition,target:row.target,scriptName:row.scriptName,
         schema:row.schema,pills,outputs:structuredClone(n.outputs || []),
-        incidentRecord:row.incidentRecord===true && row.label==='Look Up Record',
+        incidentRecord,
         condition:guard || (row.priority ? {field:'priority',operator:'equals',value:row.priority}:null)});
       outputs.set(n.id,step.outputs);
       steps.push(step);
@@ -51,7 +55,7 @@ globalThis.flokyStudioCore=(()=>{
     check(path?.length && path.length<=5,'unsupported_plan');
     if(output.type==='reference' && v.output.includes('.')) check(output.chain,'unsupported_plan');
     return {path,origin:trigger?'Trigger - Record Created':previous.steps.findIndex(x=>x.id===source.id)+' - '+source.name,
-      type:output.type,table:output.table || ''};
+      type:v.output==='Record.assigned_to.email'?'email':output.type,table:output.table || ''};
   }
   function inputCommand(previous,byId,input,value) {
     if(C.predicate(value)) {

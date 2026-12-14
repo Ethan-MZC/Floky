@@ -129,6 +129,36 @@ function fake(flow) {
   }
   return {apply,read,reload,writes,saved};
 }
+test('Global lookup uses the native sort controls and only the matched user email for guard and recipient',async()=>{
+  const {flow}=await fixture(),lookup=flow.catalog[goal.lookup],mail=flow.catalog[goal.notify];
+  lookup.fields=[field('table','table_name'),field('conditions','conditions'),field('sort_column','field_name'),
+    field('sort_type','choice'),field('if_multiple_records_are_found_action','choice'),field('__snc_dont_fail_on_error','boolean')];
+  mail.name='Send Email';mail.spoke='Global';mail.fields=[field('ah_subject','string'),field('ah_to','string')];
+  const request={...goal,inputs:[{field:'ah_subject',value:'QA 1214'}]};
+  for(const inputs of [[],[{field:'ah_subject',value:' '}],[...request.inputs,{field:'ah_to',value:'override'}]])
+    assert.throws(()=>C.design(flow,{...request,inputs}),/invalid_field/);
+  const ops=C.design(flow,request);
+  C.enrich(flow,await C.registry(dictionary).dictionary(session,[...C.pathsFor([ops]),'sys_created_on']));
+  const mock=fake(flow),adapter=studio.writer(flow,mock.read,mock.apply);
+  const {commands}=studio.compile(flow,ops);
+  const result=await C.executor().execute('native',commands,adapter,true);
+  assert.equal(result.state,'COMPLETED');
+  const [first,second,third]=mock.writes;
+  assert.deepEqual(Object.fromEntries(first.action.values.map(i=>[i.field,i.value])),{
+    table:'incident',conditions:'caller_id={{trigger.current.caller_id}}^active=true^number!={{trigger.current.number}}',
+    sort_column:'sys_created_on',sort_type:'sort_desc',if_multiple_records_are_found_action:'use_first_record',
+    __snc_dont_fail_on_error:true});
+  assert.equal(second.guard.token,'{{row1.Record.assigned_to.email}}');
+  assert.equal(second.guard.operator,'not_empty');
+  assert.equal(third.parent,'row2');
+  assert.equal(third.action.values[0].value,second.guard.token);
+  assert.equal(third.action.values[0].picker.type,'email');
+  assert.equal(third.action.values[1].value,'QA 1214');
+  assert.equal(C.lookupLiteral({...lookup,spoke:'Custom'},lookup.fields[3],'sort_desc'),false);
+  assert.equal(C.lookupLiteral(lookup,lookup.fields[3],'sort_asc'),false);
+  lookup.fields[3].choices=['sort_asc'];
+  assert.throws(()=>C.design(flow,request),/sort_required/);
+});
 test('review → verified lookup and notification → reopen → approved inverse → redo → wrap only the persisted recipient',async()=>{
   const {flow,operations}=await fixture(),history=C.recovery(),engine=C.executor(),mock=fake(flow);
   const run=async plan=>{

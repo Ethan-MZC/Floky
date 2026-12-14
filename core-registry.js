@@ -81,7 +81,8 @@
     const fields=definition.fields.map(f=>{
       const kinds=[];
       if(['string','integer','number','boolean','table_name'].includes(f.type) ||
-        f.type==='choice' && f.choices?.length) kinds.push('literal');
+        f.type==='choice' && f.choices?.length ||
+        ['sys_created_on','sort_desc','use_first_record'].some(v=>core.lookupLiteral?.(definition,f,v))) kinds.push('literal');
       if(f.type==='string' || f.type==='reference' && key(f.table)) kinds.push('pill');
       if(['conditions','condition'].includes(f.type) && definition.name==='Look Up Record' &&
         definition.spoke==='Global') kinds.push('incident_and');

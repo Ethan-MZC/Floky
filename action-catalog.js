@@ -235,6 +235,19 @@ async function readActionCatalog(request) {
     }
     return {search,resolve,reset,suggest};
   }
+  // Global Look Up Record's choice arrays can be empty in the dictionary.
+  // Only these observed literals may then reach the live Studio option check.
+  const lookupDefaults=new Map([
+    ['sort_column',['field_name','sys_created_on']],
+    ['sort_type',['choice','sort_desc']],
+    ['if_multiple_records_are_found_action',['choice','use_first_record']],
+    ['__snc_dont_fail_on_error',['boolean',true]]
+  ]);
+  function lookupLiteral(definition,f,value) {
+    const spec=lookupDefaults.get(f.name);
+    return !!spec && definition.name==='Look Up Record' && definition.spoke==='Global' &&
+      f.type===spec[0] && value===spec[1] && (!f.choices?.length || f.choices.includes(value));
+  }
   function prepareAction(definition,op) {
     const {name,spoke,fields,complete,state}=definition;
     check(complete && op.name===name && op.kind==='action' && op.action_ref,'identity');
@@ -244,7 +257,7 @@ async function readActionCatalog(request) {
       const matches=fields.filter(f=>f.name===field),f=matches[0];
       check(matches.length===1 && !seen.has(field) && identifier(field) &&
         !['constructor','prototype','__proto__'].includes(field),'invalid_field');
-      check(core.binding(value) || core.predicate(value) ||
+      check(core.binding(value) || core.predicate(value) || lookupLiteral(definition,f,value) ||
         writable.includes(f.type) && core.validLiteral(f,value),'invalid_field');
       seen.add(field);values.push({field,value,type:f.type});
     }
@@ -258,5 +271,5 @@ async function readActionCatalog(request) {
     if(/요약|설명|분석만|추가하지|만들지|(?:추가한|만든|생성한).*(?:있어|알려|보여|확인)|\b(?:summari[sz]e|explain|do not add)\b/i.test(text)) return false;
     return /만들|만드|생성|추가|등록|구성|작성|구현|설계|보내|전송|조회해|찾아|가져|불러|연동|자동화|변환|처리해|해\s*줘|\b(?:add|build|create|insert|append|send|make|fetch|look up|post|convert|automate)\b/i.test(text);
   }
-  Object.assign(core,{catalogClient,prepareAction,rankActions,creationRequest});
+  Object.assign(core,{catalogClient,prepareAction,lookupLiteral,rankActions,creationRequest});
 })(globalThis.flokyCore);

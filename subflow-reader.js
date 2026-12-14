@@ -124,6 +124,23 @@ async function readSubflow(flow,part,expected) {
       if(!Object.hasOwn(fields,table)) throw new Error('unknown component');
       const records=await rows(table,query,'flow,ui_id,parent_ui_id,order,comment,display_text,'+fields[table]+
         (table.endsWith('_v2')?',values':'')+(table.includes('_logic')?',condition':''));
+      // A V2 instance can reference a published snapshot with no explicit
+      // action_type_parent. Resolve its definition by ID, never by display name.
+      const parents=new Map();
+      if(part==='core' && table==='sys_hub_action_instance_v2') {
+        const ids=[...new Set(records.filter(r=>!value(r.action_type_parent))
+          .map(r=>value(r.action_type)).filter(id=>sysId.test(id)))];
+        for(let i=0;i<ids.length;i+=50) {
+          const batch=ids.slice(i,i+50);
+          const snapshots=await rows('sys_hub_action_type_snapshot','sys_idIN'+batch.join(','),
+            'sys_id,parent_action,parent_action.internal_name',true);
+          for(const snapshot of snapshots) {
+            const id=value(snapshot.sys_id),parent=value(snapshot.parent_action);
+            if(!batch.includes(id) || parents.has(id) || !sysId.test(parent)) throw Error('snapshot');
+            parents.set(id,{parent,internal:value(snapshot['parent_action.internal_name'])});
+          }
+        }
+      }
       const recordsForTable=[];
       for(const row of records) {
         const type=table.includes('_sub_flow_')?'subflow':table.includes('_logic')?'logic':'action';
@@ -138,7 +155,11 @@ async function readSubflow(flow,part,expected) {
           if(part==='core') {
             // Script text is transient input to the local parser. The model keeps
             // only its fingerprint, mode, type and dependency edges.
-            const expression=value(row.condition);
+            const conditions=type==='logic'?list.filter(i=>(i.name || i.parameter?.name)==='condition'):[];
+            const nested=conditions[0]?.value;
+            const expression=value(row.condition) || (typeof nested==='string'?nested.trim():'');
+            if(conditions.length>1 || nested && (typeof nested!=='string' || nested.trim()!==expression))
+              step.unavailable=true;
             if(!table.endsWith('_v2') || !('values' in row) || !('parent_ui_id' in row) ||
                 type!=='logic' && !raw || /javascript:|fd_script:/i.test(expression))
               step.unavailable=true;
@@ -194,8 +215,9 @@ async function readSubflow(flow,part,expected) {
             }
             step.schema=[];
             if(type==='action') {
-              step.definition=value(row.action_type_parent) || value(row.action_type);
-              const internal=value(row['action_type_parent.internal_name']);
+              const snapshot=parents.get(value(row.action_type));
+              step.definition=value(row.action_type_parent) || snapshot?.parent || value(row.action_type);
+              const internal=value(row['action_type_parent.internal_name']) || snapshot?.internal;
               if(/^[a-z][a-z0-9_]{0,79}$/.test(internal)) step.scriptName=internal;
               const selectors=list.filter(i=>i.parameter?.type==='table_name' ||
                 ['table','table_name'].includes(i.name || i.parameter?.name));
@@ -207,6 +229,8 @@ async function readSubflow(flow,part,expected) {
                 const script=matches[0].scriptActive===true || matches[0].scriptActive==='true';
                 if(kind==='inline_script') return script && (matches[0].script ?? raw)===wanted && p?.type==='string';
                 if(script) return false;
+                if(field==='ah_to' && kind==='string' && /^\{\{[\w-]+\.Record\.assigned_to\.email\}\}$/.test(wanted))
+                  return p?.type==='string' && (raw===wanted || raw===wanted+' ');
                 if(kind==='condition' || kind==='conditions')
                   return typeof raw==='string' && raw.replace(/\^EQ$/,'')===wanted;
                 if(kind==='reference' && p?.reference && p.reference!==target) return false;

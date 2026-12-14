@@ -150,6 +150,39 @@ function mount({name='Source',active=false,incident=false,ambiguous=false,wrongP
     const table=add(form,'');table.id='table';
     select2(table,'table-choice',['Incident [incident]'],()=>values.table='incident');
     table.firstChild.className='select2-container';
+    if(batch==='native') {
+      const group=add(form,'<now-predicate-builder-wrapper></now-predicate-builder-wrapper>');
+      group.className='form-element conditions';
+      const root=group.firstChild.attachShadow({mode:'open'});
+      const row=document.createElement('now-condition-builder-row');
+      root.append(row);
+      const inner=row.attachShadow({mode:'open'});
+      const open=add(inner,'<button aria-label="Enter a Field value">Field</button>').firstChild;
+      open.onclick=()=>{
+        const menu=add(document.body,'<li class="sn-dot-walk-panel-item" role="option">Active</li>');
+        menu.firstChild.onclick=()=>{
+          menu.remove();open.setAttribute('aria-label','Field has Active value');
+          const controls=add(inner,'<button aria-label="Select operator">is</button>');
+          setTimeout(()=>{
+            controls.innerHTML+='<button style="width:48px" aria-label="Select a value"></button>';
+            const choose=controls.lastChild;
+            choose.onclick=()=>{
+              choose.setAttribute('aria-expanded','true');
+              const list=add(document.body,'<div role="option" class="now-dropdown-list-item">true</div>');
+              list.firstChild.onclick=()=>{
+                list.remove();choose.textContent='true';values.conditions='active=true';
+                add(inner,'<button aria-label="Remove Active is true">Remove</button>');
+              };
+            };
+          },100);
+        };
+      };
+      const box=add(form,'<select hidden><option></option><option value="string:sys_created_on">Created</option></select>');
+      box.id='sort_column';
+      select2(box,'s2id_condition',['Created'],()=>{box.firstChild.value='string:sys_created_on';values.sort_column='sys_created_on';});
+      box.lastChild.className='select2-container';
+      return;
+    }
     const filter=add(form,'<button>AND</button>');filter.id='conditions';
     const all=[];
     filter.firstChild.onclick=()=>{
@@ -400,11 +433,16 @@ function mount({name='Source',active=false,incident=false,ambiguous=false,wrongP
             '<li><button aria-label="QA Spoke">QA Spoke</button></li></ul><div class="picker-result-list"></div>';
           const button=picker.querySelector('button');
           if(kind!==custom) button.setAttribute('aria-label','Global');
+          let delayedResult=kind===lookup;
           button.onclick=()=>{
             button.parentElement.className='selected';
             const list=picker.lastChild;
             list.innerHTML='<button class="button-left" aria-label="Category Default: '+kind+'">'+kind+'</button>';
             list.firstChild.onclick=()=>{results.remove();row.replaceChildren();action(false,child,kind);menu(tail,false);};
+            if(delayedResult) {
+              delayedResult=false;
+              setTimeout(()=>{button.parentElement.className='';list.replaceChildren();},100);
+            }
             if(ambiguous) list.append(list.firstChild.cloneNode(true));
           };
           return;
@@ -459,6 +497,12 @@ async function main() {
     await check(log,{ambiguous:true},'unavailable',[]);
     await check(condition,{incident:true,wrongPill:true},'partial',[]);
     await check(log,{lose:true},'partial',[['root','']]);
+    await check({operation:'core',kind:'action',expected:[],trigger:'Incident Created',
+      action:{name:'Look Up Record',spoke:'Global',values:[
+        {field:'table',type:'table_name',value:'incident'},
+        {field:'conditions',type:'conditions',clauses:[{field:'active',label:'Active',operator:'equals',value:true}]},
+        {field:'sort_column',type:'field_name',value:'sys_created_on'}
+      ]}},{batch:'native',incident:true},'created',[{table:'incident',conditions:'active=true',sort_column:'sys_created_on'}]);
     await page.evaluate(mount,{});
     const stopping=run(log);
     await page.locator('.rm-btn-action').waitFor();

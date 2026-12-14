@@ -38,15 +38,16 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
     return found[0];
   }
   const one=(root,selector,match)=>unique(root?.querySelectorAll(selector) || [],match);
-  function deep(root,selector,match) {
+  function deepAll(root,selector) {
     const hits=[];
     function visit(node) {
       hits.push(...node.querySelectorAll(selector));
       for(const el of node.querySelectorAll('*')) if(el.shadowRoot) visit(el.shadowRoot);
     }
-    visit(root);
-    return unique(hits,match);
+    if(root) visit(root);
+    return hits;
   }
+  const deep=(root,selector,match)=>unique(deepAll(root,selector),match);
   function watch(d) {
     if(watched.has(d)) return;
     watched.add(d);
@@ -127,7 +128,7 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
       buttons:event==='mousedown'?1:0,view:doc.defaultView}));
   }
   async function select2(root,selector,match,query) {
-    const field=query?'Incident table':'Priority';
+    const field=query?'Incident table':selector==='#s2id_condition'?'Priority':'Choice';
     stage=field+' · picker';
     // Studio mounts a temporarily disabled Select2 while loading choices.
     // It can also replace the container after the first render.
@@ -278,42 +279,78 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
   // Search the installed scope explicitly. "Most Recent" also contains matches
   // and names can be repeated between scopes, or within different categories.
   async function chooseInstalled(action) {
-    const input=await wait(()=>one(doc,'#action-picker-search-input'));
+    stage='Installed action · search';
+    // Opening a new If's child menu can briefly mount two picker trees.
+    // Wait for one settled input, then follow that same menu throughout.
+    const single=selector=>{
+      const all=Array.from(doc.querySelectorAll(selector)).filter(visible);
+      return all.length===1 && all[0];
+    };
+    const search=()=>single('#action-picker-search-input');
+    let prior,since;
+    const input=await wait(()=>{
+      const box=search();
+      if(box!==prior) {prior=box;since=Date.now();}
+      return box && enabled(box) && !box.value && Date.now()-since>=650 && box;
+    });
     type(input,action.name);
-    const results=()=>one(doc,'#action-picker-search-results');
+    stage='Installed action · filter';
+    const results=()=>single('#action-picker-search-results');
     function installed() {
       let inside=false;
       const matches=[];
       for(const el of results()?.querySelectorAll('.picker-scope-list > li') || []) {
         if(el.matches('.action-picker-result-header')) {inside=/^installed spokes$/i.test(text(el));continue;}
         if(!inside) continue;
-        const button=one(el,'button[aria-label]',enabled);
-        const label=button?.getAttribute('aria-label');
-        if(button && (label===action.spoke || action.spoke==='Global' && label==='ServiceNow Core')) matches.push(button);
+        for(const button of el.querySelectorAll('button[aria-label]')) {
+          const label=button.getAttribute('aria-label');
+          if(enabled(button) && (label===action.spoke || action.spoke==='Global' && label==='ServiceNow Core'))
+            matches.push(button);
+        }
       }
-      return unique(matches);
+      return matches.length===1 && matches[0];
     }
-    await wait(installed);
-    await sleep(300);
-    requireState(input.value===action.name);
-    click(installed());
+    const selected=()=>installed()?.closest('li')?.classList.contains('selected');
     const result=()=>one(results(),'.picker-result-list button.button-left',el=>
       enabled(el) && text(el)===action.name && el.getAttribute('aria-label')?.endsWith(': '+action.name));
-    await wait(result);
-    await sleep(350);
-    requireState(input.value===action.name && installed()?.closest('li')?.classList.contains('selected'));
-    click(result(),true);
+    // A late search response can reset the scope to Most Recent. Only the
+    // read-only scope selector may be reopened. Never repeat an insertion.
+    let chosen,at;
+    const target=await wait(()=>{
+      const box=search();
+      if(!box || box.value!==action.name) return;
+      stage='Installed action · spokes';
+      const button=installed();
+      if(!button) return;
+      if(!selected()) {
+        stage='Installed action · scope';
+        if(chosen!==button) {chosen=button;at=Date.now();}
+        else if(Date.now()-at>550) {at=Date.now();click(button);}
+        return;
+      }
+      stage='Installed action · result';
+      const item=result();
+      if(!item) return;
+      if(chosen!==item) {chosen=item;at=Date.now();}
+      return Date.now()-at>=450 && item;
+    },15000);
+    requireState(search()?.value===action.name && selected() && result()===target);
+    click(target,true);
   }
   async function choosePill(picker) {
-    const option=(i,label)=>wait(()=>one(doc,'#pill-results-col-'+i+' li',el=>
-      text(el.querySelector('.var-name') || el)===label && enabled(el)));
+    const base=stage;
+    const option=(i,label)=>{
+      stage=base+' · pill '+i;
+      return wait(()=>one(doc,'#pill-results-col-'+i+' li',el=>
+        text(el.querySelector('.var-name') || el)===label && enabled(el)));
+    };
     click(await option(0,picker.origin));
     for(const [i,label] of picker.path.entries()) {
       const item=await option(i+1,label);
       if(i<picker.path.length-1) click(requireState(one(item,'span.icon-chevron-right-circle')));
       else {
         const type=text(item.querySelector('.var-type'));
-        const expected=({reference:'Reference',string:'String',choice:'Choice'})[picker.type || 'string'];
+        const expected=({reference:'Reference',string:'String',choice:'Choice',email:'Email'})[picker.type || 'string'];
         requireState(expected && (type===expected || expected==='Reference' &&
           (type==='Reference ['+picker.table+']' || picker.table==='sys_user' && type==='Reference.User')));
         click(item);
@@ -329,7 +366,7 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
     await choosePill(picker);
     await wait(()=>{
       const values=control()?.querySelectorAll('[data-pillvalue]');
-      return values?.length && Array.from(values).every(n=>n.getAttribute('data-pillvalue')===expected) &&
+      return values?.length && Array.from(values).every(n=>n.getAttribute('data-pillvalue').trim()===expected) &&
         one(control(),'[aria-label^="Delete pill:"]');
     });
   }
@@ -361,14 +398,69 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
     }
     requireState(rows().length===clauses.length);
   }
+  // Studio's predicate builder mounts the editor in nested shadow roots and
+  // portals the option list outside the row. Reacquire each row after changes.
+  async function predicates(wrapper,clauses) {
+    const rows=()=>deepAll(wrapper()?.shadowRoot,'now-condition-builder-row');
+    const button=(i,label)=>deep(rows()[i]?.shadowRoot,'button',b=>enabled(b) && b.getAttribute('aria-label')===label);
+    const expected=[];
+    for(const [i,c] of clauses.entries()) {
+      stage='Condition '+(i+1)+' · field';
+      if(i) click(await wait(()=>button(i-1,'Add AND condition')));
+      await wait(()=>rows().length===i+1);
+      click(await wait(()=>button(i,'Enter a Field value')));
+      click(await wait(()=>deep(doc,'li.sn-dot-walk-panel-item[role=option]',el=>text(el)===c.label)));
+      await wait(()=>button(i,'Field has '+c.label+' value'));
+      const pillButton=()=>deep(rows()[i]?.shadowRoot,'button',el=>
+        el.getRootNode().host?.title==='Data Pill Picker for '+c.field && enabled(el));
+      async function choose(label,value) {
+        const get=()=>button(i,label);
+        // The field label updates before the operator and editor remount.
+        // Wait for the current field's editor and a stable select before a single click.
+        let previous,since;
+        const select=await wait(()=>{
+          const el=get();
+          if(!el || label==='Select operator' && !text(el) || !(c.picker?pillButton():button(i,'Select a value'))) {
+            previous=null;return;
+          }
+          if(el!==previous) {previous=el;since=Date.now();}
+          return Date.now()-since>=450 && el;
+        });
+        if(text(select)!==value) {
+          click(select);
+          stage+=' · options';
+          click(await wait(()=>get()?.getAttribute('aria-expanded')==='true' &&
+            deep(doc,'.now-dropdown-list-item[role=option]',el=>text(el)===value)));
+          stage+=' · selected';
+          await wait(()=>text(get())===value);
+        }
+      }
+      stage='Condition '+(i+1)+' · operator';
+      const op=c.operator==='equals'?'is':'is not';
+      await choose('Select operator',op);
+      stage='Condition '+(i+1)+' · value';
+      if(c.picker) {
+        click(await wait(pillButton));
+        await choosePill(c.picker);
+      } else await choose('Select a value',String(c.value));
+      expected.push('Remove '+c.label+' '+op+' '+c.value);
+      stage='Condition '+(i+1)+' · verify';
+      await wait(()=>rows().length===i+1 && expected.every((label,n)=>button(n,label)));
+    }
+  }
   async function configureGuard(current,condition) {
     const name=()=>one(current(),'#condition_name');
     const operator=({empty:'ISEMPTY',not_empty:'ISNOTEMPTY',equals:'='})[condition.operator];
     const label=condition.picker.path.at(-1)+' '+operator+(condition.value || '');
     await wait(name);await saved();type(name(),label);
     click(one(current(),'#string_col1'));
+    stage='If';
     await choosePill(condition.picker);
-    const selected=()=>one(current(),'[data-pillvalue]',el=>el.getAttribute('data-pillvalue')===condition.token);
+    stage='If · check';
+    const selected=()=>{
+      const values=current()?.querySelectorAll('[data-pillvalue]');
+      return values?.length && Array.from(values).every(el=>el.getAttribute('data-pillvalue').trim()===condition.token);
+    };
     await wait(selected);
     await chooseValue(()=>one(current(),'#conditions .colselect select'),operator);
     if(condition.value) await chooseValue(()=>one(current(),'#conditions .value select'),condition.value);
@@ -378,7 +470,11 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
   async function setInput(current,{field,type:kind,value,picker,clauses}) {
     // Compare IDs as strings. No field name is interpolated into a CSS selector.
     const control=()=>one(current(),'[id]',el=>el.id===field);
-    if(clauses) {await wait(control);return conditions(control,clauses);}
+    if(clauses) {
+      const wrapper=()=>one(current(),'.form-element.conditions now-predicate-builder-wrapper');
+      await wait(()=>wrapper() || control());
+      return wrapper()?predicates(wrapper,clauses):conditions(control,clauses);
+    }
     if(picker) {
       requireState(kind==='string' || kind==='reference');
       await pickOutput(control,picker,value);
@@ -391,16 +487,28 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
       await select2(box,'.select2-container',label=>label.endsWith('['+value+']'),value);
       return;
     }
+    if(kind==='field_name') {
+      requireState(field==='sort_column' && value==='sys_created_on');
+      const box=await wait(control);
+      const selects=box.querySelectorAll('select');
+      requireState(selects.length===1 && !selects[0].disabled);
+      const select=selects[0],options=Array.from(select.options).filter(o=>
+        !o.disabled && (o.value===value || o.value==='string:'+value));
+      requireState(options.length===1 && text(options[0])==='Created');
+      if(select.value!==options[0].value) await select2(box,'.select2-container',s=>s==='Created');
+      requireState(select.isConnected && select.value===options[0].value);
+      return;
+    }
     if(kind==='choice') {
       const select=unique(Array.from(current().querySelectorAll('select')).filter(s=>s.id===field && visible(s.parentElement))
         .map(s=>s.parentElement));
       requireState(select);
       const native=Array.from(select.querySelectorAll('select')).filter(s=>s.id===field);
-      requireState(native.length===1);
+      requireState(native.length===1 && !native[0].disabled);
       const options=Array.from(native[0].options).filter(o=>o.value===value && !o.disabled);
       requireState(options.length===1);
       const label=text(options[0]);
-      await select2(select,'.select2-container',v=>v===label);
+      if(native[0].value!==value) await select2(select,'.select2-container',v=>v===label);
       requireState(native[0].value===value);
       return;
     }
@@ -517,7 +625,11 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
       requireState(label?.endsWith(' - '+action.name));
       if(label.startsWith('Expand ')) click(opener());
       await wait(()=>one(current(),'#flow_action_btnDone',enabled));
-      for(const input of action.values) await setInput(current,input);
+      for(const [i,input] of action.values.entries()) {
+        stage='Input '+(i+1);
+        await setInput(current,input);
+      }
+      stage='Action · Done';
       await done(current);
       requireState(current() && rows().length===plan.expected.length+1);
       return;

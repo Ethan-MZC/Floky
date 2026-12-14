@@ -39,6 +39,7 @@
   "subjectScope": { "message": "Only when a match has an assignee. A fallback replaces null or empty text and preserves spaces. Saving does not run the calculation." },
   "confirmedWrites": { "message": "Verified changes so far" },
   "notifyScope": { "message": "Only the latest match by creation time. Skip if no match or no assignee. At most one notification per new incident. Saving does not send it." },
+  "lookupErrorScope": { "message": "Studio also continues on lookup errors. Email requires a nonempty address on the matched assignee." },
   "undoBatch": { "message": "Undo the last saved batch" },
   "redoBatch": { "message": "Redo the last saved batch" },
   "recoveryHint": { "message": "Review every removed or restored step. This changes only the draft. External effects remain." },

@@ -1372,8 +1372,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const floatingLabel=ui('Switch to floating window','플로팅 창으로 전환');
     async function checkMcp(evaluate,root,empty=false) {
       // No changes to Chrome's registered native hosts. Optionally run the
-      // Windows executable and SDK while forwarding the port frames here.
-      const host=process.env.FK_MCP_QA ? await (await import('./mcp/test/transport.mjs')).bridge() : null;
+      // packaged launcher and SDK while forwarding the port frames here.
+      async function nativeBridge() {
+        const {bridge,macLauncher}=await import('./mcp/test/transport.mjs');
+        return process.platform==='darwin'?bridge(...macLauncher()):bridge();
+      }
+      const host=process.env.FK_MCP_QA ? await nativeBridge() : null;
       const run=code=>evaluate('(()=>{const panel='+root+',box=panel.querySelector(".mcp-box");'+code+'})()');
       const send=frame=>run('return new Promise(resolve=>{qaPort.postMessage=resolve;qaPort.read('+JSON.stringify(frame)+')})');
       async function read(args={},name='get_flow') {

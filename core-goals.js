@@ -55,17 +55,34 @@
     }
     const table=one(lookup.fields,f=>f.type==='table_name');
     const conditions=one(lookup.fields,f=>['condition','conditions'].includes(f.type));
-    const recipient=one(notify.fields,f=>f.type==='reference' && f.table==='sys_user' &&
-      /^(?:recipient|user|to|recipient_user|notify_user)$/.test(f.name),'recipient');
-    const sort=one(lookup.fields,f=>['order_by','sort_by'].includes(f.name) &&
-      (f.type==='string' || f.type==='choice' && f.choices.includes('sys_created_on')),'sort_required');
-    const desc=one(lookup.fields,f=>['order_direction','sort_direction','order_by_direction','direction'].includes(f.name) &&
-      f.type==='choice' && f.choices.includes('desc'),'sort_required');
-    const fail=one(lookup.fields,f=>['fail_if_not_found','error_if_not_found','fail_if_no_record_found'].includes(f.name) &&
-      f.type==='boolean','no_match_policy');
+    const mail=notify.spoke==='Global' && notify.name==='Send Email';
+    const recipient=one(notify.fields,f=>mail?f.name==='ah_to' && f.type==='string' && !f.table:
+      f.type==='reference' && f.table==='sys_user' && /^(?:recipient|user|to|recipient_user|notify_user)$/.test(f.name),'recipient');
+    if(mail) {
+      one(notify.fields,f=>f.name==='ah_subject' && f.type==='string' && !f.table);
+      check(goal.inputs?.length===1 && goal.inputs[0]?.field==='ah_subject' &&
+        typeof goal.inputs[0].value==='string' && goal.inputs[0].value.trim(),'invalid_field');
+    }
+    const policy=[];
+    if(lookup.fields.some(f=>f.name==='sort_column')) {
+      const add=(name,type,value,reason)=>policy.push({field:one(lookup.fields,
+        f=>f.name===name && f.type===type && core.lookupLiteral(lookup,f,value),reason),value});
+      add('sort_column','field_name','sys_created_on','sort_required');
+      add('sort_type','choice','sort_desc','sort_required');
+      add('if_multiple_records_are_found_action','choice','use_first_record','sort_required');
+      add('__snc_dont_fail_on_error','boolean',true,'no_match_policy');
+    } else {
+      const sort=one(lookup.fields,f=>['order_by','sort_by'].includes(f.name) &&
+        (f.type==='string' || f.type==='choice' && f.choices.includes('sys_created_on')),'sort_required');
+      const desc=one(lookup.fields,f=>['order_direction','sort_direction','order_by_direction','direction'].includes(f.name) &&
+        f.type==='choice' && f.choices.includes('desc'),'sort_required');
+      const fail=one(lookup.fields,f=>['fail_if_not_found','error_if_not_found','fail_if_no_record_found'].includes(f.name) &&
+        f.type==='boolean','no_match_policy');
+      policy.push({field:sort,value:'sys_created_on'},{field:desc,value:'desc'},{field:fail,value:false});
+    }
     const id=nextId(flow,'existing'),gate=nextId(flow,'has_assignee');
     const current=field=>({source:trigger.id,output:'current.'+field});
-    const assigned={source:id,output:'Record.assigned_to'};
+    const assigned={source:id,output:mail?'Record.assigned_to.email':'Record.assigned_to'};
     const all=[{field:'caller_id',operator:'equals',value:current('caller_id')},
       {field:'active',operator:'equals',value:true},
       {field:'number',operator:'not_equals',value:current('number')}];
@@ -73,8 +90,7 @@
       ['string','number','boolean'].includes(typeof i.value)),'invalid_field');
     const operations=[
       {type:'insert',kind:'action',ref:id,name:lookup.name,action_ref:goal.lookup,inputs:[
-        {field:table,value:'incident'},{field:conditions,value:{all}},
-        {field:sort,value:'sys_created_on'},{field:desc,value:'desc'},{field:fail,value:false}]},
+        {field:table,value:'incident'},{field:conditions,value:{all}},...policy]},
       {type:'insert_branch',logic:'if',ref:gate,condition:{...assigned,operator:'not_empty'}},
       {type:'insert',kind:'action',ref:nextId(flow,'notification'),parent:gate,name:notify.name,
         action_ref:goal.notify,inputs:[{field:recipient,value:assigned},...goal.inputs || []]}

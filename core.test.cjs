@@ -414,14 +414,52 @@ test('V2 readback requires the exact selected output and recovers typed paths af
   assert.equal(saved.steps[1].matchesInputs,true);
   for(const bad of ['{{other.Record.short_description}}','{{saved_lookup.Record.number}}'])
     assert.equal((await check(bad)).steps[1].matchesInputs,false);
-  const nodes=['Incident Created','Look Up Record','Log'].map((name,i)=>({
+  const nodes=['Incident Created','Look Up Incident Record where (Caller is Trigger - Record Created)','Log'].map((name,i)=>({
     id:'fk-step-'+(i+1),number:i,instance:rows[i-1]?.ui_id,mounted:true,name,spoke:'Global',
     parent:null,kind:i?'action':'trigger'}));
   const before=globalThis.flokyStudioCore.join({steps:nodes,revision:1},nodes,saved);
+  assert.equal(before.steps[1].name,'Look Up Record');
   const result=core.forInput(before,[{name:'message',type:'string'}],{field:'message',query:'요약'});
   assert.equal(result.length,2);
   assert.equal(result[1].output,'Record.short_description');
   assert.equal(result[1].source,'fk-step-2');
+});
+test('PDI V2 snapshot parent, nested If and Slate email must match the approved lookup',async()=>{
+  const flow='a'.repeat(32),snapshot='b'.repeat(32),parent='c'.repeat(32);
+  const token='{{row-1.Record.assigned_to.email}}',condition=token+'ISNOTEMPTY';
+  const pack=(name,value)=>require('node:zlib').gzipSync(JSON.stringify({inputs:[
+    {name,value,scriptActive:false,parameter:{name,type:'string'}}]})).toString('base64');
+  const action='sys_hub_action_instance_v2',logic='sys_hub_flow_logic_instance_v2';
+  const rows=[{flow,ui_id:'row-1',parent_ui_id:'',order:1,sys_class_name:action,
+    action_type:{value:snapshot,display_value:'Look Up Record'},values:pack('table','incident')},
+    {flow,ui_id:'row-2',parent_ui_id:'',order:2,sys_class_name:logic,
+      logic_definition:{display_value:'If'},values:pack('condition',condition)},
+    {flow,ui_id:'row-3',parent_ui_id:'row-2',order:3,sys_class_name:action,
+      action_type_parent:{value:'d'.repeat(32),display_value:'Send Email'},values:pack('ah_to',token+' ')}];
+  let snapshots=[{sys_id:snapshot,parent_action:parent}];
+  const script=require('node:fs').readFileSync(require.resolve('./subflow-reader.js'),'utf8');
+  const read=require('node:vm').runInNewContext(script+'\nreadSubflow',{
+    window:{},location:{origin:'https://example.invalid'},URLSearchParams,AbortSignal,crypto,TextEncoder,
+    TextDecoder,Blob,DecompressionStream,atob,fetch:async input=>{
+      const url=new URL(input),table=url.pathname.split('/').at(-1);
+      if(table==='sys_hub_action_type_snapshot')
+        assert.equal(url.searchParams.get('sysparm_query'),'sys_idIN'+snapshot+'^ORDERBYsys_id');
+      return Response.json({result:table==='sys_hub_action_type_snapshot'?snapshots:
+        table==='sys_hub_flow_component'?rows:rows.filter(r=>r.sys_class_name===table)});
+    }});
+  const check=()=>read(flow,'core',{index:2,values:[{field:'ah_to',type:'string',value:token}]});
+  const {steps}=await check();
+  assert.equal(steps[0].definition,parent);
+  assert.deepEqual({...steps[1].guard},{source:'row-1',output:'Record.assigned_to.email',operator:'not_empty'});
+  assert.equal(steps[2].matchesInputs,true);
+  for(const bad of [token+', other@example.invalid',token+token,'{{trigger.current.assigned_to.email}}']){
+    rows[2].values=pack('ah_to',bad);
+    assert.equal((await check()).steps[2].matchesInputs,false);
+  }
+  rows[1].condition=token+'ISEMPTY';
+  assert.equal((await check()).steps[1].unavailable,true);
+  snapshots.push(snapshots[0]);
+  assert.equal((await check()).error,'subflowFailed');
 });
 test('a new saved action needs both the reviewed definition ID and matching input values',async()=>{
   const studio=globalThis.flokyStudioCore,ref='action-'+crypto.randomUUID(),key='f'.repeat(32);

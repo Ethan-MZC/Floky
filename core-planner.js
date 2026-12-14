@@ -147,7 +147,10 @@
       check(matches?.length===1 && producer.readable && producer.complete,'dependency');
       const f=matches[0];
       check(operator==='equals'?f.type==='choice' && f.choices?.includes(value):
-        f.type==='reference' && identifier(f.table),'condition');
+        f.type==='reference' && identifier(f.table) ||
+        output==='Record.assigned_to.email' && f.type==='string' && f.chain?.length===2 &&
+          f.chain[0].table==='sys_user' && f.chain[1].name==='email' && producer.spoke==='Global' &&
+          producer.name==='Look Up Record','condition');
       added.pills.push({source,output,input:'condition'});
     }
     safe(result);
