@@ -1,0 +1,47 @@
+name: Prepare extension version
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment
+        required: true
+        type: choice
+        options: [patch, minor, major]
+      summary:
+        description: One line of release notes for users
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prepare-extension-version
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Prepare a version branch and draft pull request
+        env:
+          BUMP: ${{ inputs.bump }}
+          SUMMARY: ${{ inputs.summary }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/release.py prepare "$BUMP" --summary="$SUMMARY")
+          python3 scripts/release.py check --base "$GITHUB_SHA"
+          python3 scripts/release.py package
+          branch="codex/release-$version"
+          git switch -c "$branch"
+          git add -- manifest.json README.md CHANGELOG.md "docs/releases/$version.md"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Release Floky $version"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "Compare [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"
+          gh pr create --draft --base main --head "$branch" --title "Release Floky $version" --body-file "docs/releases/$version.md"

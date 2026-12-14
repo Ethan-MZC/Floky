@@ -1,5 +1,9 @@
 /AGENTS.md
 /node_modules/
+/mcp/node_modules/
+/mcp/build/
 /package-lock.json
 /.env
 /.env.*
+/dist/
+/scripts/__pycache__/

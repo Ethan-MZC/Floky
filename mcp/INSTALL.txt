@@ -1,0 +1,23 @@
+Floky Helper · Chrome · 개발용 / Development build
+
+1. Chrome에서 Floky를 열고 chrome://extensions에서 확장 ID 32자를 복사합니다.
+2. ZIP을 전부 압축 해제하고 Windows는 Install.cmd, Mac은 Install.command를 실행합니다.
+3. ID를 붙여 넣고 설치 경로와 Codex 실행 파일을 확인합니다. Codex가 없으면 공식
+   CLI를 받을지 묻습니다. 설치와 다운로드는 본인이 신뢰하는 파일에만 허용하세요.
+4. Workflow Studio를 새로고침하고 Floky → 채팅 → Codex 연결을 누릅니다.
+   로그인 요청이 나오면 ChatGPT 공식 페이지에서 인증하고 Studio로 돌아옵니다.
+5. 모델과 추론 강도를 선택합니다. 요청한 Flow 정보가 모델에 전송될 수 있습니다.
+   변경은 미리보기에서 확인 후 승인하세요. 외부 에이전트 연결은 MCP 연결을 사용합니다.
+
+Copy the 32-letter Floky ID from chrome://extensions. Extract this ZIP. Run Install.cmd
+on Windows or Install.command on macOS. Verify the path and approve setup. If needed,
+the installer offers a verified Codex CLI download from the OpenAI GitHub release.
+In Workflow Studio, open Floky → Chat → Connect Codex. Sign in on the official page.
+Choose the model and reasoning level. Messages and requested Flow details may go to
+the model provider. Review each change before applying. Connect MCP is for external
+agents. Their configuration is in mcp-config.json in the installed directory.
+
+Node.js is included. Codex is installed separately or downloaded with consent.
+No passwords, API keys or browser profiles belong in the setup prompt.
+These development packages are unsigned. Follow your organization's device policies.
+If your operating system blocks setup, use a signed release when available.

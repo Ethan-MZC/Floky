@@ -1,59 +1,145 @@
 name: Publish manifest release
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
-    paths:
-      - manifest.json
-      - .github/workflows/release.yml
+    paths: [manifest.json]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.sha }}
+  group: extension-release-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+  macos-mcp:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 10
     steps:
-      - name: Publish the merged version with its release notes
-        shell: bash
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the packaged macOS helper without registration
         run: |
-          node --input-type=module <<'JS'
-          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN } = process.env;
-          const base = GITHUB_API_URL + '/repos/' + GITHUB_REPOSITORY;
-          async function api(path, { optional = false, body } = {}) {
-            const res = await fetch(base + path, {
-              method: body ? 'POST' : 'GET',
-              headers: { Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-              body: body && JSON.stringify(body)
-            });
-            if (optional && res.status === 404) return null;
-            if (!res.ok) throw new Error(path + ' returned ' + res.status + ': ' + await res.text());
-            return res.json();
-          }
-          const file = await api('/contents/manifest.json?ref=' + GITHUB_SHA);
-          const { name, version } = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
-          if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Invalid manifest version: ' + version);
-          const tag = 'v' + version;
-          const release = await api('/releases/tags/' + tag, { optional: true });
-          if (release) {
-            if (release.draft) throw new Error('A draft already exists for ' + tag);
-            console.log('Already published: ' + release.html_url);
-          } else {
-            const ref = await api('/git/ref/tags/' + tag, { optional: true });
-            if (ref && (await api('/commits/' + tag)).sha !== GITHUB_SHA) throw new Error(tag + ' points to another commit');
-            const notes = await api('/contents/docs/releases/' + version + '.md?ref=' + GITHUB_SHA, { optional: true });
-            const created = await api('/releases', { body: {
-              tag_name: tag, target_commitish: GITHUB_SHA, name: name + ' ' + version,
-              body: notes ? Buffer.from(notes.content, 'base64').toString('utf8').trim() : undefined,
-              generate_release_notes: true, draft: false, prerelease: false
-            } });
-            console.log('Published: ' + created.html_url);
-          }
-          JS
+          npm ci --prefix mcp --ignore-scripts
+          python3 scripts/package_helper.py --target "darwin-$(node -p process.arch)"
+          unzip -q dist/Floky-Helper-Mac-*.zip -d "$RUNNER_TEMP"
+          export FK_MAC_SETUP="$RUNNER_TEMP/Floky-Helper/setup.mjs"
+          node --test mcp/test/codex.test.mjs mcp/test/mac-native.test.mjs
+
+  windows-mcp:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the local MCP server and Windows bridge without registration
+        shell: pwsh
+        run: |
+          npm ci --prefix mcp --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./mcp/install.ps1 -ExtensionId aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -Destination "$PWD/mcp/build/qa" -WithCodex -CodexPath (Get-Command node.exe).Source
+          node --test mcp/test/server.test.mjs mcp/test/codex.test.mjs
+
+  verify:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.version.outputs.changed }}
+      version: ${{ steps.version.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check manifest, release notes and previous tags
+        id: version
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then flags+=(--retry); fi
+          python3 scripts/release.py check --base "$BASE" "${flags[@]}" >> "$GITHUB_OUTPUT"
+      - name: Test release tooling and the flow reader
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          node --test flow-context.test.cjs
+      - name: Package only extension files
+        id: build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          digest=$(python3 scripts/release.py package)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          python3 -m zipfile -e "dist/Floky-$VERSION.zip" "$RUNNER_TEMP/floky"
+      - name: Run Chromium against the unpacked ZIP in both languages
+        if: steps.version.outputs.changed == 'true'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save --ignore-scripts playwright@1.62.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps chromium
+          export FK_PLAYWRIGHT="$RUNNER_TEMP/qa/node_modules/playwright"
+          export FK_EXTENSION="$RUNNER_TEMP/floky"
+          node studio-builder.test.cjs
+          FK_LOCALE=en node workflow-studio.test.cjs
+          FK_LOCALE=ko node workflow-studio.test.cjs
+
+  publish:
+    needs: [verify, windows-mcp, macos-mcp]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.verify.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      statuses: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      DIGEST: ${{ needs.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the tested bytes before publishing
+        run: |
+          test "$(python3 scripts/release.py package)" = "$DIGEST"
+      - name: Publish the merge commit with release notes, ZIP and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          file="Floky-$VERSION.zip"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-list -1 "refs/tags/$tag")" = "$GITHUB_SHA"
+          fi
+          if gh release view "$tag" --json isDraft > "$RUNNER_TEMP/release.json"; then
+            jq -e '.isDraft == false' "$RUNNER_TEMP/release.json"
+            gh release download "$tag" --pattern "$file" --dir "$RUNNER_TEMP"
+            echo "$DIGEST  $RUNNER_TEMP/$file" | sha256sum --check
+            echo "Existing release matches $tag"
+          else
+            gh release create "$tag" "dist/$file" "dist/$file.sha256" --target "$GITHUB_SHA" \
+              --title "Floky $VERSION" --notes-file "docs/releases/$VERSION.md" --generate-notes
+          fi
+
+      - name: Queue the verified release when store automation is enabled
+        if: vars.CWS_AUTO_SUBMIT == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/store_queue.py enqueue
+
+  webstore:
+    needs: publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.CWS_AUTO_SUBMIT == 'true'
+    permissions:
+      contents: read
+      statuses: write
+      id-token: write
+    uses: ./.github/workflows/store.yml

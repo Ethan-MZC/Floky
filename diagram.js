@@ -1002,6 +1002,11 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     return properties(surfaces,card,ownerOf,context).filter(row=>!row.meta);
   }
   return {refresh,input,selection,close,follow,stepAt,inputsFor,toggleSubflow,
+    get ready(){return !view.hidden && !openingFrame && !scan && !jump && activeUrl===location.href;},
+    get selectedCard(){
+      const card=targets.get(selected?.id)?.el;
+      return this.ready && selected?.isConnected && card?.isConnected && card===currentStep() ? card : null;
+    },
     get dependencies(){return [...previews.values()].flatMap(level=>level.dependencies || []);},
     get subflowChange(){return {revision:subflowRevision,anchor,open:!!expanded(anchor),animate:animatePreview,caller:previewCaller};},
     openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},

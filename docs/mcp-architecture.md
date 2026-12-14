@@ -1,46 +1,94 @@
 # Floky MCP 아키텍처 제안
 
-사용자는 데스크톱 AI 에이전트에서 대화하고, Studio에서는 어떤 Flow와 단계가 바뀌는지 확인한다. **대화와 의도 해석은 사용자의 에이전트가, 편집 대상 확인과 실행은 Floky 확장이 맡는다.** 첫 구현 대상으로 로컬 프로세스를 실행할 수 있는 MCP 클라이언트, Windows Chrome, 로그인된 편집 가능 초안 한 개를 제안한다. [제품 로드맵](../ROADMAP.md)
+사용자는 데스크톱 AI 에이전트에서 대화하고, Studio에서는 어떤 Flow와 단계가 바뀌는지 확인한다. **대화와 의도 해석은 사용자의 에이전트가, 편집 대상 확인과 실행은 Floky 확장이 맡는다.** 첫 구현 대상으로 로컬 프로세스를 실행할 수 있는 MCP 클라이언트, Windows 또는 macOS용 Chrome, 로그인된 편집 가능 초안 한 개를 제안한다. [제품 로드맵](../ROADMAP.md)
 
-## 구성과 연결
+## 사이드바에서 시작하는 대화
+
+Windows 개발 빌드의 [Codex 전용 호스트](../mcp/CodexHost.cs)는 Chrome의 요청을 [Node 프로세스](../mcp/agent-host.mjs)에 전달한다. macOS에서는 [설치 프로그램](../mcp/setup.mjs)이 만든 실행 파일이 같은 Node 프로세스를 시작한다. [어댑터](../mcp/codex.mjs)는 로컬 `codex app-server`와 표준 입출력으로 통신한다. `account/read`로 상태를 확인하고 필요하면 사용자가 `account/login/start`로 ChatGPT 인증을 시작한다. 완료된 요청 ID와 계정 상태를 확인한 후 `thread/start`로 새 임시 대화를 열고 `model/list`에서 확인한 모델과 추론 강도를 `turn/start`로 사용자 메시지와 함께 전달한다. 다른 앱에서 열어 둔 대화는 가져오지 않는다.
+
+```mermaid
+sequenceDiagram
+    participant User as 사용자
+    participant Side as Floky 사이드바
+    participant Host as Codex 호스트와 MCP
+    participant Codex as Codex App Server
+    User->>Side: 메시지 전송
+    Side->>Host: agentAsk
+    Host->>Codex: turn/start
+    Codex->>Host: item/tool/call
+    Host->>Side: Flow 조회 또는 변경 제안
+    Side->>User: 변경 미리보기
+    User->>Side: 승인 또는 취소
+    Side->>Host: 결과 상태
+    Host->>Codex: 도구 응답
+    Codex-->>Host: 응답 스트림
+    Host-->>Side: agentDelta, agentEnd
+```
+
+호스트는 공식 MCP SDK의 메모리 전송으로 [공용 서버](../mcp/tools.mjs)에 연결한다. `tools/list`에서 얻은 네 도구만 Codex 동적 도구로 등록한다. 로컬 셸과 플러그인을 비활성화하며, 다른 MCP 도구가 노출되면 대화를 열지 않는다. 변경 제안은 사용자 메시지당 한 번만 받는다. 편집기 전환 시 현재 대화와 도구 연결을 닫는다. [Codex App Server 문서](https://developers.openai.com/codex/app-server/)
+
+## 외부 에이전트에서 시작하는 연결
 
 ```mermaid
 flowchart LR
     Text["사용자의 채팅"] --> Agent["사용자의 AI 에이전트"]
     Voice["2단계 · 음성 인식과 전사문 수정"] -.-> Agent
     Agent <-->|MCP stdio| Server["로컬 Floky MCP 서버"]
-    Server <-->|Windows named pipe| Host["Chrome Native Messaging 호스트"]
-    Host <-->|Native Messaging| Worker["확장 서비스 워커"]
-    Worker <-->|선택한 문서에 메시지| Editor["Studio 편집 어댑터와 Floky 패널"]
-    Editor <-->|읽기 · 편집 · 결과 확인| Studio["열려 있는 Flow 초안"]
+    Server <-->|Windows named pipe 또는 macOS Unix socket| Host["Chrome Native Messaging 호스트"]
+    Host <-->|Native Messaging| Panel["Floky 사이드바"]
+    Panel <-->|선택한 문서에 메시지| Editor["Studio 편집 어댑터"]
+    Editor <-->|현재 선택과 다이어그램| Studio["열려 있는 Flow 초안"]
 ```
 
-에이전트가 MCP 서버 프로세스를 시작한다. 사용자가 Studio 탭에서 **이 Flow 연결**을 누르면 확장 서비스 워커가 `connectNative()`를 호출하고 Chrome이 네이티브 호스트를 시작한다. 두 프로세스는 시작 주체와 표준 입출력 형식이 달라서 별도 진입점을 두고, 둘 사이는 현재 OS 사용자에게만 열린 named pipe로 연결한다. 한 설치 패키지가 두 진입점과 Chrome 호스트 등록 정보를 제공한다. [MCP 아키텍처](https://modelcontextprotocol.io/docs/learn/architecture) · [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+에이전트가 MCP 서버 프로세스를 시작한다. 사용자가 Studio 탭에서 **이 Flow 연결**을 누르고 선택 권한을 허용하면 [사이드바](../mcp-panel.js)가 `connectNative()`를 호출하고 Chrome이 네이티브 호스트를 시작한다. 패널이 포트를 직접 소유해 닫을 때 연결을 함께 정리한다. 두 프로세스는 시작 주체와 표준 입출력 형식이 달라서 별도 진입점을 둔다. Windows에서는 현재 사용자 전용 named pipe로, macOS에서는 소유자와 접근 권한을 확인한 전용 디렉터리의 [Unix 소켓](../mcp/mac-bridge.mjs)으로 연결한다. [설치와 테스트](../mcp/README.md) · [MCP 아키텍처](https://modelcontextprotocol.io/docs/learn/architecture) · [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 
 | 구성 요소 | 맡는 일 |
 | --- | --- |
 | 로컬 MCP 서버 | 에이전트에 도구와 입력 스키마를 제공하고, 연결된 확장의 구조화된 결과를 반환한다. |
-| 네이티브 호스트 | 설치된 확장 ID를 허용 목록에 등록한다. 최초 연결 시 사용자가 패널의 일회용 코드를 로컬 연결 명령에 입력해 MCP 클라이언트와 Chrome 프로필을 짝짓는다. |
-| 서비스 워커 | 연결을 인스턴스·Flow·탭·편집기 문서에 묶는다. 에이전트는 불투명한 세션 ID만 받는다. 다른 탭으로 포커스가 이동해도 편집 대상을 바꾸지 않는다. |
-| Studio 편집 어댑터 | 선택한 카드, 상하위 단계, 편집 가능한 필드를 읽는다. 패널에 변경 전후를 표시하고, 사용자가 적용한 뒤 Studio에서 결과를 다시 읽는다. |
+| 네이티브 호스트 | 허용한 확장 ID와 일치하는 호출만 받고 Chrome과 로컬 서버 사이에서 메시지를 전달한다. |
+| 사이드바 | 사용자가 에이전트에서 받은 일회용 코드를 입력하면 현재 패널에 연결된 편집 문서만 공유한다. Flow 전환이나 문서 교체 시 연결을 끊는다. |
+| Studio 편집 어댑터 | 매 요청마다 다이어그램을 다시 읽고 선택한 카드를 확인한다. 다이어그램이 준비되지 않으면 이전 결과를 반환하지 않는다. |
 
-현재 확장은 사용자가 활성화한 탭의 편집기 프레임을 찾고, 단계 선택과 주석·복제 동작을 이미 처리한다. 첫 PR에서는 이 코드에서 읽기 전용 단계 조회와 선택 대상 식별을 분리한다. 키보드와 MCP가 같은 편집 함수를 호출하도록 하고, 모델이 CSS 선택자나 키 입력 순서를 생성할 필요를 없앤다. [현재 서비스 워커](../worker.js) · [현재 편집기](../editor.js)
+개발 브랜치의 [Flow 읽기 코드](../flow-context.js)는 사이드바 다이어그램에서 단계, 선택, 부모 경로와 로컬 revision을 읽는다. 로컬 채팅에서는 [사이드바](../sidebar-workspace.js)가 변경 전후를 보여 주고 [편집기](../editor.js)가 현재 선택과 기존 값을 다시 확인해 주석 입력란을 채운다. `filled`는 입력 직후 화면에서 값을 확인했다는 뜻이다. 사용자가 Studio에서 Enter로 저장한다. [오픈소스 비교와 구현 결정](mcp-voice-plan.md)
 
 ## 첫 도구 계약
 
-아래 이름과 데이터는 제안이다. 첫 버전의 쓰기 연산은 `set_annotation` 한 종류로 시작한다.
+[현재 서버](../mcp/server.mjs)는 네 도구를 등록한다. `propose_edit`은 `set_annotation`과 `duplicate_action`을 지원한다. `propose_flow`는 [Studio 초안 구성 코드](../studio-builder.js)에 정의한 네 작업을 지원한다. 각 변경은 사용자가 사이드바에서 승인해야 한다.
 
 | MCP 도구 | 입력 | 반환값 |
 | --- | --- | --- |
-| `get_flow` | 사용자가 연결한 세션 | Flow 이름, 초안 편집 가능 여부, 단계별 참조와 부모·순서, 현재 선택, 이번 조회의 revision |
-| `propose_edit` | 세션, revision, 대상 단계 참조, 연산과 값, 요청 ID | 변경 전후를 담은 제안 ID와 `pending_review`. Studio의 Floky 패널에 같은 제안을 띄운다. |
-| `get_edit_result` | 세션, 제안 ID | 검토 대기·취소·만료·적용 중·검증 완료·결과 불명 상태. 검증 완료 시 다시 읽은 단계와 실제 값을 함께 반환한다. |
+| `get_flow` | 선택적 `scope`. 기본값 `selection`, 전체 구조는 `outline` | 세션, revision, Flow 이름, 선택 단계와 상위 경로. `outline`에만 표시 중인 단계 목록이 포함된다. 주석·입력값은 두 범위에서 모두 제외한다. |
+| `propose_edit` | 세션, revision, 대상 단계 참조, 연산, 요청 ID. 주석에만 값 추가 | 제안 ID와 `pending_review`. 변경 전후의 문구는 패널에서만 비교한다. |
+| `propose_flow` | 세션, revision, 요청 ID, [작업 종류별 인자](../mcp/README.md#incident-초안-만들기) | 제안 ID와 `pending_review`. 단계 선택이 필요 없으므로 `step_ref`는 `null`이다. |
+| `get_edit_result` | 세션, 제안 ID | 검토 대기·취소·만료·적용 중·필드 입력·생성·일부 적용 가능·사용 불가·결과 불명 상태와 사용자 수정 여부. 입력 본문은 제외한다. |
+
+기존 초안에서는 승인 순간의 편집기 문서 ID, URL, 이름, 다이어그램, 선택 상태를 확인해 해당 문서에만 코드를 실행한다. 새 초안 생성은 같은 탭의 Studio 상단 Create 메뉴에서 시작한다. 새 이름과 기본 앱을 확인한 후 Build flow를 한 번 누른다. 새 편집기와 상위 탭의 Flow ID가 일치하고 이름과 비활성 초안 표시를 확인해야 단계 구성을 시작한다. 문서 전환은 이전 세션을 종료하므로 생성 결과는 사이드바 상단에 표시한다. 새 Flow 조회에는 다시 연결해야 한다.
+
+### 에이전트는 요청 형식을 어떻게 아는가
+
+사용자는 평소처럼 문장으로 요청한다. [MCP 도구 표준](https://modelcontextprotocol.io/specification/latest/server/tools)에 따라 클라이언트는 `tools/list`에서 도구 이름, 설명, `inputSchema`를 읽는다. Floky가 도구별로 허용하는 인자를 정의하면 에이전트는 그 정보를 바탕으로 도구와 값을 고른다. 클라이언트가 `tools/call`로 전달한다. 아래는 제안 중인 `params` 예시다.
+
+```json
+{
+  "name": "propose_edit",
+  "arguments": {
+    "session": "a583de25-0475-4cb5-b5aa-90a344401db7",
+    "revision": 12,
+    "step_ref": "fk-step-5",
+    "operation": "set_annotation",
+    "value": "야간 온콜 확인",
+    "request_id": "request_01"
+  }
+}
+```
+
+위 주석 요청은 여섯 인자가 필요하며 복제 요청은 `value`를 제외한 다섯 인자가 필요하다. 추가 키는 허용하지 않는다. `revision`은 읽을 때의 Flow 상태를 식별하는 정수다. 확장 프로그램 배포 버전과는 독립적이다. `step_ref`와 `session`은 연결된 Flow를 조회했을 때 받은 값이다. 형식이 맞아도 해당 세션에 없는 단계나 만료된 revision이면 변경을 거부한다. 같은 요청 ID에 같은 내용을 다시 보내면 이전 제안을 반환하고 내용이 다르면 충돌을 알린다. 모델이 승인 여부를 인자로 보내는 기능은 두지 않는다.
 
 예를 들어 사용자가 **“선택한 승인 단계에 ‘야간 온콜 확인’이라고 주석 달아 줘”**라고 하면 다음과 같이 처리한다.
 
 1. 에이전트가 `get_flow`를 호출한다. 이름이 같은 승인 단계 두 개 중 현재 선택한 두 번째 단계의 참조와 revision을 받는다.
-2. `propose_edit`가 두 번째 단계의 기존 주석과 새 문구를 패널에 나란히 표시한다. 사용자는 Studio에서 **적용** 또는 **취소**를 누른다.
-3. **적용** 시 확장이 문서·단계·기존 값을 다시 확인하고 Studio의 주석 편집기로 저장한다. 저장 상태가 안정된 뒤 같은 단계를 다시 읽는다. 에이전트는 `get_edit_result`로 확인된 결과를 답한다.
+2. `propose_edit`가 두 번째 단계의 기존 주석과 새 문구를 패널에 표시한다. 사용자는 **Studio에 입력** 또는 **취소**를 누른다.
+3. 확장이 문서·단계·기존 값을 다시 확인하고 Studio 주석 입력란을 채운다. Enter로 저장하는 일은 사용자가 맡는다. 에이전트는 `get_edit_result`로 입력 여부만 확인한다. `duplicate_action`의 경우 `value`를 생략하고, 사용자가 **액션 1개 복제**를 누르면 같은 분기에서 원본 바로 뒤에 새 액션이 보이는지 검사한다.
 
 ## 채팅에서 ServiceNow API를 쓰는 기준
 

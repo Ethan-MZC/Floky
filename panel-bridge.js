@@ -1,5 +1,5 @@
 // Keep Studio's editor and its command handlers in their original frame.
-globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,queueInputs) => {
+globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,queueInputs,fillAnnotation,duplicateAction) => {
   const section=ui.querySelector('section');
   const layout=ui.getElementById('layout'),layoutKey=globalThis.flokyStorageKeys.panelLayout;
   let disconnectActive,switching=false,openingFocus=null;
@@ -95,7 +95,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
     const ids=new WeakMap();
     let controls=new Map(), sequence=0, acknowledged=0, pending=0, lastGraph=null;
     const changedCards=new Set();
-    let title='';
+    let title='',subject=null,selectionVersion=0;
     function snapshot(node) {
       if(node.nodeType===Node.TEXT_NODE) return node.textContent;
       const tag=node.localName;
@@ -120,36 +120,97 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       } else if(!node.hidden && !node.classList.contains('fk-map-space')) view.children=Array.from(node.childNodes,snapshot);
       return view;
     }
-    function send() {
+    function send(readRequest) {
       pending=0;controls=new Map();
       const graph=diagram.graph;
+      // A remounted Studio card may inherit the same diagram ID.
+      const card=diagram.selectedCard;
+      if(subject!==card || graph!==lastGraph) {subject=card;selectionVersion++;}
       const fullGraph=graph && graph!==lastGraph ? snapshot(graph) : null;
       const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
       title=document.querySelector('#header-title-input')?.value || document.title;
-      port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,
+      port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,selectionVersion,
+        readRequest,readReady:readRequest && diagram.ready && (!diagram.selectedId || !!card),
         subflow:diagram.subflowChange,dependencies:fullGraph ? diagram.dependencies : undefined,
         scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
       lastGraph=graph;changedCards.clear();
     }
-    function schedule() {if(!pending) pending=requestAnimationFrame(send);}
+    function schedule() {if(!pending) pending=requestAnimationFrame(()=>send());}
     function sendLoading() {cancelAnimationFrame(pending);send();}
-    const observer=new MutationObserver(records=>{
+    function collectChanges(records) {
       for(const record of records) {
         if(record.attributeName==='aria-current') continue;
         const el=record.target.nodeType===Node.ELEMENT_NODE ? record.target : record.target.parentElement;
         const card=el?.closest('button.fk-node');
         if(card) changedCards.add(card);
       }
-      schedule();
-    });
+    }
+    const observer=new MutationObserver(records=>{collectChanges(records);schedule();});
     observer.observe(section,{attributes:true,childList:true,characterData:true,subtree:true});
     observer.observe(ui.host,{attributes:true,attributeFilter:['data-scheme']});
     section.addEventListener('input',schedule);
     ui.host.addEventListener('floky-diagram-loading',sendLoading);
     ui.host.addEventListener('floky-diagram-follow',schedule);
     ui.host.addEventListener('floky-diagram-picked',rememberCanvas);
+    async function duplicate(card,id,connected) {
+      const rows=()=>Array.from(diagram.graph?.querySelectorAll('button.fk-node:not(.fk-substep)') || []);
+      const label=el=>el.querySelector('.fk-node-title')?.textContent;
+      const original=rows(),index=original.findIndex(el=>el.id===id);
+      if(index<0 || !original[index].matches('.fk-action')) return 'unavailable';
+      const name=label(original[index]),ids=original.map(el=>el.id);
+      if(!duplicateAction(card)) return 'unavailable';
+      const deadline=performance.now()+2800;
+      while(connected() && performance.now()<deadline) {
+        await new Promise(resolve=>setTimeout(resolve,80));
+        if(!connected()) break;
+        diagram.refresh();
+        const next=rows(),copy=next[index+1];
+        if(diagram.ready && next.length===ids.length+1 && copy?.matches('.fk-action') &&
+            !ids.includes(copy.id) && label(copy)===name && label(next[index])===name &&
+            next[index].closest('.fk-unit')?.parentElement===copy.closest('.fk-unit')?.parentElement &&
+            ids.every((old,i)=>next[i+(i>index?1:0)]?.id===old)) return 'created';
+      }
+      return 'unknown';
+    }
+    async function applyEdit(event) {
+      const connected=()=>disconnectActive===disconnect && location.href===flowUrl;
+      let result='stale';
+      try {
+        const copy=event.operation==='duplicate_action';
+        const note=event.operation==='set_annotation' && typeof event.value==='string' && event.value.trim() &&
+          event.value.length<=2000 && !/[\r\n]/.test(event.value);
+        if(subject && event.flowUrl===flowUrl && event.selectionVersion===selectionVersion &&
+            event.control===diagram.selectedId && (copy || note)) {
+          diagram.refresh();
+          if(lastGraph===diagram.graph && subject===diagram.selectedCard) {
+            const version=++selectionVersion;
+            result=copy ? await duplicate(subject,event.control,connected) :
+              await fillAnnotation(subject,event.before,event.value,()=>connected() && selectionVersion===version);
+          }
+        }
+      } catch {result='unknown';}
+      if(!connected()) return;
+      port.postMessage({editResult:result,request:event.request});
+      schedule();
+    }
     port.onMessage.addListener(event=>{
       if(location.href!==flowUrl || (event.flowUrl && event.flowUrl!==flowUrl)) return;
+      if(event.type==='validate-build') {
+        diagram.refresh();
+        const approved=event.flowUrl===flowUrl && event.selectionVersion===selectionVersion &&
+          lastGraph===diagram.graph && diagram.ready && !ui.querySelector('dialog[open]') &&
+          event.name===document.querySelector('#header-title-input')?.value && !document.hidden;
+        port.postMessage({buildCheck:true,request:event.request,approved});
+        return;
+      }
+      if(event.type==='read-flow' && event.flowUrl===flowUrl) {
+        diagram.refresh();
+        collectChanges(observer.takeRecords());
+        cancelAnimationFrame(pending);
+        send(event.request);
+        return;
+      }
+      if(event.type==='apply-edit') {void applyEdit(event);return;}
       if(event.type==='ready') {
         if(focusOnOpen && !focusOnOpen.finder) restoreFocus(focusOnOpen);
         focusOnOpen=null;return;

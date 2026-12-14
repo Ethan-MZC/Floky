@@ -1,0 +1,129 @@
+// Distributed beside an unmodified Node runtime. No npm, compiler, admin or
+// source checkout is required on the destination machine.
+import {accessSync,constants,copyFileSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,chmodSync,readdirSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {spawnSync,execFileSync} from 'node:child_process';
+import {homedir,tmpdir} from 'node:os';
+import {join,dirname,delimiter,basename} from 'node:path';
+import {createInterface} from 'node:readline/promises';
+import {fileURLToPath} from 'node:url';
+
+const source=dirname(fileURLToPath(import.meta.url));
+const win=process.platform==='win32';
+const target=process.platform+'-'+process.arch;
+const versions={
+  'win32-x64':['x86_64-pc-windows-msvc.exe','be62d4c098c05634c74abaf9acfee16f053d97814fab4b212b01aa348a7de359'],
+  'darwin-arm64':['aarch64-apple-darwin','fa0640e9c260af6d9165c773e521c1644d62b9a922eed4c3d4604ba97b9dbc7c'],
+  'darwin-x64':['x86_64-apple-darwin','322e7f28d9578c0157a680584d4b0b0d6d53985159e85126a901121d2878f3ff']
+};
+const executable=win?'codex.exe':'codex';
+const base=win?process.env.LOCALAPPDATA:join(homedir(),'Library','Application Support');
+const root=join(base,'Floky');
+const node=win?'node.exe':'node';
+const reg=win?join(process.env.SystemRoot,'System32','reg.exe'):null;
+const ask=createInterface({input:process.stdin,output:process.stdout});
+const confirm=async question=>/^y(es)?$/i.test((await ask.question(question+' [y/N] ')).trim());
+
+function findCodex() {
+  const paths=(process.env.PATH || '').split(delimiter).filter(Boolean)
+    .map(dir=>join(dir,executable));
+  if(win) {
+    const ps=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+    const location=spawnSync(ps,['-NoProfile','-NonInteractive','-Command',
+      '(Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation'],
+      {encoding:'utf8',windowsHide:true,timeout:12000}).stdout?.trim();
+    if(location) paths.unshift(join(location,'app','resources','codex.exe'));
+  } else paths.unshift('/Applications/Codex.app/Contents/Resources/codex',
+    join(homedir(),'Applications/Codex.app/Contents/Resources/codex'),'/opt/homebrew/bin/codex','/usr/local/bin/codex');
+  return paths.find(file=>{
+    try {accessSync(file,constants.X_OK);return true;} catch {return false;}
+  });
+}
+
+async function downloadCodex(dir) {
+  const [platform,digest]=versions[target];
+  const name='codex-'+platform;
+  const url='https://github.com/openai/codex/releases/download/rust-v0.177.1/'+name+'.tar.gz';
+  console.log(url);
+  if(!await confirm('Codex CLI 0.177.1 다운로드 및 설치 / Download and install Codex CLI (~130 MB)?'))
+    return null;
+  const result=await fetch(url,{signal:AbortSignal.timeout(240000)});
+  if(!result.ok) throw Error('Codex download failed ('+result.status+')');
+  const bytes=Buffer.from(await result.arrayBuffer());
+  if(createHash('sha256').update(bytes).digest('hex')!==digest) throw Error('Codex SHA-256 mismatch');
+  const folder=join(dir,'codex');
+  mkdirSync(folder,{mode:0o700});
+  const tar=win?join(process.env.SystemRoot,'System32','tar.exe'):'/usr/bin/tar';
+  execFileSync(tar,['-xzf','-','-C',folder],{input:bytes,windowsHide:true});
+  const binary=readdirSync(folder,{recursive:true}).find(f=>[name,executable].includes(basename(f)));
+  if(!binary) throw Error('Codex executable missing');
+  const program=join(folder,binary);
+  if(!win) chmodSync(program,0o755);
+  return program;
+}
+
+async function install() {
+  if(!versions[target] || readFileSync(join(source,'platform.txt'),'utf8').trim()!==target)
+    throw Error('Choose the matching Windows or macOS package.');
+  const check=process.argv[2]==='--check';
+  const id=check?'a'.repeat(32):(await ask.question('Chrome → chrome://extensions → Floky ID (32 letters): ')).trim();
+  if(!/^[a-p]{32}$/.test(id)) throw Error('Invalid Chrome extension ID');
+  if(!check) {
+    console.log('Floky · Chrome Native Messaging · '+target+'\n'+root+'\n'+id);
+    if(!await confirm('현재 사용자에게 설치 / Install for the current user?')) return;
+  }
+  const installRoot=check?tmpdir():root;
+  mkdirSync(installRoot,{recursive:true,mode:0o700});
+  const dir=mkdtempSync(join(installRoot,'floky-'));
+  let codex=findCodex();
+  if(!codex && !check) codex=await downloadCodex(dir);
+  if(check && !codex) codex=process.execPath;
+  if(!codex && !await confirm('외부 MCP 연결만 설치 / Install external MCP only?')) return;
+  if(codex && !check) {
+    console.log('Codex · '+codex);
+    if(!await confirm('이 Codex 실행 파일 사용 / Use this Codex executable?')) return;
+  }
+  const runtime=join(dir,node);
+  copyFileSync(join(source,'runtime',node),runtime);
+  if(!win) chmodSync(runtime,0o755);
+  cpSync(join(source,'app'),dir,{recursive:true});
+  const write=(file,text,mode=0o600)=>writeFileSync(join(dir,file),text,{mode,encoding:'utf8'});
+  write('bridge.txt',id+'\n'+randomUUID().replaceAll('-','')+'\n');
+  if(codex) write('agent.txt',[id,runtime,join(dir,'agent-host.mjs'),codex].join('\n')+'\n');
+  const registrations=[];
+  for(const role of codex?['bridge','codex']:['bridge']) {
+    const name='com.floky.'+role;
+    const filename=name+'.json';
+    const program=win?(role==='bridge'?'FlokyBridge.exe':'FlokyCodex.exe'):name;
+    if(!win) {
+      const script=role==='bridge'?'mac-bridge.mjs':'agent-host.mjs';
+      write(program,'#!/bin/sh\ncd -P "$(dirname "$0")" || exit 1\nexec ./node ./'+script+' "$1"\n',0o755);
+    }
+    accessSync(join(dir,program),constants.X_OK);
+    write(filename,JSON.stringify({name,description:'Floky '+role,path:join(dir,program),
+      type:'stdio',allowed_origins:['chrome-extension://'+id+'/']},null,2));
+    const file=join(dir,filename);
+    const key='HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\'+name;
+    const dest=join(base,'Google','Chrome','NativeMessagingHosts',filename);
+    if(!check) {
+      const exists=win?spawnSync(reg,['query',key,'/ve'],{windowsHide:true}).status===0:existsSync(dest);
+      if(exists && !await confirm('기존 등록 변경 / Replace existing '+name+' registration?')) return;
+    }
+    registrations.push(()=>{
+      if(win) execFileSync(reg,['add',key,'/ve','/t','REG_SZ','/d',file,'/f'],{windowsHide:true});
+      else {mkdirSync(dirname(dest),{recursive:true});copyFileSync(file,dest);}
+    });
+  }
+  // Check the bundled SDK and runtime before registering either Chrome host.
+  execFileSync(runtime,['--input-type=module','-e',
+    "import {panelTools} from './codex.mjs'; const t=await panelTools(()=>{}); if(t.definitions.length!==4) process.exit(1);await t.close()"],
+    {cwd:dir,windowsHide:true,timeout:20000});
+  if(check) {console.log('Verified package without registration: '+dir);return;}
+  for(const register of registrations) register();
+  write('mcp-config.json',JSON.stringify({mcpServers:{floky:{command:runtime,args:[join(dir,'server.mjs'),join(dir,'bridge.txt')]}}},null,2));
+  console.log('설치 완료 / Installed · '+dir);
+  if(codex) console.log('Chrome → Workflow Studio → Floky → Codex');
+  console.log('External agent settings · '+join(dir,'mcp-config.json'));
+}
+
+try {await install();} catch(e) {console.error(e.message);process.exitCode=1;} finally {ask.close();}

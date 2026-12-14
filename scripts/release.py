@@ -1,0 +1,173 @@
+"""Prepare, check and package Floky with the Python standard library."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPONENT = r"(?:0|[1-9][0-9]{0,4})"
+BUMPS = ("major", "minor", "patch")
+
+
+def parse_version(value, *, chrome=False):
+    parts = value.split(".")
+    if len(parts) not in ((1, 2, 3, 4) if chrome else (3,)) or not all(
+        re.fullmatch(COMPONENT, part) for part in parts
+    ):
+        raise ValueError(f"Invalid version {value!r}")
+    numbers = tuple(map(int, parts))
+    if max(numbers) > 65535 or not any(numbers):
+        raise ValueError(f"Version outside Chrome limits: {value}")
+    return numbers + (0,) * (4 - len(parts))
+
+
+def bump(version, kind):
+    parts = list(parse_version(version)[:3])
+    index = BUMPS.index(kind)
+    parts[index] += 1
+    parts[index + 1:] = [0] * (2 - index)
+    result = ".".join(map(str, parts))
+    parse_version(result)
+    return result
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, encoding="utf-8").strip()
+
+
+def check_history(version, tags, base=None, same_commit=False):
+    current = parse_version(version)
+    if base is not None and current <= parse_version(base):
+        raise ValueError(f"{version} must be newer than {base}")
+    for tag in tags:
+        if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2,3}", tag):
+            continue
+        if same_commit and tag == "v" + version:
+            continue
+        if current <= parse_version(tag[1:], chrome=True):
+            raise ValueError(f"{version} conflicts with existing tag {tag}")
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def notes_link(version):
+    return f"[{version} release notes](docs/releases/{version}.md)"
+
+
+def prepare(root, kind, summary, tags):
+    summary = summary.strip()
+    if not summary or "\n" in summary or "\r" in summary:
+        raise ValueError("Provide one line of user-facing release notes")
+    manifest = read(root / "manifest.json")
+    old = json.loads(manifest)["version"]
+    version = bump(old, kind)
+    check_history(version, tags, old)
+    notes = root / "docs" / "releases" / f"{version}.md"
+    if notes.exists():
+        raise ValueError(f"Release notes already exist for {version}")
+    changelog = read(root / "CHANGELOG.md")
+    readme = read(root / "README.md")
+    if not changelog.startswith("# Changelog\n\n") or notes_link(old) not in readme:
+        raise ValueError("Check the changelog heading and current README release link")
+    intro = f"## New in {version}\n\n{summary}\n\n"
+    readme, count = re.subn(r"^## New in " + re.escape(old) + r"\n.*?(?=^## )",
+                            lambda _: intro, readme, count=1, flags=re.M | re.S)
+    if not count:
+        raise ValueError("Missing current README release section")
+    manifest = re.sub(r'("version"\s*:\s*")[^"]+"', rf'\g<1>{version}"', manifest, count=1)
+    if json.loads(manifest)["version"] != version:
+        raise ValueError("Cannot update manifest version")
+    entry = f"## {version}\n\n- {summary}\n\n{notes_link(version)}\n\n"
+    notes.write_text(summary + "\n", encoding="utf-8")
+    (root / "CHANGELOG.md").write_text(changelog.replace("# Changelog\n\n", "# Changelog\n\n" + entry, 1), encoding="utf-8")
+    (root / "README.md").write_text(readme.replace(notes_link(old), notes_link(version), 1), encoding="utf-8")
+    (root / "manifest.json").write_text(manifest, encoding="utf-8")
+    return version
+
+
+def check_docs(root, version):
+    link = notes_link(version)
+    changelog = read(root / "CHANGELOG.md")
+    readme = read(root / "README.md")
+    if not read(root / "docs" / "releases" / f"{version}.md").strip():
+        raise ValueError("Release notes are empty")
+    if not changelog.startswith(f"# Changelog\n\n## {version}\n") or link not in changelog:
+        raise ValueError("Changelog does not start with this release")
+    if f"## New in {version}\n" not in readme or link not in readme:
+        raise ValueError("README release section is out of date")
+
+
+def package(root):
+    manifest = json.loads(read(root / "manifest.json"))
+    version = manifest["version"]
+    parse_version(version)
+    check_docs(root, version)
+    # Only ship runtime resources and their licenses. New entry points must be explicit.
+    files = {"manifest.json", "LICENSE", "sidepanel.html", manifest["background"]["service_worker"],
+             *manifest["icons"].values(), "_locales/en/messages.json", "_locales/ko/messages.json",
+             "vendor/markdown-it/markdown-it.umd.min.js", "vendor/markdown-it/LICENSE"}
+    for group in manifest["web_accessible_resources"]:
+        files.update(group["resources"])
+    for source in ("worker.js", "sidepanel.html", "sidepanel.js"):
+        files.update(re.findall(r"""['"]([\w-]+\.(?:js|css))['"]""", read(root / source)))
+    files.update(path.relative_to(root).as_posix() for path in (root / "fonts").glob("*OFL.txt"))
+    for file in files:
+        path = root / file
+        if not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)*", file) or ".." in path.parts or not path.resolve().is_relative_to(root):
+            raise ValueError(f"Invalid archive path {file}")
+        if not path.is_file():
+            raise ValueError(f"Missing file {file}")
+        if file.endswith(".json"):
+            json.loads(read(path))
+    output = root / "dist" / f"Floky-{version}.zip"
+    output.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(output, "w") as archive:
+        for file in sorted(files):
+            info = zipfile.ZipInfo(file)
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, (root / file).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    output.with_suffix(".zip.sha256").write_text(f"{digest}  {output.name}\n", encoding="ascii", newline="\n")
+    return digest
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    prep = commands.add_parser("prepare")
+    prep.add_argument("kind", choices=BUMPS)
+    prep.add_argument("--summary", required=True)
+    check = commands.add_parser("check")
+    check.add_argument("--base", required=True, help="Git commit before the proposed release")
+    check.add_argument("--retry", action="store_true")
+    commands.add_parser("package")
+    args = parser.parse_args()
+    if args.command == "prepare":
+        print(prepare(ROOT, args.kind, args.summary, git("tag", "--list", "v*").splitlines()))
+    elif args.command == "package":
+        print(package(ROOT))
+    else:
+        version = json.loads(read(ROOT / "manifest.json"))["version"]
+        parse_version(version)
+        base = json.loads(git("show", args.base + ":manifest.json"))["version"]
+        changed = version != base
+        if changed:
+            tag = "v" + version
+            tags = git("tag", "--list", "v*").splitlines()
+            retry = args.retry and tag in tags and git("rev-list", "-1", "refs/tags/" + tag) == git("rev-parse", "HEAD")
+            check_history(version, tags, base, retry)
+        check_docs(ROOT, version)
+        print(f"version={version}")
+        print("changed=" + str(changed).lower())
+
+
+if __name__ == "__main__":
+    main()

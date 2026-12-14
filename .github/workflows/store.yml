@@ -1,0 +1,69 @@
+name: Process Chrome Web Store queue
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      resume_version:
+        description: After checking the dashboard, enter the exact blocked release version to retry
+        required: false
+        type: string
+  schedule:
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: floky-webstore-queue
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && vars.CWS_AUTO_SUBMIT == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    outputs:
+      waiting: ${{ steps.queue.outputs.waiting }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESUME_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.resume_version || '' }}
+        run: python3 scripts/store_queue.py check
+
+  process:
+    needs: check
+    if: needs.check.outputs.waiting == 'true' && vars.CWS_AUTO_SUBMIT == 'true'
+    environment: chrome-web-store
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          create_credentials_file: false
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - name: Check the review and submit only the latest queued release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CWS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+        run: python3 scripts/store_queue.py poll

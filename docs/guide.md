@@ -90,7 +90,36 @@ After saving a change to a Subflow, select its tab and click **Refresh** beside 
 
 The first expansion reads saved call references and the selected definition through the Table API on the current ServiceNow instance using your signed-in session. No separate instance configuration is required. Repeated calls to the same definition share one in-memory copy while the diagram is open. Each preview keeps its own expanded fields. Closing the diagram or switching Flows clears the cache. If a new call cannot be found, save the parent Flow and try again. Access controls, older definitions and unsupported formats may limit the details shown. Floky masks recognized secret fields, skips script contents and does not fetch runtime results.
 
-The active Flow’s name appears as the diagram title below the Floky toolbar. The **Chat** bubble beside **Settings** opens the conversation. Click it again to return to the previous view, or use the diagram icon to open the map directly. Chat answers **Flow summary**, **Selected step**, and step numbers such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows also switches the conversation and draft. Messages stay in Chrome for the sidebar session.
+### Chat and annotation preview
+
+The active Flow’s name appears below the toolbar. Click the **Chat** bubble beside **Settings**. Choose **Flow summary** or **Selected step**, or type a step number such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows also switches the conversation and draft. Messages stay in Chrome for the sidebar session.
+
+Local and Codex replies display Markdown headings, emphasis, lists, quotes, tables, links and code. Scroll sideways inside a wide table or code block. **Copy code** copies just the code, including indentation. Prompts and change previews keep their original text. The [bundled Markdown parser](../vendor/markdown-it/README.md) runs in the sidebar. HTML stays visible as text, images show their alternative text, and HTTP and HTTPS links open in a new tab when clicked.
+
+In the development build, enter the exact step name to see its parent, branch and annotation. For duplicate names, compare the step numbers and branches, then select the intended step on the board or diagram. Steps inside saved Subflow previews are excluded.
+
+1. Select the step, open Chat, choose **Write annotation** and type a single line. You can also send `Annotation: Check the on-call rotation` or `주석: 야간 온콜 확인`.
+2. Compare the current text with the editable draft. **Cancel** or **Esc** returns the draft to the composer. Changing the selection or the original annotation expires the preview.
+3. Choose **Fill in Studio**. If the step needs an annotation field, Floky tries its Add Annotation button. When the field is unavailable or read-only, check the step in Studio and retry from Chat.
+4. Review the text in Studio and press **Enter** there to save. The panel checks the field value immediately after filling it. Verify persistence in Studio after reloading the draft.
+
+### Chat with Codex in the sidebar
+
+Install the [Floky helper](../mcp/README.md) for Windows x64, Apple Silicon or Intel Mac. Open **Chat → Codex → Connect Codex**. If prompted, choose **Sign in with ChatGPT**, complete sign-in on the official page and return to Studio. Choose an available model and reasoning level. Try “Summarize this Flow, then propose a Log at the end with the message Test log.” Review the proposed change. Approving or canceling returns the result to Codex in the same conversation. **Stop response** stops the current reply. It cannot reverse an approved edit.
+
+Messages and requested Flow details can go to your model provider. Local chat history and the unfinished local draft stay separate. **Disconnect** restores local chat. Switching editors closes the Codex conversation. For new Flow creation, check the status at the top of the sidebar and reconnect to inspect the new draft.
+
+### Read the selected step from your agent
+
+The development build for Windows and macOS supports an optional [local MCP server and bridge](../mcp/README.md). After setup, open **Chat → Connect MCP → Connect this Flow**. Ask your agent to call `get_flow`. Enter the code shown by that agent in the sidebar and choose **Allow reads and proposals**. Retry the request with the diagram open.
+
+The agent can read the selected step and its parent path, or ask for the diagram outline. Step names and branches can contain sensitive information. Your agent may send these details to its cloud provider. **Disconnect** ends access. Switching to another Flow requires a fresh connection.
+
+Ask your agent to propose an annotation or to duplicate the selected action. Review the step and branch before approving. **Fill in Studio** puts the text into the annotation field for you to save with Enter. **Duplicate one action** adds a copy with the same inputs. Check the new action before activating the Flow. A change in selection or a five-minute timeout expires the pending proposal.
+
+In English Studio, try “Use Floky to propose an Incident Created trigger in this empty draft. If the incident priority is 1, log ‘P1 incident created’.” You can also append a Global Log to an inactive draft or ask for a new Incident draft by name and default application. Review the plan and keep Studio open during the operation. Studio may save partial changes. Inspect the draft before retrying. Opening a new Flow ends the old connection. [Available draft operations](../mcp/README.md#incident-초안-만들기)
+
+### Reading the diagram
 
 On opening, the sidebar shows **Reading the flow…** while Floky reads the Studio editor. To discover steps inside a folded branch, Floky temporarily opens its gutter arrow, reads the child rows and restores the original folds. While the diagram is open, it remembers those steps and their annotations. Select a hidden step to expand its ancestors and center it on the main board. The corner arrow also opens its properties. If Studio cannot expand a branch, the diagram displays a retry message.
 
@@ -148,8 +177,6 @@ node workflow-studio.test.cjs
 
 ## Publishing a version
 
-Set the release version in `manifest.json` in the PR. Use a patch bump for fixes, a minor bump for new features, and a major bump for breaking changes. Use a version higher than previous releases and distributed test builds.
-
-Add a changelog entry and write user-facing release notes in `docs/releases/X.Y.Z.md`. After a version change merges to `main`, the workflow publishes `vX.Y.Z` at the merge commit and includes those notes with GitHub’s generated changes. Published versions are skipped on retries. [Release workflow](https://github.com/Ethan-MZC/Floky/actions/workflows/release.yml)
+Keep the manifest version unchanged while developing. Run **Actions → Prepare extension version** on `main`, choose **patch**, **minor** or **major**, and enter a one-line summary. Review the draft PR, expand the release notes if needed, and merge when ready. The [release workflow](https://github.com/Ethan-MZC/Floky/actions/workflows/release.yml) tests the packaged extension, then attaches the ZIP and SHA-256 checksum to the GitHub release. Chrome Web Store submission is opt-in. See the [release runbook](release.md) for setup, local commands and retries.
 
 [MIT license](../LICENSE)

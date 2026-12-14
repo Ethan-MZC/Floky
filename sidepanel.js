@@ -33,7 +33,47 @@ function requestDiagram() {
   const control=ui.getElementById('diagram')?.flokyControl;
   if(control) port?.postMessage({type:'click',control,flowUrl});
 }
-const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram);
+let build=null;
+const buildStatus=document.createElement('div');
+buildStatus.setAttribute('role','status');buildStatus.className='plan-status';buildStatus.hidden=true;
+content.before(buildStatus);
+function buildMessage(key) {
+  buildStatus.hidden=false;buildStatus.textContent=chrome.i18n.getMessage(key);
+}
+function dispatchEdit(draft) {
+  if(build) throw Error('Busy');
+  if(!draft.plan) {port.postMessage({...draft,type:'apply-edit',flowUrl});return;}
+  const {request,selectionVersion,name}=draft;
+  const plan=globalThis.flokyFlowPlan(draft.plan);
+  if(!plan || !boundDocument || !port) throw Error('No editor');
+  build={plan,request,name,flowUrl,doc:boundDocument,port,started:false};
+  build.timer=setTimeout(()=>finishBuild(request,'stale'),4000);
+  port.postMessage({type:'validate-build',request,selectionVersion,name,flowUrl});
+}
+function finishBuild(request,result) {
+  if(build?.request!==request) return;
+  clearTimeout(build.timer);build=null;
+  workspace.finish(request,result);
+  buildMessage(({created:'planCreated',partial:'planPartial',unavailable:'planUnavailable',stale:'chatExpired'})[result] || 'planUnknown');
+}
+async function runBuild({request,approved}) {
+  if(build?.request!==request || build.started) return;
+  if(!approved || port!==build.port || flowUrl!==build.flowUrl || boundDocument!==build.doc)
+    return finishBuild(request,'stale');
+  build.started=true;clearTimeout(build.timer);
+  build.timer=setTimeout(()=>finishBuild(request,'unknown'),85000);
+  const {plan,doc,name}=build;
+  buildMessage('planWorking');
+  try {
+    const target=plan.operation==='create_incident' ? {tabId,frameIds:[0]} : {tabId,documentIds:[doc]};
+    const [response]=await chrome.scripting.executeScript({target,func:globalThis.flokyStudioBuild,args:[plan,flowUrl,name]});
+    finishBuild(request,response?.result || 'unknown');
+  } catch {finishBuild(request,'unknown');}
+}
+buildStatus.onclick=()=>{if(!build) buildStatus.hidden=true;};
+const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
+  dispatchEdit,
+  request=>port?.postMessage({type:'read-flow',request,flowUrl}));
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
   navigate(card,{open=false,keepList=false,locateOnly=false}={}) {
@@ -121,6 +161,10 @@ async function connect() {
   let first=true;
   channel.onMessage.addListener(message=>{
     if(port!==channel) return;
+    if(message.buildCheck) {void runBuild(message);return;}
+    if(message.editResult) {
+      workspace.finish(message.request,message.editResult);return;
+    }
     if(message.opening) {
       function ready() {
         if(port!==channel || stopped) return;
@@ -200,7 +244,8 @@ async function connect() {
     }
     lastPane=pane;
     lastStep=current?.id;lastReveal=message.reveal;
-    workspace.refresh();
+    workspace.refresh(message.selectionVersion,!!message.graph || message.cards.length>0 || !showDiagram);
+    if(message.readRequest) workspace.readResult(message.readRequest,message.readReady);
     const selected=ui.querySelector('[role=option][aria-selected=true]');
     if(selected && selected!==lastSelected) {
       const list=selected.parentElement, row=selected.getBoundingClientRect(), box=list.getBoundingClientRect();

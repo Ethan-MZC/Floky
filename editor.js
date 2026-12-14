@@ -856,21 +856,83 @@
       // Prefer the open editor's Delete button over its hover toolbar icon.
       return buttons.find(b=>b.id.endsWith('_btnDelete') || b.id==='flow_trigger_btn_delete') || buttons[0];
     }
+    function annotationEditors(card) {
+      return Array.from(card.querySelectorAll('input[aria-label*="annotation text field" i],textarea[aria-label*="annotation" i],:is(input,textarea)[aria-label*="주석 텍스트"]'))
+        .filter(el=>enabled(el) && cardOf(el)===card);
+    }
     function focusAnnotation(card) {
-      const editor=Array.from(card.querySelectorAll('input[aria-label*="annotation text field" i],textarea[aria-label*="annotation" i]'))
-        .find(el=>enabled(el) && cardOf(el)===card);
+      const [editor]=annotationEditors(card);
       if(!editor) return false;
       annotationCard=null;clearTimeout(annotationTimer);
       focus(editor);say(stepTitle(card)+' · '+msg('annotationKeys'));return true;
     }
-    function openAnnotation(card,button) {
-      if(focusAnnotation(card)) return;
-      annotationCard=card;
+    // Leave committing to Studio. Never infer a save from our own input event.
+    async function fillAnnotation(card,before,value,connected) {
+      const current=()=>connected() && !abort.signal.aborted && card===diagram.selectedCard && card===state.card &&
+        cardKey(card)===state.cardKey && !state.picker && !deletion && !ui.querySelector('dialog[open]');
+      if(!current()) return 'stale';
+      let fields=annotationEditors(card);
+      if(!fields.length && !before && !card.querySelector('[aria-label*="annotation text field" i],[aria-label*="주석 텍스트"]')) {
+        const command=stepCommands.find(spec=>spec.id==='annotation');
+        const button=stepButton(card,command);
+        if(!button) return 'unavailable';
+        const expanded=()=>{
+          const header=card.querySelector(studioHeader);
+          return header?.getAttribute('aria-expanded')==='true' || /^collapse\b/i.test(header?.getAttribute('aria-label') || '');
+        };
+        let opening=!expanded();
+        window.focus();focus(button);
+        if(!current() || !button.isConnected) return 'stale';
+        clickAnnotation(button);
+        // Studio may mount the editor after the toolbar gesture. Only wait
+        // for this exact card, and never overwrite a value entered meanwhile.
+        const started=performance.now();
+        while(current() && !(fields=annotationEditors(card)).length && performance.now()-started<1500) {
+          // In Studio the first gesture on a collapsed action can open only
+          // its properties. Retry once on a confirmed expansion of this card.
+          if(opening && expanded() && performance.now()-started>350) {
+            opening=false;
+            const opened=stepButton(card,command);
+            if(opened && !card.querySelector('[aria-label*="annotation text field" i],[aria-label*="주석 텍스트"]'))
+              clickAnnotation(opened);
+          }
+          await new Promise(resolve=>setTimeout(resolve,40));
+        }
+        if(!current()) return 'stale';
+      }
+      const field=fields[0];
+      if(fields.length!==1 || !field.matches('textarea,input:not([type]),input[type=text]') ||
+          !/annotation text field|주석 텍스트/i.test(field.getAttribute('aria-label')) ||
+          field.maxLength>=0 && value.length>field.maxLength) return 'unavailable';
+      if(field.value.trim()!==before) return 'stale';
+      window.focus();focus(field);
+      if(!current() || deepActive()!==field || !enabled(field) || cardOf(field)!==card ||
+          field.value.trim()!==before) return 'stale';
+      field.value=value;
+      field.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+      return current() && field.isConnected && field.value===value ? 'filled' : 'unknown';
+    }
+    function duplicateAction(card) {
+      if(card!==diagram.selectedCard || card!==state.card || cardKey(card)!==state.cardKey ||
+          abort.signal.aborted || state.picker || state.choices || deletion || ui.querySelector('dialog[open]')) return false;
+      if(!card.matches(actionCard) || card.matches(triggerCard+','+logicCard) || card.querySelector(cards)) return false;
+      const button=stepButton(card,stepCommands.find(spec=>spec.id==='duplicate'));
+      if(!button) return false;
+      expectForm();
+      button.click();
+      return true;
+    }
+    function clickAnnotation(button) {
       // Studio's annotation control also uses the primary mouse gesture.
       const mouse={view:window,bubbles:true,cancelable:true,composed:true,button:0,detail:1};
       button.dispatchEvent(new MouseEvent('mousedown',{...mouse,buttons:1}));
       button.dispatchEvent(new MouseEvent('mouseup',mouse));
       button.dispatchEvent(new MouseEvent('click',mouse));
+    }
+    function openAnnotation(card,button) {
+      if(focusAnnotation(card)) return;
+      annotationCard=card;
+      clickAnnotation(button);
       if(!focusAnnotation(card)) {
         say(stepTitle(card)+' · Annotation');
         clearTimeout(annotationTimer);
@@ -2223,6 +2285,7 @@
       },true);
     }
     on(window,'click',e=>{
+      if(globalThis.flokyBuilding && !e.isTrusted) return;
       if(e.composedPath().includes(host)) return;
       const chosen=e.composedPath().find(n=>n instanceof Element && n.matches(categoryButtons));
       const p=state.picker;
@@ -2443,7 +2506,7 @@
     on(document,'input',diagram.input,true);on(document,'change',diagram.input,true);
     on(document,'focusin',diagram.selection,true);
     abort.signal.addEventListener('abort',diagram.close,{once:true});
-    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette,queueInputs);
+    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette,queueInputs,fillAnnotation,duplicateAction);
     session={arm,docked:()=>host.hasAttribute('data-native-panel'),end(){
       clearIdentities(state.picker);
       clearTimeout(deletion?.timer);clearTimeout(annotationTimer);

@@ -53,7 +53,11 @@ For example, in the PDI test flow, step **37** is an approval notification under
 
 Click a diagram card, then press **Enter** to open that step’s Studio properties. The sidebar forwards Enter to the selected step, including while Studio unfolds its path. The corner arrow opens the same properties in one click.
 
-The active Flow’s name appears below the Floky header. Chat answers locally using the current diagram. Click the diagram icon to return to the map.
+The active Flow’s name appears below the Floky header. Chat defaults to local answers using the current diagram. Click the diagram icon to return to the map.
+
+**Development build** · Enter an exact step name to find matching steps. Select a step and type `Annotation: Check the on-call rotation` to review a change. **Fill in Studio** places the text in that step’s annotation field. Press Enter there to save. See the [chat guide](docs/guide.md#chat-and-annotation-preview) and [MCP and voice plan](docs/mcp-voice-plan.md).
+
+**Windows and macOS preview** · [Install the local helper](mcp/README.md) for Windows x64, Apple Silicon or Intel Mac. Choose **Chat → Codex → Connect Codex** for a Flow-specific conversation in the sidebar, or **Chat → Connect MCP** to work from an external agent. Sign in with ChatGPT if prompted by Codex. Choose a model and reasoning level before sending a message. Try adding a Global Log or building an inactive Incident Created draft with a Priority condition and Log in English Studio. Review each proposal in Floky. Your agent may send messages and shared labels to its model provider.
 
 <img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
 

@@ -1,0 +1,128 @@
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+from zipfile import ZipFile
+
+import release
+import webstore
+
+
+class VersionTests(unittest.TestCase):
+    def test_increments_reset_lower_parts(self):
+        self.assertEqual(release.bump("0.27.1", "patch"), "0.27.2")
+        self.assertEqual(release.bump("0.27.1", "minor"), "0.28.0")
+        self.assertEqual(release.bump("0.27.1", "major"), "1.0.0")
+        with self.assertRaises(ValueError):
+            release.bump("0.27.65535", "patch")
+
+    def test_chrome_limits_and_repository_format(self):
+        for version in ["0.0.0", "01.2.3", "1.02.3", "1.2.65536", "1.2.3-rc", "1.2", "1.2.3.4", "1.2.-1"]:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                release.parse_version(version)
+        self.assertEqual(release.parse_version("1.2.3"), release.parse_version("1.2.3.0", chrome=True))
+        self.assertEqual(release.parse_version("0.27.65535"), (0, 27, 65535, 0))
+
+    def test_monotonic_versions_and_retry(self):
+        release.check_history("0.10.0", ["v0.9.9"], "0.9.9")
+        release.check_history("0.10.0", ["v0.10.0"], "0.9.9", same_commit=True)
+        for tags, base in [(["v0.10.0"], "0.9.9"), (["v0.10.0.1"], "0.9.9"), ([], "0.11.0")]:
+            with self.assertRaises(ValueError):
+                release.check_history("0.10.0", tags, base)
+
+    def test_prepare_and_package_in_isolation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for path in release.ROOT.iterdir():
+                if path.suffix in {".js", ".css", ".html"} or path.name in {"manifest.json", "README.md", "CHANGELOG.md", "LICENSE"}:
+                    shutil.copy(path, root)
+            for folder in ("_locales", "fonts", "icons", "vendor"):
+                shutil.copytree(release.ROOT / folder, root / folder)
+            (root / "docs/releases").mkdir(parents=True)
+            (root / ".env").write_text("unrelated")
+            (root / "local.js").write_text("unrelated")
+            original = json.loads(release.read(root / "manifest.json"))
+            target = release.bump(original["version"], "minor")
+            with self.assertRaises(ValueError):
+                release.prepare(root, "minor", "Notes", ["v" + target])
+            self.assertEqual(json.loads(release.read(root / "manifest.json")), original)
+            summary = "선택한 단계에서 주석 검토"
+            self.assertEqual(release.prepare(root, "minor", summary, []), target)
+            self.assertEqual(release.read(root / "docs/releases" / (target + ".md")).strip(), summary)
+            self.assertEqual(release.package(root), release.package(root))
+            with ZipFile(root / "dist" / f"Floky-{target}.zip") as archive:
+                self.assertEqual(json.loads(archive.read("manifest.json")), dict(original, version=target))
+                self.assertIn("flow-context.js", archive.namelist())
+                self.assertIn("mcp-panel.js", archive.namelist())
+                self.assertIn("chat-markdown.js", archive.namelist())
+                self.assertIn("vendor/markdown-it/markdown-it.umd.min.js", archive.namelist())
+                self.assertIn("vendor/markdown-it/LICENSE", archive.namelist())
+                self.assertFalse(any(name.startswith("mcp/") or name.endswith(".exe") for name in archive.namelist()))
+                self.assertIn("fonts/OFL.txt", archive.namelist())
+                self.assertFalse({".env", "local.js", "CHANGELOG.md"} & set(archive.namelist()))
+                self.assertIsNone(archive.testzip())
+            (root / "flow-context.js").unlink()
+            with self.assertRaisesRegex(ValueError, "Missing file"):
+                release.package(root)
+
+
+def status(state="PUBLISHED", version="0.27.1"):
+    key = "publishedItemRevisionStatus" if state == "PUBLISHED" else "submittedItemRevisionStatus"
+    return {key: {"state": state, "distributionChannels": [{"crxVersion": version}]}}
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.archive = Path(temp.name) / "extension.zip"
+        with ZipFile(self.archive, "w") as archive:
+            archive.writestr("manifest.json", '{"version":"0.28.0"}')
+        self.call = Mock()
+
+    def submit(self, *responses):
+        self.call.side_effect = responses
+        return webstore.submit(self.call, "0.28.0", self.archive, pause=lambda _: None)
+
+    def test_never_replace_existing_review_or_newer_version(self):
+        for state in ["PENDING_REVIEW", "STAGED", "PUBLISHED"]:
+            self.assertIn("Skipped", self.submit(status(state, "0.28.0")))
+        for current in [status("PENDING_REVIEW"), status("STAGED"), status("PUBLISHED", "0.29.0"),
+                        status("REJECTED", "0.28.0"), {"lastAsyncUploadState": "IN_PROGRESS"}]:
+            with self.assertRaises(RuntimeError):
+                self.submit(current)
+        self.assertTrue(all(c.args == ("fetchStatus",) for c in self.call.call_args_list))
+
+    def test_failed_or_mismatched_upload_stops_before_publish(self):
+        for result in [{"uploadState": "FAILED"}, {"uploadState": "SUCCEEDED", "crxVersion": "0.30.0"}]:
+            with self.assertRaises(RuntimeError):
+                self.submit(status(), result)
+        self.assertFalse(any(c.args[0] == "publish" for c in self.call.call_args_list))
+
+    def test_in_progress_must_finish(self):
+        progress = {"lastAsyncUploadState": "IN_PROGRESS"}
+        with self.assertRaisesRegex(RuntimeError, "not confirmed"):
+            self.submit(status(), {"uploadState": "IN_PROGRESS"}, *([progress] * 30))
+        self.assertFalse(any(c.args[0] == "publish" for c in self.call.call_args_list))
+
+    def test_async_upload_then_submit_for_review(self):
+        result = self.submit(status(), {"uploadState": "IN_PROGRESS"},
+                             {"lastAsyncUploadState": "SUCCEEDED"}, {"state": "PENDING_REVIEW"})
+        self.assertIn("PENDING_REVIEW", result)
+        self.assertEqual([c.args[0] for c in self.call.call_args_list], ["fetchStatus", "upload", "fetchStatus", "publish"])
+
+    @patch("webstore.urlopen")
+    def test_v2_requests_use_zip_and_normal_review(self, urlopen):
+        item = "publishers/example/items/" + "a" * 32
+        replies = [status(), {"uploadState": "SUCCEEDED", "crxVersion": "0.28.0"}, {"state": "PENDING_REVIEW"}]
+        urlopen.return_value.__enter__.return_value.read.side_effect = [json.dumps(dict(reply, name=item)) for reply in replies]
+        client = webstore.store_client("example", "a" * 32, "test-token")
+        webstore.submit(client, "0.28.0", self.archive)
+        check, upload, publish = [c.args[0] for c in urlopen.call_args_list]
+        self.assertEqual(check.get_method(), "GET")
+        self.assertEqual(upload.full_url, "https://chromewebstore.googleapis.com/upload/v2/" + item + ":upload")
+        self.assertEqual(upload.data, self.archive.read_bytes())
+        self.assertEqual(publish.full_url, "https://chromewebstore.googleapis.com/v2/" + item + ":publish")
+        self.assertEqual(json.loads(publish.data), {"publishType": "DEFAULT_PUBLISH"})
