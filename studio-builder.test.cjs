@@ -483,6 +483,25 @@ async function main() {
       assert.equal(await page.evaluate(()=>!!window.flokyBuilding),false);
       console.log('PASS',plan.operation,params,status);
     }
+    await check({operation:'refresh_saved'},{modified:true},'unavailable',[]);
+    await check({operation:'refresh_saved'},{active:true},'unavailable',[]);
+    await check({operation:'refresh_saved'},{name:'Different'},'stale',[]);
+    await load(shell(first));
+    await page.evaluate(url=>{
+      const f=document.createElement('iframe');f.src=url;document.body.append(f);
+    },editor(first));
+    const child=page.frames().find(f=>f.parentFrame());
+    await child.waitForURL(editor(first));
+    await child.addScriptTag({path:file});
+    await child.evaluate(mount,{});
+    const reloaded=page.waitForEvent('framenavigated',{predicate:f=>f===child,timeout:5000});
+    await child.evaluate(url=>globalThis.flokyStudioBuild({operation:'refresh_saved'},url,'Source'),editor(first));
+    await reloaded;
+    assert.equal(page.url(),shell(first));
+    assert.equal(child.url(),editor(first));
+    assert.equal(await child.locator('#app-floweditor').count(),0);
+    console.log('PASS saved Flow reloads only the active editor frame');
+    await load(editor(first));
     await check(log,{},'created',[['root',log.message]]);
     await check(condition,{incident:true},'created',[['If','=','1'],['child',log.message]]);
     const complete=['Incident [incident]',['If','=','2'],['child',log.message]];

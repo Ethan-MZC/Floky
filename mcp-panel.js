@@ -134,6 +134,12 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     if(proposals.size>=128) return channel.postMessage({request,error:'limit'});
     const edit={session,proposal_id:crypto.randomUUID(),step_ref:step_ref || null,state:'pending_review',user_modified:false};
     const origin=channel;
+    let reviewed=plan;
+    if(direct && globalThis.flokyEmptyDraft?.(context)){
+      if(operation==='build_incident' && plan)
+        reviewed={...plan,draft:{kind:operation,priority:plan.priority,message:plan.message}};
+      if(!reviewed?.draft)return channel.postMessage({request,error:'unsupported_plan'});
+    }
     const error=reviewEdit(graph,operation,value?.trim() || '',(state,modified,execution,selected)=>{
       if(selected && state==='applying') edit.selected_option=selected;
       if(execution) edit.execution=execution;
@@ -143,7 +149,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
       if(origin===channel && reviewRequest===request && state!=='applying') {
         reviewRequest=null;origin.postMessage({request,edit});
       }
-    },plan);
+    },reviewed);
     if(error) return channel.postMessage({request,error});
     proposals.set(request_id,{edit,revision,value,operation,plan:message.type==='changes'?batchKey(message):JSON.stringify(plan)});
     if(direct) reviewRequest=request;
@@ -172,7 +178,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
           ['notify_existing','notification_subject'].includes(message.goal?.kind) ||
           message.operations && globalThis.flokyCore.batches(message).flat().some(op=>op.action_ref);
         if(needsCatalog && !allow.checked) throw Error('catalog_disabled');
-        const data=await globalThis.flokyCoreRequest(message,context,graph.flokyStructure);
+        const data=await globalThis.flokyCoreRequest(message,context,graph.flokyStructure,direct);
         if(needsCatalog && !allow.checked) throw Error('catalog_disabled');
         if(channel!==origin || pending!==message) return;
         if(!graph.isConnected || reader.read(graph,title.textContent,selectionVersion()).revision!==context.revision)

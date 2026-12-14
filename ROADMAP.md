@@ -1,12 +1,16 @@
 # Floky 로드맵
 
-**다음 개발 제안** · [첫 사용과 SDK 배포 검토](docs/sdk-product-review.md) · [ServiceNow SDK 전환 명세 v2.1](docs/sdk-migration-spec.md) · [사용 흐름 모의 화면](docs/sdk-workflow.html)
+**다음 개발 제안** · [채팅으로 Flow 만들기 체험](docs/chat-flow.html) · [ServiceNow SDK 전환 명세 v2.2](docs/sdk-migration-spec.md) · [연결과 예외 상황](docs/sdk-workflow.html)
 
 **첫 버전은 개발 인스턴스의 `admin` 사용자용이다.** 기존 Helper에 SDK를 동봉하고 본인 계정으로 비활성 Global 초안을 편집한다. 첫 개발 목표는 Log 문구 변경 → 한 번의 승인 → SDK 저장 → 서버와 Update Set 대조다.
 
 - [x] [관리자 QA 빌드](docs/admin-sdk-qa.md)에서 기존 Global Log 문구 수정, 전용 OAuth 연결, 승인, SDK 빌드·저장 및 재조회 경로 구현
 - [x] Apple Silicon 패키지 빌드, 로컬 XML 대조, 모의 승인·충돌·중복 방지 검사
-- [ ] 설치된 확장과 Helper 한 쌍으로 실제 개발 PDI에서 관리자 인증 → 저장 → 서버 대조 확인
+- [x] 설치된 확장과 Helper 한 쌍으로 실제 개발 PDI에서 관리자 인증 → Log 저장 → 서버 대조 → 문구 원복 확인
+- [x] 별도 SDK 시험으로 Global Flow 생성, 3번 아래 액션 8개 추가 후 서버와 QA 세트 대조
+- [x] 빈 Global 초안에 채팅으로 장애 알림을 요청하면 트리거와 단계를 함께 검토하고 승인한 변경만 SDK로 저장하는 경로 구현
+- [x] 빈 초안 채팅을 통해 실제 PDI에 저장하고 서버 원본과 QA 세트 대조, 새 Studio 탭에서 트리거와 세 단계 확인
+- [x] Chrome에서 선택한 진행 중 Global 세트 자동 적용, 검토 중 변경 검사, 저장 검증 후 현재 Studio 편집 화면 새로고침 및 같은 계정·Flow의 대화 유지
 
 [회사 개발자용](docs/sdk-company-developer.md)은 별도 기획으로 분리한다. 비관리자 쓰기 실험과 기업 배포 환경 검증은 관리자용 출시의 선행 조건에서 제외한다.
 

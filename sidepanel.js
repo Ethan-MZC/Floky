@@ -62,7 +62,10 @@ async function definition(doc,url,expected,part='core') {
   if(boundDocument!==doc || flowUrl!==url) throw Error('stale');
   return response?.result;
 }
-globalThis.flokyCoreRequest=async (message,context,structure)=>{
+globalThis.flokyEmptyDraft=context=>/^https:\/\/dev\d+\.service-now\.com\//.test(flowUrl) &&
+  !context.notice && context.steps.length===0;
+globalThis.flokyCoreRequest=async (message,context,structure,direct=false)=>{
+  const emptyDraft=direct && globalThis.flokyEmptyDraft(context);
   const {type,step_ref,query='',goal}=message;
   const epoch=engineEpoch,doc=boundDocument,url=flowUrl;
   const permission=await access();
@@ -93,7 +96,8 @@ globalThis.flokyCoreRequest=async (message,context,structure)=>{
     return {version:message.engine===2?2:1,simulate:core.operations,...scripts?{scripts}:{},
     ...message.engine===2 && message.action_ref?{support:core.capabilities(await catalog.resolve(context.session,message.action_ref),message.placement)}:{},
     execute:['insert_branch','move','insert','wrap_steps'],
-    limits:['Inactive draft with complete saved V2 definitions and mounted cards',
+    limits:[...emptyDraft?['This empty Global draft supports one combined review. For a complete new incident email request use engine 2 notify_existing directly including the trigger. Never propose a separate trigger first. Only incident_created alone, notify_existing with Global Send Email, or build_incident for priority Log are available.']:[],
+      'Inactive draft with complete saved V2 definitions and mounted cards',
       'Incident Created priority 1-5, reference empty/not_empty and verified choice outcomes. Append branches and End Flow. Move actions to the end of a branch.',
       'Primitive inputs, exact string or reference pills, dictionary-checked Incident AND conditions. Exact picker and saved value required. English Studio only. No loop or bulk writer.',
       '16 operations, 16 commands, 4 distinct actions across alternatives. Do not automatically split.',
@@ -102,13 +106,20 @@ globalThis.flokyCoreRequest=async (message,context,structure)=>{
       'For notify_existing by email use Global Look Up Record and Global Send Email. Supply only inputs [{field:"ah_subject",value:"the confirmed subject"}]. The engine binds ah_to and its nonempty guard to the matched assignee email. Global Send Notification has no direct recipient. Do not guess a subject. The Studio lookup continues on errors, not just no match.',
       'Existing inline scripts are analyzed locally. Only notification_subject can generate code for a verified empty subject. No API calls or script execution. Other existing input edits are simulation only.']};
   }
+  const combined=emptyDraft && goal?.kind==='notify_existing';
+  if(emptyDraft && ['validate','changes'].includes(type))
+    core.check(combined || goal?.kind==='incident_created','unsupported_plan');
   const saved=await definition(doc,url);
   if(goal && (['incident_created','notify_existing'].includes(goal.kind) || recovery.tracksTrigger())) {
     const state=await definition(doc,url,null,'trigger');
-    core.check(state?.flow && state.flow===saved?.flow && !!state.trigger===(goal.kind!=='incident_created'),'incomplete');
+    core.check(state?.flow && state.flow===saved?.flow && !!state.trigger===(goal.kind!=='incident_created' && !combined),'incomplete');
     saved.trigger=state.trigger;
   }
-  const before=core.rebuild(studio.join(context,structure,saved));
+  let before=core.rebuild(studio.join(context,structure,saved));
+  if(combined){
+    core.check(!before.steps.length,'incomplete');
+    before=core.model({...before,steps:[{id:'created',kind:'trigger',name:'Incident Created'}]});
+  }
   if(type==='pills' && message.path) core.enrich(before,await registry.dictionary(context.session,[message.path]));
   if(type==='actions') return {actions:core.catalog(before,query)};
   if(type==='pills' && message.action_ref) {
@@ -134,6 +145,7 @@ globalThis.flokyCoreRequest=async (message,context,structure)=>{
     core.check(!before.steps.length,'trigger_required');
     const after=core.model({...before,steps:[{id:'created',kind:'trigger',name:'Incident Created'}]});
     return validateReview({operation:'core',session,before,after,initialize:true,epoch,
+      ...emptyDraft?{draft:{kind:'incident_created'}}:{},
       preview:[[],core.previewRows(after,new Set(['created']))]});
   }
   if(['undo','redo'].includes(goal?.kind)) return validateReview(recovery.propose(before,session,goal.kind));
@@ -160,6 +172,14 @@ globalThis.flokyCoreRequest=async (message,context,structure)=>{
     return {operation:'core',session:context.session,before,...comparison};
   }
   const result=core.simulate(before,message);
+  if(combined){
+    const mail=before.catalog[goal.notify];
+    core.check(mail.spoke==='Global' && mail.name==='Send Email' && result.after.steps.length===4,'unsupported_plan');
+    const subject=goal.inputs[0].value;
+    core.check(subject===subject.trim() && subject.length<=500,'invalid_field');
+    if(type==='validate')return {valid:true,executable:true,changed:result.after.steps.map(s=>s.id),steps:4};
+    return {operation:'core',session,draft:{kind:'notify_existing',subject}};
+  }
   let compiled,blocked;
   try {compiled=studio.compile(before,operations);}
   catch(error) {if(type!=='validate') throw error;blocked=error.message;}
@@ -233,7 +253,7 @@ function buildMessage(key) {
   buildStatus.hidden=false;buildStatus.textContent=chrome.i18n.getMessage(key);
 }
 function dispatchEdit(draft) {
-  if(build || ui.querySelector('.fk-sdk[open]')) throw Error('Busy');
+  if(draft.plan?.draft || build || ui.querySelector('.fk-sdk[open]')) throw Error('Busy');
   if(!draft.plan) {port.postMessage({...draft,type:'apply-edit',flowUrl});return;}
   const {request,selectionVersion,name}=draft;
   const plan=draft.operation==='core' ? draft.plan : globalThis.flokyFlowPlan(draft.plan);
@@ -267,8 +287,34 @@ async function runBuild({request,approved}) {
   } catch {finishBuild(request,'unknown');}
 }
 buildStatus.onclick=()=>{if(!build) buildStatus.hidden=true;};
-let sdkTitle='';
-const adminPanel=globalThis.flokyAdminPanel(ui,()=>({tabId,doc:boundDocument,url:flowUrl,name:sdkTitle,busy:!!build || !port}));
+let sdkTitle='',refreshPending=null;
+const adminPanel=globalThis.flokyAdminPanel(ui,()=>({tabId,doc:boundDocument,url:flowUrl,name:sdkTitle,busy:!!build || !port}),refreshSaved);
+async function refreshSaved(from,user){
+  const matches=()=>!stopped && port && !build && from.tabId===tabId && from.doc===boundDocument &&
+    from.url===flowUrl && from.name===sdkTitle;
+  if(!matches() || refreshPending)return;
+  const target={tabId,documentIds:[from.doc]};
+  const ticket={...from,user};
+  const skipped=()=>{
+    if(refreshPending!==ticket)return;
+    clearTimeout(ticket.timer);refreshPending=null;
+    if(matches())buildMessage('refreshSkipped');
+  };
+  try {
+    const session=await globalThis.flokyStudioSession(target);
+    if(!matches())return;
+    if(session?.user!==user)return buildMessage('refreshSkipped');
+    refreshPending=ticket;
+    ticket.timer=setTimeout(skipped,8000);
+    const [reply]=await chrome.scripting.executeScript({target,func:globalThis.flokyStudioBuild,
+      args:[{operation:'refresh_saved'},from.url,from.name]});
+    if(reply?.result && reply.result!=='refreshing')skipped();
+  }catch{
+    // Navigation may destroy the injected script before its reply arrives.
+    // Only a fresh editor connection can acknowledge the reload. Never retry it.
+    if(!refreshPending && !suspended && matches())buildMessage('refreshSkipped');
+  }
+}
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
   dispatchEdit,
   request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel);
@@ -343,13 +389,14 @@ function render(parent,old,view,acknowledged) {
   view.children.forEach((child,index)=>render(node,node.childNodes[index],child,acknowledged));
   while(node.childNodes.length>view.children.length) node.lastChild.remove();
 }
-// Only retain a direct conversation across a transient Studio port loss.
-// A different Chrome document or editor URL requires a new connection.
+// A new document may resume the live chat only during a verified save reload.
+// Never persist model messages or transfer a review into another editor.
 let suspended=null;
 function endSuspension(reset) {
   if(!suspended) return;
+  const allowHandoff=!suspended.saved;
   clearTimeout(suspended.timer);suspended=null;
-  if(reset) workspace.bind('', '');
+  if(reset) workspace.bind('', '',allowHandoff);
 }
 async function connect() {
   const turn=++connection;
@@ -360,7 +407,13 @@ async function connect() {
   if(doc && port && boundDocument===doc) return;
   const previous=port;port=null;previous?.disconnect();
   waiting();
-  if(suspended && doc && suspended.doc!==doc) endSuspension(true);
+  if(suspended?.saved && doc){
+    if(doc===suspended.doc){recover();return;}
+    const resume=suspended;
+    const account=await globalThis.flokyStudioSession({tabId,documentIds:[doc]}).catch(()=>null);
+    if(turn!==connection || stopped)return;
+    if(suspended===resume && account?.user!==resume.saved.user)endSuspension(true);
+  }else if(suspended && doc && suspended.doc!==doc) endSuspension(true);
   if(!doc) {recover();return;}
   revision=0;
   const channel=chrome.tabs.connect(tabId,{documentId:doc,name:'floky-panel'});
@@ -387,7 +440,10 @@ async function connect() {
       else ready();
       return;
     }
-    if(suspended) endSuspension(suspended.doc!==doc || suspended.url!==message.flowUrl);
+    if(suspended){
+      const wrongDocument=suspended.saved?suspended.saved.name!==message.title:suspended.doc!==doc;
+      endSuspension(wrongDocument || suspended.url!==message.flowUrl);
+    }
     flowUrl=message.flowUrl;
     sdkTitle=message.title;
     adminPanel.invalidate();
@@ -486,8 +542,10 @@ function waiting() {
   clearTimeout(clickTimer);stopGlide();subflowRevision=0;
   viewport.update(null);
   explorer.update('',null);
+  const saved=refreshPending?.doc===boundDocument && refreshPending?.url===flowUrl?refreshPending:null;
+  if(refreshPending){clearTimeout(refreshPending.timer);refreshPending=null;}
   if(!suspended && boundDocument && flowUrl && workspace.pause()) {
-    suspended={doc:boundDocument,url:flowUrl,timer:setTimeout(()=>endSuspension(true),10000)};
+    suspended={doc:boundDocument,url:flowUrl,saved,timer:setTimeout(()=>endSuspension(true),saved?45000:10000)};
     if(build) finishBuild(build.request,'unknown');
   }
   lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;

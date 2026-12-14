@@ -1,4 +1,7 @@
 {
+  "refreshSkipped": { "message": "저장은 완료됐지만 편집 상태를 확인할 수 없어 새로고침하지 않았습니다. 작업 중인 내용을 확인한 뒤 Studio를 새로고침하세요." },
+  "draftSaved": { "message": "비활성 초안과 Update Set에 저장했습니다. 실행하거나 발송하지 않았습니다." },
+  "draftRecovered": { "message": "이전 저장 요청의 결과를 확인했습니다. 이번 변경안은 저장하지 않았습니다. Studio를 새로고침하세요." },
   "adminLog": { "message": "SDK · Log 수정" },
   "routeChoose": { "message": "원하는 결과를 선택하면 변경안이 표시됩니다" },
   "routeApprove": { "message": "선택한 변경안 적용" },

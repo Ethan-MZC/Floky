@@ -255,3 +255,20 @@ header #fk-chat[aria-pressed=true],header #diagram[aria-pressed=true] {color:#a2
 :host .fk-sdk :focus-visible {outline:2px solid var(--panel-focus);outline-offset:2px}
 .fk-sdk .sdk-actions {display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 6px}
 :host .fk-sdk .sdk-actions button:last-child {background:#076757;color:#fff;flex:1}
+
+:host .chat-view .fk-sdk.fk-inline[open] {
+  position:static;flex:0 1 auto;min-height:128px;max-height:84%;width:auto;
+  margin:6px 12px 12px;padding:14px;box-shadow:none;text-align:start
+}
+:host .fk-inline ol {list-style:decimal;margin:12px 0;padding-inline-start:22px}
+:host .fk-inline li {margin:5px 0}
+:host .fk-inline li::marker {font-weight:600;color:var(--panel-mint)}
+:host .fk-inline output:empty {display:none}
+.mcp-box:has(~ .chat-view .fk-inline[open]) :is(.agent-settings,.catalog-permission) {display:none}
+:host .fk-inline .sdk-confirm {
+  position:sticky;bottom:-14px;margin:4px -4px -14px;padding:10px 0 12px;
+  border-top:1px solid var(--panel-rule);background:var(--panel-paper)
+}
+:host .fk-inline .sdk-confirm button {font-size:13px;min-height:36px;padding:6px 8px}
+:host .fk-inline .sdk-confirm button:last-child {min-width:112px}
+:host .fk-inline strong {font-size:13px}

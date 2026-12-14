@@ -15,7 +15,7 @@ process.env.NO_TELEMETRY='1';
 process.env.SN_SDK_CREDENTIALS_DIR=join(root,'auth');
 const {session}=await import('./session.mjs');
 const allowed=new Set(['closed','busy','expired','unsupported','identity','admin','login','set','incomplete',
-  'invalidText','target','conflict','version','package','ineligible','noLog']);
+  'invalidText','target','conflict','version','package','ineligible','noLog','notEmpty','invalidDraft']);
 let buffer=Buffer.alloc(0),active=true;
 const client=session(root);
 async function stop(){

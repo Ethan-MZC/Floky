@@ -93,7 +93,7 @@ const goal=z.union([
 ]);
 const changes=base.extend({operations:operations.optional(),comparison:comparison.optional(),goal:goal.optional()});
 const checkChanges=a=>a.goal?!a.operations && !a.comparison:!!a.operations;
-const goalHelp=' Instead of operations and comparison use goal on engine 2. incident_created adds just the trigger to an empty draft. notify_existing needs lookup and notify action refs, customer caller, status active, recipient existing_assignee, count latest and optional other notification inputs. No loops. urgent_last takes confirmed priority 1-5. notification_subject sets an empty subject on the verified notification to the existing number, optionally adding summary with fallback for null or empty. Pass policy auto or native_only. Never supply code. undo or redo reviews the last saved structural batch, never external effects.';
+const goalHelp=' Instead of operations and comparison use goal on engine 2. incident_created adds just the trigger to an empty draft. When capabilities allow combined review, notify_existing includes Incident Created on an empty draft. notify_existing needs lookup and notify action refs, customer caller, status active, recipient existing_assignee, count latest and optional other notification inputs. No loops. urgent_last takes confirmed priority 1-5. notification_subject sets an empty subject on the verified notification to the existing number, optionally adding summary with fallback for null or empty. Pass policy auto or native_only. Never supply code. undo or redo reviews the last saved structural batch, never external effects.';
 const compareHelp=' Optional comparison on both calls. priority compares all incidents vs one priority. outcome uses a prior insert source, output and when (missing reference or an installed choice approved, rejected, error or success) to contrast unconditional later actions with guarded actions. continuation compares keeping common actions vs stopping the branch. custom uses title and impact for the primary operations and 1-2 independent alternatives. Never select or approve. selected_option is one-based.';
 const describe=z.strictObject({ref:z.union([ref,actionRef]),name:label,kind:label,spoke:label});
 const query=base.extend({query:z.string().max(100).default('')});
@@ -120,7 +120,7 @@ const errors=new Map([
   ['script_unresolved','Script dependencies cannot be established. Leave the original unchanged.'],
   ['return_type','A return path does not match the input type.'],
   ['clarify','Confirm the customer identity, active status, existing assignee and latest versus all before planning.'],
-  ['trigger_required','Use an Incident Created draft. For an empty draft review goal incident_created separately.'],
+  ['trigger_required','Use an Incident Created draft. Check capabilities for combined review before proposing a separate trigger.'],
   ['recipient','No unique user-reference recipient was found. Check the notification action and scope.'],
   ['sort_required','Cannot guarantee latest by creation time. Do not substitute an arbitrary record.'],
   ['no_match_policy','Cannot verify that zero matches continue without a lookup error.'],

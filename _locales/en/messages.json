@@ -1,4 +1,7 @@
 {
+  "refreshSkipped": { "message": "Saved. Studio could not be safely refreshed. Check for unsaved edits before reloading." },
+  "draftSaved": { "message": "Verified the inactive draft and Update Set. No execution or delivery." },
+  "draftRecovered": { "message": "Verified an earlier save. This proposal was not saved. Reload Studio." },
   "adminLog": { "message": "SDK · Edit Log" },
   "routeChoose": { "message": "Choose an outcome to preview the changes" },
   "routeApprove": { "message": "Apply selected plan" },

@@ -39,9 +39,6 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
     button.onclick=()=>{ask(button.textContent,true);input.focus();};tools.append(button);
   }
   const note=make('button','',msg('chatAnnotate'));note.type='button';tools.append(note);
-  const logEdit=make('button','',msg('adminLog') || 'SDK · Log');
-  logEdit.type='button';logEdit.hidden=true;logEdit.id='fk-sdk-log';
-  logEdit.onclick=()=>{if(!pending && !proposal && !answering)adminPanel?.open();};
   note.onclick=()=>{
     if(globalThis.flokyAnnotationText(input.value.trim())===null) input.value=msg('chatNotePrefix')+' '+input.value;
     input.focus();save();updateInput();
@@ -176,11 +173,7 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
     input.disabled=true;updateInput();
     return true;
   }
-  function bind(url,name) {
-    if(adminPanel && /^https:\/\/dev\d+\.service-now\.com\//.test(url)){
-      logEdit.hidden=false;
-      if(!logEdit.parentNode)note.before(logEdit);
-    } else logEdit.remove();
+  function bind(url,name,allowHandoff=true) {
     if(reconnecting) {
       reconnecting=false;
       if(url && url===flow) {
@@ -192,7 +185,8 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
     if(title.textContent!==label) title.textContent=label;
     title.title=label;
     if(url!==flow) {
-      if(local && flow) {
+      if(!allowHandoff)discard();
+      if(allowHandoff && local && flow) {
         // Never carry tool results, history, approvals or references to another document.
         const request=entries.find(e=>e.role==='user')?.text;
         if(request && !/fk-step-\d+|action-[\da-f-]{36}|[a-f\d]{32}|https?:|\{\{/i.test(request)) {
@@ -230,11 +224,12 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
   }
   function endReview(key,execution) {
     clearTimeout(timeout);
+    if(proposal.plan?.draft)adminPanel.dismiss();
     if(proposal.report) {
-      const state={chatFilled:'filled',mcpCreated:'created',planCreated:'created',planPartial:'partial',
+      const state={draftSaved:'completed',draftRecovered:'expired',chatFilled:'filled',mcpCreated:'created',planCreated:'created',planPartial:'partial',
         planUnavailable:'unavailable',chatCanceled:'canceled',chatExpired:'expired',chatUnavailable:'unavailable',mcpUnavailable:'unavailable'};
       proposal.report(execution?.state==='CONFLICT'?'conflict':key==='coreSaved'?'completed':state[key] || 'unknown',
-        after.value.trim()!==proposal.original,execution);
+        !proposal.plan?.draft && after.value.trim()!==proposal.original,execution);
     } else if(!input.value && key!=='chatFilled') input.value=msg('chatNotePrefix')+' '+after.value;
     if(proposal.plan && key==='chatCanceled') key='planCanceled';
     if(proposal.plan && key==='chatExpired') key='planExpired';
@@ -242,7 +237,8 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
     routes.hidden=true;routes.replaceChildren();
     target.textContent=before.textContent=after.value='';
     const progress=execution?.requiresInspection ? ' '+msg('confirmedWrites')+' '+execution.completed : '';
-    append('reply',msg(key)+progress);updateInput();
+    append('reply',msg(key)+progress);
+    updateInput();
   }
   function finish(request,result,execution) {
     if(!proposal?.sending || request!==proposal.request) return;
@@ -331,6 +327,17 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
   function reviewEdit(graph,operation,value,report,plan) {
     if(pending || proposal || !flow) return 'busy';
     const context=reader.read(graph,title.textContent);
+    if(plan?.draft){
+      if(!adminPanel || adminPanel.busy || context.steps.length || context.notice)return 'unsupported';
+      const active=proposal={plan,report,session:context.session,revision:context.revision,name:context.name,selectionVersion};
+      compose.hidden=tools.hidden=choice.hidden=true;
+      updateInput();
+      timeout=setTimeout(cancelEdit,300000);
+      adminPanel.open('',{draft:plan.draft,before:review,
+        saving(){if(proposal===active){active.sending=true;clearTimeout(timeout);report('applying',false);}},
+        done(key){if(proposal===active)endReview(key);}});
+      return;
+    }
     if(plan) {
       if(operation==='build_incident' && context.steps.length ||
           operation==='append_if_log' && context.trigger!=='Incident Created' ||

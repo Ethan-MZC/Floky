@@ -26,7 +26,7 @@ const root=process.env.FK_EXTENSION || __dirname;
         Object.assign(window.chrome??={},{
           permissions:{request:async()=>true},
           scripting:{executeScript:async q=>{
-            if(q.world==='MAIN')return [{result:'a'.repeat(32)}];
+            if(q.world==='MAIN')return [{result:{user:'a'.repeat(32),set}}];
             if(q.args[0].operation!=='inspect_core')throw Error('unexpected Studio operation');
             return [{result:window.dirty?'stale':'ready'}];
           }},
@@ -47,7 +47,8 @@ const root=process.env.FK_EXTENSION || __dirname;
         panel.open('New');
       },css);
       const box=page.locator('dialog'),button=()=>box.locator('.sdk-actions button').last();
-      await box.locator('select').last().selectOption('d'.repeat(32));
+      await box.locator('select').last().waitFor();
+      assert.equal(await box.locator('select').last().inputValue(),'d'.repeat(32));
       assert.equal(await box.locator('input').inputValue(),'New');
       await button().click();
       await box.locator('pre.sdk-after').waitFor();

@@ -83,3 +83,5 @@ export function changeLog(xml,target,log,text) {
   check(checkRows.length===2 && signature(checkRows,[])===signature([flow,row],[]));
   return {payload,expected:signature(rows,[target.flow,log]),before:view,after:text};
 }
+
+export {parse,field,value,unpack,literal};

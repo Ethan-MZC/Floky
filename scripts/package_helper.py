@@ -86,7 +86,7 @@ def package(target, dependencies, binaries, admin_sdk=False):
             sdk = MCP / "sdk"
             if not (sdk / "node_modules" / "@rollup" / ("rollup-" + target + ("-msvc" if windows else ""))).is_dir():
                 raise ValueError("Run npm ci in mcp/sdk on the target OS/architecture first")
-            for filename in ("host.mjs", "instance.mjs", "session.mjs", "project.mjs", "log.mjs", "package.json", "package-lock.json"):
+            for filename in ("host.mjs", "instance.mjs", "session.mjs", "project.mjs", "log.mjs", "draft.mjs", "package.json", "package-lock.json"):
                 add("app/sdk/" + filename, (sdk / filename).read_bytes())
             # Native libraries, compiler types, templates and WASM are required.
             # Include only installed packages from the SDK's isolated production lock.

@@ -90,14 +90,17 @@ function watchEditor(url) {
 
 async function reconnectPanel(tabId) {
   const [tab,options]=await Promise.all([chrome.tabs.get(tabId),chrome.sidePanel.getOptions({tabId})]);
-  if(!options.enabled || !tab.active || !/^https:\/\/[^/]+\.service-now\.com\/now\/workflow[-_]studio\//i.test(tab.url || '')) return false;
-  await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},func:watchEditor,args:[null]});
+  if(!options.enabled || !tab.active || !/^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url || '')) return false;
+  const shell=/^\/now\/workflow[-_]studio\//i.test(new URL(tab.url).pathname);
+  const standalone=new URL(tab.url).hash.match(/^#\/flow-designer\/([a-f\d]{32})\/?$/i);
+  if(!shell && !standalone)return false;
+  if(shell)await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},func:watchEditor,args:[null]});
   // A Studio shell can place the active editor inside a shadow-hosted or nested frame.
   // Resolve its document ID from Chrome, even when the shell cannot enumerate that frame.
-  const expected=tab.url.match(/(?:sysId%3D|[?&]sysId=)([a-f\d]{32})/i)?.[1].toLowerCase();
+  const expected=(standalone?.[1] || tab.url.match(/(?:sysId%3D|[?&]sysId=|\/builder\/flow\/)([a-f\d]{32})/i)?.[1])?.toLowerCase();
   if(!expected) return false;
   const candidates=await chrome.scripting.executeScript({target:{tabId,allFrames:true},func:id=>
-    location.hash.toLowerCase()==='#/flow-designer/'+id &&
+    location.hash.toLowerCase().replace(/\/$/,'')==='#/flow-designer/'+id &&
     !!document.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer'),args:[expected]});
   const doc=candidates.find(frame=>frame.result)?.documentId;
   if(!doc || busy.has(tabId)) return false;
@@ -105,7 +108,7 @@ async function reconnectPanel(tabId) {
   const [frame]=await chrome.scripting.executeScript({target,files:editorFiles});
   if(frame.result?.active) {await chrome.storage.session.set({[editorKey(tabId)]:doc});return true;}
   if(frame.result?.score<10 || !frame.result) return false;
-  const [opened]=await chrome.scripting.executeScript({target,func:id=>location.hash.toLowerCase()==='#/flow-designer/'+id &&
+  const [opened]=await chrome.scripting.executeScript({target,func:id=>location.hash.toLowerCase().replace(/\/$/,'')==='#/flow-designer/'+id &&
     (flowKeysController.probe().active || flowKeysController.invoke()),args:[expected]});
   return opened.result;
 }

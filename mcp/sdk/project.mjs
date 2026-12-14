@@ -44,3 +44,20 @@ export async function build(flow,payload) {
     }};
   } catch(error){await dispose();throw error;}
 }
+
+// Generate only the new children. Never deploy this temporary Fluent project.
+export async function compileDraft(flow,source) {
+  check(id(flow),'target');
+  const dir=await mkdtemp(join(tmpdir(),'floky-fluent-'));
+  try {
+    await symlink(modules,join(dir,'node_modules'),process.platform==='win32'?'junction':'dir');
+    await mkdir(join(dir,'src/fluent'),{recursive:true});
+    await writeFile(join(dir,'src/fluent/draft.now.ts'),source);
+    await writeFile(join(dir,'now.config.json'),config);
+    await writeFile(join(dir,'package.json'),pkg);
+    await run(dir,['build']);
+    const name='sys_hub_flow_'+flow+'.xml';
+    check((await readdir(join(dir,'dist/app'))).join()===name,'package');
+    return await readFile(join(dir,'dist/app',name),'utf8');
+  } finally {await rm(dir,{recursive:true,force:true});}
+}

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Floky · 대화로 Flow 만들기</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172a31;--muted:#556a71;--line:#dce6e6;--teal:#006755;--mint:#e0f6ed}
+body{margin:0;background:#eff4f4;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;letter-spacing:-.22px;word-break:keep-all;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;font-weight:600;background:white;border:1px solid var(--line);border-radius:10px;padding:9px 13px;font-size:14px}
+button:hover{background:#f3faf8;border-color:#7db3a6}
+button:disabled{opacity:.6;cursor:default}button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #339bc8;outline-offset:2px}
+header,.row,.brand,.status,.example,nav,.entry{display:flex;align-items:center;gap:10px}
+header,.row,.example{justify-content:space-between}
+header{max-width:1190px;margin:auto;padding:18px 26px}
+.brand{font-size:22px;font-weight:780;letter-spacing:-.7px}.brand img{width:30px}.brand small{border-left:1px solid #bfcece;padding-left:14px;margin-left:5px}
+small,.dim,.example{font-size:13px;letter-spacing:0;color:var(--muted);font-weight:450}
+#reset{border:0;background:transparent;color:var(--muted)}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(375px,42%);max-width:1140px;width:calc(100% - 48px);margin:auto;background:white;border:1px solid #d6e1e1;border-radius:21px;overflow:hidden;box-shadow:0 14px 42px #263e4510}
+.preview{background-color:#f8fbfa;background-image:radial-gradient(#dbe6e3 0.8px,transparent 1px);background-size:17px 17px;padding:32px 7%;border-right:1px solid var(--line)}
+h1,h2,p{margin:0}h1{font-size:25px;line-height:1.35;letter-spacing:-.9px;margin:12px 0 6px}h2{font-size:17px;letter-spacing:-.45px}
+.state{color:#075e50;background:#dbf4e9;font-size:12px;padding:4px 10px;border-radius:20px;font-weight:650}
+.status{font-size:13px;font-weight:600;gap:7px}
+.status:before{content:"";width:8px;height:8px;border-radius:50%;background:#0a9775}
+#steps{margin:29px 0 22px;list-style:none;padding:0}
+#steps li{position:relative;margin:0 0 19px;padding:14px 16px;display:flex;align-items:flex-start;gap:13px;border:1px solid #d6e2e0;border-radius:14px;background:white;box-shadow:0 3px 7px #12383005}
+#steps li:not(:last-child):after{content:"";position:absolute;top:100%;left:33px;width:1px;background:#8db8ab;height:20px}
+#steps li:last-child{margin-left:38px}
+#steps li:nth-child(3):after{border-left:1px solid #8db8ab;border-bottom:1px solid #8db8ab;border-bottom-left-radius:12px;background:none;height:47px;width:5px}
+#steps li:nth-child(3):has(+li:last-child):after{width:5px}
+#steps li.done{background:#f4fcf8;border-color:#86c5b1}
+#steps .ico{flex-shrink:0;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#dff6ee;color:#006852}
+#steps li:nth-child(2) .ico{background:#e7effd;color:#2a5fae}
+#steps li:nth-child(3) .ico{background:#ffefd6;color:#a06013}
+#steps li:last-child .ico{background:#eeebff;color:#6652b7}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+li b{display:block;font-size:15px;margin:1px 0 4px}li span{color:var(--muted);font-size:14px}li strong{font-size:14px;color:var(--teal)}
+.note{font-size:13px;line-height:1.7;color:#42595d;background:#edf4f2;border-radius:10px;padding:12px 14px}
+.chat{display:flex;flex-direction:column;min-width:0}
+.top{padding:17px 23px;border-bottom:1px solid var(--line)}
+.thread{padding:22px 23px 12px;flex:1}
+.bubble{white-space:pre-line;background:#e4f5ee;border-radius:15px 15px 4px 15px;max-width:93%;width:fit-content;margin-left:auto;padding:13px 16px;font-size:14px;line-height:1.65}
+.agent{font-size:14px;display:flex;align-items:center;gap:8px;margin:21px 0 7px;font-weight:700}.agent img{width:21px}
+#answer{font-size:15px;white-space:pre-line}
+#review{margin-top:14px;border:1px solid #ccded9;border-radius:14px;padding:15px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:7px 14px;margin:12px 0 0;font-size:13px}
+dt{color:var(--muted)}dd{margin:0;font-weight:550}del{color:#865643}ins{text-decoration:none;font-weight:650;color:var(--teal)}
+nav{margin:14px 0 0;flex-wrap:wrap;gap:8px}.primary{background:var(--teal);color:white;border-color:var(--teal);flex:1}
+.primary:hover{background:#004b41}
+footer{padding:10px 22px 20px}
+.examples{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px}
+.examples button{font-size:12px;color:#325656;padding:6px 11px;border-radius:18px;font-weight:500}
+.entry{border:1px solid #c7d6d4;align-items:flex-end;padding:10px;border-radius:15px;box-shadow:0 2px 4px #00000005}
+.entry:focus-within{border-color:#007c64;box-shadow:0 0 0 2px #00836914}
+textarea{flex:1;resize:vertical;width:100%;font-size:14px;padding:4px;border:none;min-height:50px;background:transparent}textarea:focus-visible{outline:0}
+.entry button{padding:8px;background:var(--teal);color:white;border-radius:11px;display:grid;place-items:center}
+.example{max-width:1140px;width:calc(100% - 48px);margin:12px auto 20px;flex-wrap:wrap}
+#notice{color:#884806;font-size:13px;margin:0 0 8px}
+#notice:empty{display:none}
+[hidden]{display:none!important}
+@media(max-width:810px){header{padding:12px 15px}main{display:flex;flex-direction:column;width:calc(100% - 22px)}.preview{border:0;border-top:1px solid var(--line);order:2;padding:22px 16px}.chat{order:1}.example{width:calc(100% - 30px)}.top,.thread,footer{padding:14px 16px}.top{padding-block:12px}.brand small{font-size:12px}.thread{padding-bottom:0}#steps li:last-child{margin-left:24px}#steps li:nth-child(3):after{display:none}h1{font-size:21px}#review{padding:13px}.bubble{max-width:98%}}
+</style>
+</head>
+<body>
+<header><div class="brand"><img src="data:image/png;base64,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" alt="">Floky <small>채팅 체험 · 모의 저장</small></div><button id="reset">↺ 처음부터</button></header>
+<main>
+<section class="preview" id="preview" tabindex="-1" aria-label="설계 미리보기">
+<div class="row"><span class="dim" id="mode">새 Flow 미리보기</span><span class="state" id="draft">검토 중</span></div>
+<h1 id="name">기존 장애 담당자에게 알림</h1>
+<p class="dim">Global · 장애 알림 QA</p>
+<ol id="steps">
+<li><div class="ico"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z"/></svg></div><div><b>새 장애가 접수되면</b><span>신고자가 등록된 장애에만 적용해요.</span></div></li>
+<li><div class="ico"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></div><div><b>같은 신고자의 최신 활성 장애 1건 찾기</b><span>방금 접수된 건은 제외하고, 생성 시각이 가장 최근인 건을 선택해요.</span></div></li>
+<li><div class="ico"><svg viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12Z"/><path d="m8 12 3 3 5-6"/></svg></div><div><b>장애와 담당자 이메일이 모두 있으면</b><span>둘 중 하나라도 없으면 여기서 끝나요.</span></div></li>
+<li id="mail"><div class="ico"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg></div><div><b>기존 장애 담당자에게 메일 보내기</b><span>제목　</span><strong id="subject"></strong></div></li>
+</ol>
+<p class="note">조회 오류가 나도 조건을 확인해요. 결과가 없으면 보내지 않아요. 생성 시각이 같을 때의 순서는 정해져 있지 않아요.</p>
+</section>
+<section class="chat" aria-label="Floky 대화">
+<div class="row top"><h2>대화</h2><div class="status">개발 PDI · QA 관리자</div></div>
+<div class="thread">
+<p class="bubble" id="request"></p>
+<div class="agent"><img src="data:image/png;base64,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" alt="">Floky</div>
+<div aria-live="polite"><p id="answer"></p>
+<div id="review">
+<h2 id="summary"></h2>
+<dl><dt>Flow</dt><dd>기존 장애 담당자에게 알림</dd>
+<dt>저장 위치</dt><dd>Global · 장애 알림 QA</dd>
+<dt>받는 사람</dt><dd>조회된 기존 장애의 담당자</dd>
+<dt>제목</dt><dd id="change"></dd></dl>
+<p class="dim" style="margin-top:10px" id="safety"></p>
+<nav><button id="cancel">취소</button><button class="primary" id="save">비활성 초안 저장</button></nav>
+</div></div>
+</div>
+<footer>
+<div class="examples"><button id="suggest"></button><button id="why">담당자가 없으면?</button></div>
+<p role="status" id="notice"></p>
+<form class="entry"><textarea aria-label="메시지" placeholder="추가로 바꾸고 싶은 내용을 적어 주세요" maxlength="240" rows="2"></textarea>
+<button aria-label="메시지 보내기"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+</footer>
+</section>
+</main>
+<div class="example"><span>예시 대화입니다. 실제 계정에 연결하거나 저장하지 않습니다.</span><span>제목 변경과 예외 상황 질문을 체험해 보세요.</span></div>
+<script>
+const $=id=>document.getElementById(id),box=document.querySelector('textarea');
+const start='새 장애가 들어오면 같은 신고자의 다른 활성 장애 중 가장 최근 건을 찾아줘. 담당자 이메일이 있을 때만 제목 QA 1214로 메일을 보내는 Flow를 만들어 줘.';
+let saved,subject,stage,last;
+function reset(){
+ saved='';subject='QA 1214';stage='review';last=start;box.value='';render();
+}
+function render(){
+ const review=stage==='review',complete=stage==='saved',stopped=stage==='cancelled';
+ const fresh=stage==='new';
+ for(const id of ['request','review','steps','suggest','why'])$(id).hidden=fresh;
+ document.querySelector('.note').hidden=fresh;
+ $('name').textContent=fresh?'어떤 업무를 자동화할까요?':'기존 장애 담당자에게 알림';
+ if(fresh){
+  $('mode').textContent='새 대화';$('draft').textContent='아직 저장하지 않음';
+  $('answer').textContent='아래 예시 요청을 보내 보세요. 제목을 바꿔도 좋아요. 저장할 내용은 먼저 보여드릴게요.';
+  $('notice').textContent='';box.value=start;box.rows=6;box.focus();return;
+ }
+ box.rows=2;
+ $('request').textContent=last;
+ $('subject').textContent=subject;
+ $('notice').textContent='';
+ $('answer').textContent=complete?'비활성 초안을 저장하고 변경 기록을 확인했어요. 현재 화면에 저장된 내용을 반영했어요.':stopped?(saved?'수정을 취소했어요. 기존 초안은 그대로예요.':'저장하지 않았어요. 변경안을 다시 검토할 수 있어요.'):saved?'담당자와 발송 조건은 그대로 두고 메일 제목만 바꿀게요.':'같은 신고자의 이전 장애를 확인해, 결과와 담당자 이메일이 모두 있을 때만 메일을 보내도록 설계했어요.';
+ $('mode').textContent=saved?(review?'현재 Flow · 변경 미리보기':'저장한 Flow'):'새 Flow 미리보기';
+ $('draft').textContent=review?'검토 중':saved?'비활성 초안':'미저장';
+ $('summary').textContent=complete?'저장 확인':stopped?'검토 취소':saved?'메일 제목 변경 1건':'새 Flow 만들기';
+ $('mail').classList.toggle('done',!!saved&&review);
+ $('change').replaceChildren();
+ if(review&&saved){
+  const before=document.createElement('del'),after=document.createElement('ins');
+  before.textContent=saved;after.textContent=subject;
+  $('change').append(before,' → ',after);
+ }else $('change').textContent=subject;
+ $('safety').textContent=complete?'실행하거나 메일을 보내지 않았어요.':'비활성 상태로만 저장해요. 지금은 발송하지 않아요.';
+ $('cancel').hidden=!review;
+ $('save').hidden=complete||stopped&&!!saved;
+ $('save').textContent=stopped?'다시 검토':'비활성 초안 저장';
+ $('suggest').textContent='제목만 '+(subject==='QA 1215'?'QA 1216':'QA 1215')+'로 바꿔 줘';
+}
+$('save').onclick=()=>{
+ if(stage==='saved')return;
+ if(stage==='cancelled'){stage='review';render();return}
+ if(stage!=='review')return;
+ saved=subject;stage='saved';render();
+};
+$('cancel').onclick=()=>{if(saved)subject=saved;stage='cancelled';render()};
+function ask(msg){
+ if(stage==='new'){
+  const title=msg.match(/제목 (.+?)로 메일을 보내는 Flow를 만들어 줘\.$/u)?.[1];
+  if(!title?.trim()||title.length>120||start.replace('QA 1214',()=>title)!==msg){
+   $('notice').textContent='이 체험에서는 처음부터 버튼으로 예시를 불러온 뒤 메일 제목만 바꿀 수 있어요.';return;
+  }
+  last=msg;subject=title.trim();stage='review';box.value='';render();return;
+ }
+ if(/담당자|이메일|결과|없으면/.test(msg)&&!msg.includes('제목')){
+  $('notice').textContent='기존 장애가 없거나 담당자의 이메일이 비어 있으면 알림을 보내지 않아요. 검토 중인 내용은 그대로예요.';return;
+ }
+ const m=msg.match(/^제목(?:만|을|은)?\s+(.+?)(?:으?로\s*(?:바꿔|수정해|변경해)\s*줘?)?[.!]?$/u);
+ if(!m||!m[1].trim()||m[1].length>120){$('notice').textContent='이 예시에서는 “제목만 QA 1215로 바꿔 줘”처럼 입력하거나 위의 질문을 선택해 보세요.';return}
+ const next=m[1].trim();if(next===subject||next===saved){$('notice').textContent='기존 제목과 다른 문구를 입력해 주세요.';return}
+ last=msg;subject=next;stage='review';render();box.value='';
+}
+$('reset').onclick=()=>{stage='new';saved='';render()};
+for(const id of ['suggest','why'])$(id).onclick=()=>ask($(id).textContent);
+box.form.onsubmit=e=>{e.preventDefault();ask(box.value.trim())};
+box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();box.form.requestSubmit()}};
+reset();
+</script>
+</body>
+</html>

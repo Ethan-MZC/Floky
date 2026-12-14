@@ -1,6 +1,7 @@
 import {createRequire} from 'node:module';
 import {generators} from 'openid-client';
 import {check,digest,id,logSnapshot} from './log.mjs';
+import {lookupSnapshot,mailSnapshot} from './draft.mjs';
 const require=createRequire(import.meta.url);
 const {Connector}=require('@servicenow/sdk-api/connector');
 const {LazyCredential}=require('@servicenow/sdk-api/credentials');
@@ -51,7 +52,7 @@ export async function requireAdmin(c,t) {
   const roles=await query(c,'sys_user_has_role','user='+user+'^role.name=admin','user,role.name,state');
   check(roles.some(x=>x.user===user && x['role.name']==='admin' && x.state==='active'),'admin');
 }
-export async function inspect(t,setId) {
+export async function inspect(t,setId,kind) {
   const alias=aliasFor(t),entry=(await auth.fetchCredentials()).get(alias);
   check(entry?.instanceUrl===t.origin && entry.type==='oauth','login');
   const c=new Connector(await auth.credentialProvider(alias));
@@ -63,9 +64,14 @@ export async function inspect(t,setId) {
     f.active==='false' && f.status==='draft' && f.run_as==='user','ineligible');
   const record='sys_hub_flow_'+t.flow;
   check(!(await q('sys_claim','metadata_update_name='+record,'sys_id')).length,'ineligible');
-  const defs=await q('sys_hub_action_type_snapshot','sys_id='+logSnapshot,'sys_id,parent_action,parent_action.name,parent_action.sys_scope');
-  check(defs.length===1 && defs[0].sys_id===logSnapshot && defs[0]['parent_action.sys_scope']==='global' &&
-    defs[0]['parent_action.name']==='Log','unsupported');
+  const expected=kind==='notify_existing'?[[lookupSnapshot,'Look Up Record'],[mailSnapshot,'Send Email']]:
+    kind==='incident_created'?[]:[[logSnapshot,'Log']];
+  const defs=await Promise.all(expected.map(async ([key,name])=>{
+    const rows=await q('sys_hub_action_type_snapshot','sys_id='+key,'sys_id,parent_action,parent_action.name,parent_action.sys_scope');
+    check(rows.length===1 && rows[0].sys_id===key && rows[0]['parent_action.sys_scope']==='global' &&
+      rows[0]['parent_action.name']===name,'unsupported');
+    return rows[0];
+  }));
   if(setId!==undefined)check(id(setId),'set');
   const sets=await q('sys_update_set','application=global^state=in progress'+(setId?'^sys_id='+setId:'^ORDERBYname'),
     'sys_id,name,application,state',500);

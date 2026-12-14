@@ -763,6 +763,12 @@ globalThis.flokyStudioBuild=async function(plan,flowUrl,name,reportStage=false) 
     requireState(!doc.defaultView.flokyBuilding &&
       !one(doc,'[role=dialog][aria-modal=true],dialog[open],.select2-drop-active,#action-picker-search-input,#flow_action_btnDone,#flow_trigger_btn_done'));
     if(plan.operation==='inspect_core') return 'ready';
+    if(plan.operation==='refresh_saved'){
+      // Stay in the exact, clean editor document checked by guard(). In a
+      // Studio shell this reloads the Flow frame, leaving sibling tabs alone.
+      doc.defaultView.location.reload();
+      return 'refreshing';
+    }
     if(plan.operation==='create_draft') return !trigger() && !headers().length?'created':'partial';
     owner=doc.defaultView;owner.flokyBuilding=true;
     if(plan.operation==='core') {
