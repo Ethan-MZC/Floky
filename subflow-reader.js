@@ -1,5 +1,5 @@
 // Runs in the Studio document's MAIN world. The session header stays here.
-// Only return displayable definition fields. Never run expressions or request execution records.
+// Never run expressions. Execution metadata is fetched only for an explicit review request.
 async function readSubflow(flow,part,expected) {
   const sysId=/^[a-f0-9]{32}$/i,uiId=/^[\w-]{1,128}$/;
   if(!sysId.test(flow)) return {error:'subflowMissing'};
@@ -30,6 +30,197 @@ async function readSubflow(flow,part,expected) {
     return list;
   }
   const sensitive=/password|passwd|secret|token|credential|private[ _-]?key|api[ _-]?key|authorization|encrypted|securestring|비밀번호|암호/i;
+  // Saved-flow review stays read-only and local. Extract references from stored
+  // values, never labels, display text, scripts, or the serialized parameter schema.
+  const review=part==='review';
+  // Only send a small, typed predicate vocabulary across the document boundary.
+  // An unsupported clause invalidates the whole expression (including OR and NQ).
+  function predicates(raw,triggerFilter=false) {
+    if(typeof raw!=='string' || raw.length>2048) return null;
+    const clauses=raw.trim().replace(/\^EQ$/,'').split('^');
+    if(clauses.length>12) return null;
+    const result=[];
+    for(const clause of clauses) {
+      const expression=triggerFilter?clause.replace(/^(priority|assigned_to|assignment_group(?:\.manager)?|active)(?=ISNOTEMPTY|ISEMPTY|!=|=)/,'{{trigger.current.$1}}'):clause;
+      const match=/^\{\{(trigger|Created_1)\.current\.(priority|assigned_to|assignment_group(?:\.manager)?|active)\}\}(ISNOTEMPTY|ISEMPTY|!=|=)([1-5]|true|false)?$/.exec(expression);
+      if(!match) return null;
+      const [,source,field,op,arg]=match;
+      if(field==='priority' || field==='active') {
+        if(!['=','!='].includes(op) || !(field==='priority'?/^[1-5]$/:/^(true|false)$/).test(arg)) return null;
+        result.push({source,field,op,value:field==='priority'?Number(arg):arg==='true'});
+      } else {
+        if(arg || !['ISEMPTY','ISNOTEMPTY'].includes(op)) return null;
+        result.push({source,field,op:'=',value:op==='ISNOTEMPTY'});
+      }
+    }
+    return result;
+  }
+  function effectOf(row) {
+    const name=value(row['action_type_parent.internal_name']) || display(row.action_type_parent) || display(row.action_type);
+    const key=name.toLowerCase().replace(/[ _-]/g,'');
+    if(['sendemail','이메일보내기'].includes(key)) return 'mail';
+    if(['log','로그'].includes(key)) return 'log';
+    if(['lookuprecord','lookuprecords','레코드조회'].includes(key)) return 'lookup';
+    return 'other';
+  }
+  const fingerprint=async data=>{
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data)));
+    return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+  };
+  // Allow only typed comparisons against outputs. Keep arbitrary constants,
+  // scripts, labels and identifiers used as literal values in the document.
+  const choices=new Map();
+  function choice(value) {
+    if(!choices.has(value)) choices.set(value,'@'+(choices.size+1));
+    return choices.get(value);
+  }
+  function outputTests(raw) {
+    if(typeof raw!=='string' || raw.length>2048) return;
+    const parts=raw.trim().replace(/\^EQ$/,'').split(/(\^NQ|\^OR|\^)/);
+    if(parts.length>23) return;
+    const tests=[];
+    for(let i=0;i<parts.length;i+=2) {
+      const match=/^\{\{([\w-]{1,128})\.([\w-]{1,128})\}\}(!=|>=|<=|=|>|<)(-?\d{1,8}|[a-zA-Z][\w -]{0,63})$/.exec(parts[i]);
+      if(!match) return;
+      const [,source,output,op,arg]=match;
+      if(sensitive.test(source+' '+output) || sysId.test(output) || ['Created_1','trigger'].includes(source)) return;
+      const number=/^-?\d+$/.test(arg);
+      if(!number && !['=','!='].includes(op) || sensitive.test(arg) || sysId.test(arg)) return;
+      tests.push({source,output,op,value:number?Number(arg):arg==='true'?true:arg==='false'?false:choice(arg),
+        join:i?parts[i-1]:'^NQ'});
+    }
+    return tests;
+  }
+  // Only check typed configuration already named by this saved definition.
+  // An inaccessible record never proves absence. No arbitrary script execution.
+  const configReads=new Map();
+  async function configuration(kind,key) {
+    const cache=kind+'|'+key;
+    if(configReads.has(cache)) return configReads.get(cache);
+    if(!review || configReads.size>=8 || location.href!==expected.url) return;
+    const read=(async()=>{
+      try {
+        if(kind==='property') {
+          const defs=await rows('sys_properties','name='+key,'name,type');
+          if(defs.length!==1 || value(defs[0].name)!==key) return 'unavailable';
+          if(!/^(boolean|true_false|string)$/i.test(value(defs[0].type))) return 'type';
+          const matched=await rows('sys_properties','name='+key+'^valueINtrue,false,1,0','name,value');
+          if(matched.length===1 && value(matched[0].name)===key && /^(true|false|1|0)$/i.test(value(matched[0].value)))
+            return /^(true|1)$/i.test(value(matched[0].value));
+          return 'value';
+        } else {
+          const groups=await rows('sys_user_group','sys_id='+key,'sys_id,active');
+          if(groups.length===1 && value(groups[0].sys_id)===key && /^(true|false|1|0)$/.test(value(groups[0].active)))
+            return /^(true|1)$/.test(value(groups[0].active));
+        }
+      } catch { /* retain a separate runtime check when permission is absent */ }
+    })();
+    configReads.set(cache,read);return read;
+  }
+  async function reviewInputs(list,expression='',context='') {
+    const inputs=[],seen=new Set();
+    let partial=false,total=0,protectedRefs=0;
+    async function inspect(item) {
+      const p=item?.parameter || {},name=item?.name || p.name;
+      if(typeof name!=='string' || !uiId.test(name) || seen.has(name) ||
+          /script/i.test(p.type || item.type) ||
+          item.transform || item.variable || item.children?.length || !Object.hasOwn(item,'value')) {
+        partial=true;return;
+      }
+      seen.add(name);
+      const raw=item.value;
+      const active=item.scriptActive===true || item.scriptActive==='true';
+      if(p.sensitive || item.sensitive || sensitive.test([name,item.label,item.type,p.label,p.type,p.typeLabel].join(' '))) {
+        // Only expose a count. No protected name, ID, value or digest.
+        const pill=typeof raw==='string' && /^\{\{([\w-]{1,128})\.[\w.-]{1,128}\}\}$/.exec(raw);
+        if(context==='action' && p.type==='reference' && p.mandatory===true && !active &&
+           typeof raw==='string' && (sysId.test(raw) || pill)) {
+          protectedRefs++;
+          if(pill) inputs.push({name:'[protected '+protectedRefs+']',refs:[{source:pill[1],output:'…'}],redacted:true});
+        }
+        else partial=true;
+        return;
+      }
+      if(item.scriptActive && item.scriptActive!=='false') {
+        const script=item.script?.[name],code=typeof item.script==='string'?item.script:script?.script;
+        const body=typeof code==='string' && code.length<=8000?code.replace(/^(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n\u2028\u2029]*)*/,''):null;
+        if(!context || !active || typeof body!=='string' || body.length>4096 ||
+            [false,'false'].includes(script?.scriptActive)) {partial=true;return;}
+        const prop=/^\s*return[ \t]+gs\.getProperty\(\s*(['"])([a-zA-Z][\w.-]{0,127})\1\s*\)\s*;?\s*$/.exec(body);
+        const path=/^\s*return[ \t]+fd_data\.trigger\.current\.([a-z][a-z0-9_]*)\.(toString|getRefRecord)\(\s*\)\s*;?\s*$/.exec(body);
+        const input={name,refs:[],digest:await fingerprint([p.type,body])};
+        if(context==='assignment' && p.type==='boolean' && prop && !sensitive.test(prop[2])) {
+          input.property=true;
+          const result=await configuration('property',prop[2]);
+          if(typeof result==='boolean') input.boolean=result;
+          else input.reason=result;
+        } else if(p.type==='reference' && path && !sensitive.test(path[1])) {
+          input.refs.push({source:'trigger',output:'current.'+path[1]});input.scriptRef=path[2];
+        } else {partial=true;return;}
+        inputs.push(input);return;
+      }
+      if(raw!==null && !['string','number','boolean'].includes(typeof raw) ||
+          typeof raw==='string' && /javascript:|fd_script:|\$\{|^\s*(?:function\s*\(|\[Script\]|•+$)/i.test(raw)) {partial=true;return;}
+      const refs=[];
+      const rule=context==='action' && p.type==='approval_rules' && typeof raw==='string' &&
+        /^(?:ApprovesRejects|Approves|Rejects)(?:Any|All|Res)G\[\{\{static\.([a-f\d]{32})\}\}\]$/.exec(raw);
+      if(rule) {
+        inputs.push({name,refs,group:true,active:await configuration('group',rule[1]),digest:await fingerprint(raw)});
+        return;
+      }
+      if(p.type==='schedule_date_time' && typeof raw==='string' && raw.startsWith('{') && raw.length<4096) {
+        try {
+          const schedule=JSON.parse(raw);
+          if(!Array.isArray(schedule) && !raw.replace(/"\{\{\}\}"/g,'""').includes('{{') &&
+              !sensitive.test(raw) && !/script|transform/i.test(raw) && Object.keys(schedule).length &&
+              Object.values(schedule).every(v=>v==null || ['boolean','string','number'].includes(typeof v))) {
+            inputs.push({name,refs,schedule:true,digest:await fingerprint([p.type,schedule])});return;
+          }
+          partial=true;return;
+        } catch {partial=true;return;}
+      }
+      if(typeof raw==='string') {
+        const rest=raw.replace(/\{\{([\w-]{1,128})\.([\w-]+(?:\.[\w-]+)*)\}\}/g,(_,source,output)=>{
+          if(++total>500 || output.length>240 || output.split('.').some(part=>sysId.test(part)) ||
+              sensitive.test(source+' '+output)) partial=true;
+          else refs.push({source,output});
+          return '';
+        });
+        if(rest.includes('{{') || rest.includes('}}')) partial=true;
+      }
+      const required=p.mandatory===true || p.required===true;
+      const missing=required && (raw==null || typeof raw==='string' && !raw.trim()) &&
+        !item.displayValue && p.defaultValue==null && item.defaultValue==null;
+      const input={name,refs,missing,digest:await fingerprint([p.type,raw,required])};
+      // Compare only plain text fields with a stable wire representation.
+      // The digest is scoped to this Flow and never persisted or sent to an agent.
+      if(['ah_subject','log_message'].includes(name) && typeof raw==='string' && raw.trim() &&
+          !raw.includes('{{') && !raw.includes('}}') && !sensitive.test(raw))
+        input.literal=await fingerprint([flow,name,raw]);
+      if(name==='condition') {
+        input.clauses=predicates(raw);
+        if(context==='logic' && !input.clauses) input.tests=outputTests(raw);
+      }
+      if(context==='assignment' && p.type==='boolean' && /^(true|false|1|0)$/.test(String(raw)))
+        input.boolean=/^(true|1)$/.test(String(raw));
+      if(refs.length===1 && typeof raw==='string' && raw.trim()==='{{'+refs[0].source+'.'+refs[0].output+'}}') {
+        input.direct=true;
+        if(['boolean','integer','number','reference','string'].includes(p.type)) input.type=p.type;
+      }
+      inputs.push(input);
+    }
+    if(list.length>500) return {inputs,partial:true};
+    for(const item of list) await inspect(item);
+    if(expression) {
+      const condition=list.find(i=>(i?.name || i?.parameter?.name)==='condition');
+      if(!condition) await inspect({name:'condition',value:expression});
+      else if(condition.value!==expression) {
+        partial=true;
+        for(const input of inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;}
+      }
+    }
+    return {inputs,partial,...(protectedRefs?{protectedRefs}:{})};
+  }
   function details(row,list) {
     const inputs=[];
     function add(label,raw,condition=false,hidden=false,template=false) {
@@ -69,6 +260,282 @@ async function readSubflow(flow,part,expected) {
   const headers={Accept:'application/json'};
   if(window.g_ck) headers['X-UserToken']=window.g_ck;
   const signal=AbortSignal.timeout(15000);
+  // Comparing two snapshots is optional. Some Studio documents have no g_user.
+  async function reviewUser() {
+    const user=window.g_user?.userID;
+    if(sysId.test(user)) return user;
+    try {
+      const r=await fetch(location.origin+'/api/now/ui/user/current_user',
+        {headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal});
+      const id=r.ok && (await r.json())?.result?.user_sys_id;
+      if(sysId.test(id)) return id;
+    } catch { /* Still allow an independent read-only review. */ }
+  }
+  // A current record is an L3 example, never evidence of a historical execution.
+  // Build every query here. Neither a prompt nor the model can supply a field or filter.
+  async function incidents() {
+    const user=await reviewUser(),{number,priority,audience,guards=[]}=expected;
+    const same=async()=>user && await fingerprint([location.origin,user])===expected.account &&
+      user===await reviewUser() && location.href===expected.url;
+    if(!await same() || typeof number!=='string' || number && !/^INC\d{4,16}$/.test(number) ||
+        !Number.isInteger(priority) || priority<0 || priority>5 ||
+        !['any','assigned','fallback'].includes(audience)) throw Error('invalid');
+    const triggers=await rows('sys_hub_trigger_instance_v2','flow='+flow,'flow,sys_id,trigger_definition,trigger_inputs');
+    const trigger=triggers[0];
+    if(triggers.length!==1 || value(trigger.flow)!==flow || !sysId.test(value(trigger.sys_id))) throw Error('trigger');
+    const list=await parameters(value(trigger.trigger_inputs));
+    const tables=list.filter(i=>['table','table_name'].includes(i.name || i.parameter?.name));
+    const {inputs,partial}=await reviewInputs(list);
+    if(partial || tables.length!==1 || tables[0].value!=='incident' ||
+       await fingerprint([value(trigger.sys_id),value(trigger.trigger_definition),inputs])!==expected.trigger ||
+       !await same()) throw Error('stale');
+    const fields=['number','priority'];
+    if(audience!=='any' || guards.includes('assigned_to')) fields.push('assigned_to');
+    if(audience!=='any') fields.push('assigned_to.email');
+    const manager=audience==='fallback' || guards.includes('assignment_group.manager');
+    if(manager || guards.includes('assignment_group')) fields.push('assignment_group');
+    if(manager) fields.push('assignment_group.manager');
+    if(audience==='fallback') fields.push('assignment_group.manager.email');
+    if(guards.includes('active')) fields.push('active');
+    const base=priority?'priority='+priority:'priorityIN1,2,3,4,5';
+    const filters=number?['number='+number]:audience==='any'?[base]:[
+      base+'^assigned_toISNOTEMPTY',
+      ...audience==='assigned'?[base+'^assigned_toISEMPTY']:[
+        base+'^assigned_toISEMPTY^assignment_group.managerISNOTEMPTY',
+        base+'^assigned_toISEMPTY^assignment_groupISNOTEMPTY^assignment_group.managerISEMPTY',
+        base+'^assigned_toISEMPTY^assignment_groupISEMPTY']
+    ];
+    if(!number && priority) filters.push('priority!='+priority);
+    const samples=[],seen=new Set();
+    for(const filter of filters) {
+      const params=new URLSearchParams({sysparm_query:filter+'^ORDERBYDESCsys_updated_on',sysparm_fields:fields.join(','),
+        sysparm_limit:number?'2':'1',sysparm_display_value:'false',sysparm_exclude_reference_link:'true'});
+      const response=await fetch(location.origin+'/api/now/table/incident?'+params,
+        {headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal});
+      if(!response.ok) throw Error('lookup');
+      const data=(await response.json()).result;
+      if(!Array.isArray(data) || data.length>1 || !await same()) throw Error('invalid');
+      const r=data[0];
+      if(!r) continue;
+      if(typeof r.number!=='string' || !/^INC\d{4,16}$/.test(r.number) || number && r.number!==number) throw Error('number');
+      if(seen.has(r.number)) continue;
+      seen.add(r.number);
+      const facts={};
+      if(/^[1-5]$/.test(value(r.priority))) facts.priority=Number(value(r.priority));
+      if(fields.includes('active') && /^(true|false)$/.test(value(r.active))) facts.active=value(r.active)==='true';
+      for(const field of ['assigned_to','assignment_group','assignment_group.manager']) {
+        if(!fields.includes(field) || !Object.hasOwn(r,field)) continue;
+        if(r[field]==='') facts[field]=false;
+        else if(sysId.test(value(r[field]))) facts[field]=true;
+      }
+      if(facts.assignment_group===false) facts['assignment_group.manager']=false;
+      const role=facts.assigned_to===true?'assigned_to':
+        facts.assigned_to===false && facts['assignment_group.manager']?'assignment_group.manager':null;
+      const email=role && r[role+'.email'];
+      const contact=!role || typeof email!=='string'?'unknown':email===''?'empty':
+        /^[^\s@,;<>*]+@[^\s@,;<>*]+$/.test(email.trim())?'present':'unknown';
+      samples.push({number:r.number,facts,contact});
+    }
+    return {samples};
+  }
+  // Only list context identifiers, timestamps and states. Resolve details for
+  // one selected test in this Flow. Raw inputs, records, logs and errors stay
+  // inside the current Studio document, even when an endpoint changes shape.
+  async function executions() {
+    const user=await reviewUser();
+    const same=async()=>user && await fingerprint([location.origin,user])===expected?.account &&
+      user===await reviewUser() && location.href===expected.url;
+    if(!user || location.href!==expected?.url ||
+       await fingerprint([location.origin,user])!==expected.account) throw Error('stale');
+    const detail=part==='reviewRun',id=expected.id;
+    if(detail && (typeof id!=='string' || !sysId.test(id))) throw Error('context');
+    const params=new URLSearchParams({sysparm_query:'flow='+flow+(detail?'^sys_id='+id:'^ORDERBYDESCsys_created_on'),
+      sysparm_fields:'sys_id,flow,state,sys_created_on',sysparm_limit:detail?'2':'15',
+      sysparm_display_value:'false',sysparm_exclude_reference_link:'true'});
+    async function get(path) {
+      const r=await fetch(location.origin+path,{headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal});
+      if(!r.ok || Number(r.headers?.get('content-length'))>8000000) throw Error('lookup');
+      return (await r.json()).result;
+    }
+    const status=v=>{
+      const s=value(v).toUpperCase().replace(/[ -]/g,'_');
+      if(['COMPLETE','COMPLETED'].includes(s)) return 'complete';
+      if(['SKIPPED','NOT_RUN','NOT_EXECUTED'].includes(s)) return 'skipped';
+      if(['ERROR','FAILED','CANCELLED','CANCELED'].includes(s)) return 'failed';
+      if(['IN_PROGRESS','WAITING','QUEUED','PAUSED','RUNNING'].includes(s)) return 'pending';
+      return 'unknown';
+    };
+    const records=await get('/api/now/table/sys_flow_context?'+params);
+    if(!Array.isArray(records) || records.length>15) throw Error('context');
+    const contexts=records.map(r=>{
+      const key=value(r.sys_id),created=value(r.sys_created_on);
+      if(!sysId.test(key) || value(r.flow)!==flow || !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(created))
+        throw Error('context');
+      return {id:key,created,state:status(r.state)};
+    });
+    if(new Set(contexts.map(c=>c.id)).size!==contexts.length || !await same()) throw Error('stale');
+    if(!detail) return {contexts};
+    const run=contexts[0];
+    if(contexts.length!==1 || run.id!==id) throw Error('context');
+    if(!['complete','failed'].includes(run.state)) return {error:'runPending'};
+    const result=await get('/api/now/processflow/operations/flow/context/'+id);
+    if(!await same()) throw Error('stale');
+    const context=result?.flowContext,report=result?.flowReport;
+    if(!context || !(context.isTestRun===true || context.isTestRun==null &&
+      context.executionSource?.callingSource==='TEST_BUTTON')) return {error:'runTestOnly'};
+    if(!report?.operationsCore) return {error:'runNoReport'};
+    if(value(report.operationsCore.context)!==id || context.flowId && context.flowId!==flow ||
+        status(context.state)!==run.state ||
+        status(report.operationsCore.state)!==run.state ||
+        report.flowId && result.flow?.id && report.flowId!==result.flow.id) throw Error('mismatch');
+    const inputs=report.operationsInput?.data || {};
+    const current=inputs.current?.value;
+    const getValue=path=>{
+      const direct=inputs['current.'+path];
+      if(direct && Object.hasOwn(direct,'value')) return direct.value;
+      let v=current;
+      for(const field of path.split('.')) v=v?.[field];
+      return v && typeof v==='object' && Object.hasOwn(v,'value')?v.value:v;
+    };
+    const facts={},priority=getValue('priority'),active=getValue('active');
+    if(/^[1-5]$/.test(String(priority))) facts.priority=Number(priority);
+    if(['true','false'].includes(String(active))) facts.active=String(active)==='true';
+    for(const field of ['assigned_to','assignment_group','assignment_group.manager']) {
+      const v=getValue(field);
+      if(v==='' || v===null) facts[field]=false;
+      else if(typeof v==='string' && sysId.test(v) || sysId.test(v?.sys_id)) facts[field]=true;
+    }
+    if(facts.assignment_group===false) facts['assignment_group.manager']=false;
+    const address=v=>typeof v==='string' && /^[^\s@,;<>*]+@[^\s@,;<>*]+$/.test(v.trim())?v.trim().toLowerCase():null;
+    const assigned=address(getValue('assigned_to.email')),manager=address(getValue('assignment_group.manager.email'));
+    // Studio can combine action and logic operations under snapshot sys_ids.
+    // Only the matching immutable snapshot can supply missing condition inputs.
+    const snapshot=report.flowId;
+    const frozen=sysId.test(snapshot) && snapshot!==flow && result.flow?.id===snapshot;
+    const definitions=new Map(),steps=[],reported=new Set();
+    for(const [type,list] of [
+      ['action',result.flow?.actionInstances],['subflow',result.flow?.subflowInstances || result.flow?.subFlowInstances],
+      ['logic',result.flow?.flowLogicInstances || result.flow?.logicInstances]
+    ]) {
+      if(!Array.isArray(list)) continue;
+      if(list.length>10000) throw Error('format');
+      for(const def of list) {
+        if(!def?.id) continue;
+        const ids=[def.uiUniqueIdentifier,def.uiId,def.ui_id].filter(Boolean);
+        if(definitions.has(def.id) || new Set(ids).size>1) throw Error('duplicate');
+        definitions.set(def.id,{type,def,ui:ids[0]});
+      }
+    }
+    function snapshotInput(def,name) {
+      if(!frozen || !Array.isArray(def?.inputs) || def.inputs.length>500) return null;
+      const list=def.inputs.filter(i=>(i?.name || i?.parameter?.name)===name);
+      const input=list[0];
+      if(list.length!==1 || input.scriptActive && input.scriptActive!=='false' ||
+        input.transform || input.variable || input.children?.length || typeof input.value!=='string') return null;
+      return input.value;
+    }
+    const snapshotGuard=def=>predicates(snapshotInput(def,'condition'));
+    // Some Studio versions expose only the evaluated predicate. Keep this
+    // evidence distinct from trigger record fields and never return its text.
+    function guardFact(condition,tests) {
+      if(!frozen || tests?.length!==1 || typeof condition?.evaluated!=='boolean') return;
+      const {field,value:arg,op}=tests[0];
+      const passed=condition.evaluated;
+      if(field==='priority') {
+        const raw=condition.displayValue;
+        const match=typeof raw==='string' && /^([1-5])(?: - [^=!\r\n^]{1,80})?(!?=)([1-5])$/.exec(raw);
+        if(match && match[2]===op && Number(match[3])===arg) {
+          const priority=Number(match[1]);
+          if(((priority===arg)===(op==='='))!==passed) throw Error('mismatch');
+          return {field,value:priority};
+        }
+      } else if(typeof arg==='boolean') return {field,value:(op==='=')===passed?arg:!arg};
+    }
+    for(const [group,collection] of [
+      ['action',report.actionOperationsReports],['subflow',report.subflowOperationsReports],
+      ['logic',report.flowLogicOperationsReports || report.logicOperationsReports]
+    ]) {
+      if(!collection) continue;
+      if(typeof collection!=='object' || Array.isArray(collection) || Object.keys(collection).length>10000) throw Error('format');
+      for(const [key,entry] of Object.entries(collection)) {
+        if(!uiId.test(key) || !entry?.operationsCore || reported.has(key) ||
+          entry.instanceReference && entry.instanceReference!==key) throw Error('format');
+        reported.add(key);
+        const {def,ui,type=group}=definitions.get(key) || {};
+        if(type!==group && !(frozen && group==='action' && type==='logic')) throw Error('mismatch');
+        const state=entry.operationsCore.error && type!=='logic'?'failed':status(entry.operationsCore.state);
+        const data=entry.operationsInput?.data;
+        const to=address((data?.ah_to || data?.to)?.value);
+        const recipient=!to || assigned && assigned===manager?'unknown':to===assigned?'assigned':
+          to===manager?'manager':assigned && manager?'other':'unknown';
+        const literals={};
+        if(state==='complete') for(const name of ['ah_subject','log_message']) {
+          const input=data?.[name],raw=input?.value;
+          // On the PDI even executed actions have inputUsed=false. Accept
+          // a literal only when the snapshot and both runtime values agree.
+          const corroborated=frozen && input?.displayValue===raw && snapshotInput(def,name)===raw;
+          if((input?.inputUsed!==false || corroborated) && typeof raw==='string' && !sensitive.test(raw) &&
+              !/\{\{|\}\}|^\s*(?:\[Script\]|[•*]+$)|javascript:|fd_script:/i.test(raw))
+            literals[name]=await fingerprint([flow,name,raw]);
+        }
+        const step={key,type,ui:typeof ui==='string' && uiId.test(ui)?ui:null,state,recipient,literals};
+        if(type==='action' && state==='complete' && to && recipient==='unknown' && !assigned && !manager) {
+          const binding=snapshotInput(def,'ah_to')?.trim();
+          const match=binding && /^\{\{(Created_1|trigger)\.current\.(assigned_to|assignment_group\.manager)\.email\}\}$/.exec(binding);
+          if(match) step.route=match[2]==='assigned_to'?'assigned':'manager';
+        }
+        if(type==='logic') {
+          // A runtime value like "4 - Low=4" is not the configured expression.
+          const input=data?.condition;
+          const configured=input?.configurationValue ?? input?.configuredValue ?? input?.configValue;
+          step.conditions=predicates(configured);
+          if(!step.conditions && typeof configured==='string' && configured.length<2048) {
+            const plain=configured.replace(/&#(?:x3d|61);/gi,'=');
+            const m=/^(?:Trigger - Record Created➛(?:Incident Record|\.\.\.)➛|Incident Record > )Priority(!?=)([1-5])$/.exec(plain);
+            if(m) step.conditions=[{source:'Created_1',field:'priority',op:m[1],value:Number(m[2])}];
+          }
+          if(configured==null) step.conditions=snapshotGuard(def);
+          if(state==='complete') step.guardFact=guardFact(input,step.conditions);
+        }
+        steps.push(step);
+      }
+    }
+    // Some reports omit logic inputs. Only use an explicitly identified execution
+    // snapshot, never the mutable draft, to recover its configured conditions.
+    if(frozen) for(const [key,{type,def,ui}] of definitions) {
+      if(type!=='logic' || reported.has(key) || !uiId.test(ui || '') || !uiId.test(key)) continue;
+      const conditions=snapshotGuard(def);
+      if(conditions) steps.push({key,ui,type,conditions,state:'unknown'});
+    }
+    if(frozen && !steps.some(s=>s.type==='logic' && s.conditions)) {
+      let saved;
+      try {
+        saved=await rows('sys_hub_flow_logic_instance_v2','flow='+snapshot,
+          'flow,sys_id,ui_id,condition,values',true);
+      } catch { /* Lack of snapshot read access leaves guards unverified. */ }
+      const mapped=new Set();
+      for(const item of saved || []) {
+        const key=value(item.sys_id),ui=value(item.ui_id);
+        if(value(item.flow)!==snapshot || !sysId.test(key) || !uiId.test(ui) || mapped.has(ui)) throw Error('snapshot');
+        mapped.add(ui);
+        let conditions;
+        try {
+          const list=await parameters(value(item.values));
+          const {inputs,partial}=await reviewInputs(list,value(item.condition));
+          if(!partial) conditions=inputs.find(i=>i.name==='condition')?.clauses;
+        } catch {continue;}
+        if(!conditions) continue;
+        const existing=steps.find(s=>s.type==='logic' && (s.key===key || s.ui===ui));
+        if(existing) {
+          if(existing.ui && existing.ui!==ui) throw Error('snapshot');
+          existing.conditions=conditions;existing.ui=ui;
+        } else steps.push({key,ui,type:'logic',conditions,state:'unknown'});
+      }
+    }
+    if(!await same()) throw Error('stale');
+    return {execution:{...run,facts,steps,flow,account:expected.account,
+      iterations:!!Object.keys(report.iterationOperationsReports || {}).length}};
+  }
   async function rows(table,query,fields,optional=false) {
     const result=[];
     for(;;) {
@@ -88,6 +555,9 @@ async function readSubflow(flow,part,expected) {
   }
   try {
     const query='flow='+flow;
+    if(part==='reviewRuns' || part==='reviewRun') return await executions();
+    if(part==='reviewIncidents') return await incidents();
+    if(review && expected?.url!==location.href) throw Error('stale');
     if(part==='calls' || part==='legacyCalls') {
       // Resolve all call sites in one pass. Equal labels need not mean equal definitions.
       const table=part==='calls'?'sys_hub_sub_flow_instance_v2':'sys_hub_sub_flow_instance';
@@ -110,33 +580,66 @@ async function readSubflow(flow,part,expected) {
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([value(r.trigger_definition),list])));
       return {flow,trigger:{event:'created',table:'incident',digest:Array.from(new Uint8Array(hash)).join('-')}};
     }
+    const account=review?await reviewUser():undefined;
     const components=await rows('sys_hub_flow_component',query,'sys_class_name,ui_id,flow');
+    let trigger=null;
+    if(review) {
+      const records=await rows('sys_hub_trigger_instance_v2',query,'flow,sys_id,sys_updated_on,trigger_definition,trigger_inputs');
+      if(records.length>1 || records.some(r=>value(r.flow)!==flow)) throw Error('trigger');
+      if(records.length) {
+        const r=records[0],raw=value(r.trigger_inputs);
+        trigger={partial:true,updated:value(r.sys_updated_on)};
+        if(raw && sysId.test(value(r.trigger_definition))) {
+          try {
+            const list=await parameters(raw);
+            const tables=list.filter(i=>['table','table_name'].includes(i.name || i.parameter?.name));
+            const created=/^(?:Record )?Created$/i.test(display(r.trigger_definition)) &&
+              tables.length===1 && /^[a-z][a-z0-9_]*$/.test(tables[0].value);
+            const {inputs,partial}=await reviewInputs(list);
+            trigger={created,updated:value(r.sys_updated_on),incident:tables.length===1 && tables[0].value==='incident',
+              digest:await fingerprint([value(r.sys_id),value(r.trigger_definition),inputs]),
+              partial:partial || !sysId.test(value(r.sys_id)) || inputs.some(i=>i.missing || i.refs.length)};
+            // An empty condition builder can serialize just the query terminator.
+            const filters=list.filter(i=>['condition','conditions','filter_conditions','encoded_query'].includes(i.name || i.parameter?.name) &&
+              i.value!=null && !(typeof i.value==='string' && /^(?:\^EQ)?$/.test(i.value.trim())));
+            if(filters.length) trigger.filter=filters.length===1 && !partial?predicates(filters[0].value,true):null;
+          } catch { /* The diagram may still have verifiable action inputs. */ }
+        }
+      }
+    }
     const tables=new Set(components.map(row=>value(row.sys_class_name)));
     const fields={
       sys_hub_action_instance_v2:'action_type_parent,action_type,action_type_parent.internal_name',
       sys_hub_action_instance:'action_type',
       sys_hub_flow_logic_instance_v2:'logic_definition',
       sys_hub_flow_logic:'logic_definition',
-      sys_hub_sub_flow_instance_v2:'subflow',
+      sys_hub_sub_flow_instance_v2:review?'subflow,subflow_inputs':'subflow',
       sys_hub_sub_flow_instance:'subflow'
     };
+    const models=new Map();
     const parts=await Promise.all([...tables].map(async table=>{
       if(!Object.hasOwn(fields,table)) throw new Error('unknown component');
-      const records=await rows(table,query,'flow,ui_id,parent_ui_id,order,comment,display_text,'+fields[table]+
+      const records=await rows(table,query,(review?'sys_id,sys_updated_on,':'')+'flow,ui_id,parent_ui_id,order,comment,display_text,'+fields[table]+
         (table.endsWith('_v2')?',values':'')+(table.includes('_logic')?',condition':''));
       // A V2 instance can reference a published snapshot with no explicit
       // action_type_parent. Resolve its definition by ID, never by display name.
       const parents=new Map();
-      if(part==='core' && table==='sys_hub_action_instance_v2') {
+      if((part==='core' || review && expected.schema) && table==='sys_hub_action_instance_v2') {
         const ids=[...new Set(records.filter(r=>!value(r.action_type_parent))
           .map(r=>value(r.action_type)).filter(id=>sysId.test(id)))];
         for(let i=0;i<ids.length;i+=50) {
           const batch=ids.slice(i,i+50);
-          const snapshots=await rows('sys_hub_action_type_snapshot','sys_idIN'+batch.join(','),
-            'sys_id,parent_action,parent_action.internal_name',true);
+          let snapshots;
+          try {
+            snapshots=await rows('sys_hub_action_type_snapshot','sys_idIN'+batch.join(','),
+              'sys_id,parent_action,parent_action.internal_name',true);
+          } catch(e) {if(review) continue;throw e;}
           for(const snapshot of snapshots) {
             const id=value(snapshot.sys_id),parent=value(snapshot.parent_action);
-            if(!batch.includes(id) || parents.has(id) || !sysId.test(parent)) throw Error('snapshot');
+            if(!batch.includes(id) || parents.has(id) || !sysId.test(parent)) {
+              if(review) {parents.set(id,null);continue;}
+              throw Error('snapshot');
+            }
             parents.set(id,{parent,internal:value(snapshot['parent_action.internal_name'])});
           }
         }
@@ -150,9 +653,31 @@ async function readSubflow(flow,part,expected) {
         if(value(row.flow)!==flow || !uiId.test(id) || !Number.isFinite(order) || !label) throw new Error('incomplete');
         const step={id,parent:value(row.parent_ui_id),order,type,label,note:value(row.comment)};
         if(type==='subflow' && sysId.test(value(row.subflow))) step.target=value(row.subflow);
+        if(review) {
+          if(sysId.test(value(row.sys_id))) step.record=value(row.sys_id);
+          step.updated=value(row.sys_updated_on);
+          if(type==='action') step.effect=effectOf(row);
+        }
         try {
-          const raw=value(row.values),list=await parameters(raw);
-          if(part==='core') {
+          const column=review && type==='subflow' && 'subflow_inputs' in row?'subflow_inputs':'values';
+          const raw=value(row[column]),list=await parameters(raw);
+          if(review) {
+            const expression=type==='logic'?value(row.condition):'';
+            const model=value(row.action_type_parent) || parents.get(value(row.action_type))?.parent ||
+              value(row.action_type) || value(row.subflow);
+            if(sysId.test(model)) models.set(id,model);
+            if(type==='logic' && value(row.logic_definition) &&
+                value(row.logic_definition)===expected.schema?.logic?.SET_FLOW_VARIABLES)
+              step.assignment=true;
+            Object.assign(step,await reviewInputs(list,expression,step.assignment?'assignment':type));
+            if(type==='subflow' && column==='subflow_inputs' && step.target) step.callInputs=true;
+            if(type==='logic' && list.filter(i=>(i?.name || i?.parameter?.name)==='condition').length>1)
+              for(const input of step.inputs) if(input.name==='condition') input.clauses=null;
+            if(!step.record || !table.endsWith('_v2') || !('parent_ui_id' in row) || !(column in row) ||
+                !raw && !expression) step.partial=true;
+            step.digest=await fingerprint([value(row.action_type),value(row.action_type_parent),
+              value(row.logic_definition),value(row.subflow),step.note]);
+          } else if(part==='core') {
             // Script text is transient input to the local parser. The model keeps
             // only its fingerprint, mode, type and dependency edges.
             const conditions=type==='logic'?list.filter(i=>(i.name || i.parameter?.name)==='condition'):[];
@@ -265,8 +790,10 @@ async function readSubflow(flow,part,expected) {
         }
         catch {
           if(part==='core') throw Error('Incomplete definition');
-          step.inputs=details(row,[]);step.unavailable=true;
+          if(review) {step.partial=true;step.inputs=[];}
+          else {step.inputs=details(row,[]);step.unavailable=true;}
         }
+        if(review) {delete step.note;delete step.target;delete step.label;}
         recordsForTable.push(step);
       }
       return recordsForTable;
@@ -275,6 +802,70 @@ async function readSubflow(flow,part,expected) {
     const ids=new Set(steps.map(step=>step.id));
     if(steps.length!==components.length || ids.size!==steps.length || new Set(steps.map(s=>s.order)).size!==steps.length ||
        components.some(row=>value(row.flow)!==flow || !ids.has(value(row.ui_id)))) throw new Error('changed');
+    if(review) {
+      // Join by definition and element, never by the displayed action label.
+      // Keep custom schema lookups bounded and scoped to actual producers.
+      const tests=steps.flatMap(s=>s.inputs.flatMap(i=>i.tests || []));
+      const used=new Set(tests.map(t=>t.source));
+      const schemas=new Map();
+      for(const step of steps) if(used.has(step.id) && models.has(step.id)) {
+        const id=models.get(step.id),definition=expected.schema?.actions?.[id];
+        if(step.type==='action' && definition) schemas.set(id,new Map(Object.entries(definition)));
+      }
+      await Promise.all(['action','subflow'].map(async kind=>{
+        const ids=[...new Set(steps.filter(s=>s.type===kind && used.has(s.id)).map(s=>models.get(s.id))
+          .filter(id=>id && !schemas.has(id)))];
+        if(!ids.length || ids.length>50 || !expected.schema) return;
+        try {
+          const table=kind==='action'?'sys_hub_action_output':'sys_hub_flow_output';
+          const defs=await rows(table,'modelIN'+ids.join(','),'model,element,internal_type,array,choices');
+          for(const d of defs) {
+            const id=value(d.model),name=value(d.element),raw=value(d.internal_type);
+            if(!ids.includes(id) || !uiId.test(name) || sensitive.test(name)) continue;
+            const type=(sysId.test(raw)?display(d.internal_type):raw).toLowerCase().replace(/[\s_/-]/g,'');
+            if(!schemas.has(id)) schemas.set(id,new Map());
+            const fields=schemas.get(id);
+            const field={type};
+            if(type==='choice' || type==='string') {
+              // Some PDI versions have a different action ID. Only use SDK
+              // choices as examples unless the live choice set matches too.
+              const options=Object.values(expected.schema.actions || {}).filter(a=>Object.hasOwn(a,name) && a[name].choices);
+              if(kind==='action' && options.length===1) {
+                const labels=options[0][name].choices;
+                let live=d.choices;
+                if(!Array.isArray(live)) {
+                  const raw=value(live);
+                  try {live=raw.length<=8192 && JSON.parse(raw);} catch {live=null;}
+                }
+                if(Array.isArray(live) && live.length===labels.length &&
+                   labels.every(label=>live.some(v=>value(v)===label))) field.choices=labels;
+                else field.examples=labels;
+              }
+            }
+            fields.set(name,fields.has(name) || /^(1|true)$/.test(value(d.array))?null:field);
+          }
+        } catch { /* Preserve the saved operator and mark the assumed type. */ }
+      }));
+      for(const test of tests) {
+        const schema=schemas.get(models.get(test.source)),field=schema?.get(test.output);
+        if(field) {
+          test.type=field.type;
+          if(field.choices?.length) {
+            test.choices=field.choices.map(choice);
+            test.labels=field.choices;
+          } else if(field.examples?.length && typeof test.value==='string') {
+            const examples=field.examples.map(choice);
+            if(examples.includes(test.value)) {
+              test.examples=examples;
+              test.exampleLabel=field.examples[examples.indexOf(test.value)];
+            }
+          }
+        } else if(schema) test.type='unverified';
+      }
+      if(new Set(components.map(row=>value(row.ui_id))).size!==steps.length ||
+         account && account!==await reviewUser() || location.href!==expected.url) throw Error('stale');
+      return {flow,steps,trigger,account:account && await fingerprint([location.origin,account])};
+    }
     return {flow,steps};
   } catch {return {error:'subflowFailed'};}
 }

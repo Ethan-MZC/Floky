@@ -17,8 +17,11 @@ concurrency:
 jobs:
   macos-mcp:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    timeout-minutes: 10
+    strategy:
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -26,15 +29,25 @@ jobs:
       - name: Check the packaged macOS helper without registration
         run: |
           npm ci --prefix mcp --ignore-scripts
+          npm ci --prefix mcp/sdk --ignore-scripts --include=optional
           python3 scripts/package_helper.py --target "darwin-$(node -p process.arch)"
           unzip -q dist/Floky-Helper-Mac-*.zip -d "$RUNNER_TEMP"
           export FK_MAC_SETUP="$RUNNER_TEMP/Floky-Helper/setup.mjs"
-          node --test mcp/test/codex.test.mjs mcp/test/mac-native.test.mjs
+          export FK_HELPER_SETUP="$FK_MAC_SETUP"
+          node --test mcp/test/codex.test.mjs mcp/test/mac-native.test.mjs mcp/test/helper.test.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: helper-${{ matrix.runner }}
+          path: dist/Floky-Helper-Mac-*.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
 
   windows-mcp:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -44,8 +57,23 @@ jobs:
         run: |
           npm ci --prefix mcp --ignore-scripts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix mcp/sdk --ignore-scripts --include=optional
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./mcp/install.ps1 -ExtensionId aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -Destination "$PWD/mcp/build/qa" -WithCodex -CodexPath (Get-Command node.exe).Source
-          node --test mcp/test/server.test.mjs mcp/test/codex.test.mjs
+          python scripts/package_helper.py --target win32-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m zipfile -e dist/Floky-Helper-Windows-x64.zip $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:FK_HELPER_SETUP = "$env:RUNNER_TEMP/Floky-Helper/setup.mjs"
+          node --test mcp/test/server.test.mjs mcp/test/codex.test.mjs mcp/test/helper.test.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: helper-windows
+          path: dist/Floky-Helper-Windows-x64.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
 
   verify:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
@@ -71,7 +99,7 @@ jobs:
       - name: Test release tooling and the flow reader
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
-          node --test core.test.cjs core-script.test.cjs flow-context.test.cjs local-engine.test.cjs
+          node --test core.test.cjs core-script.test.cjs flow-context.test.cjs local-engine.test.cjs flow-review.test.cjs
       - name: Package only extension files
         id: build
         env:
@@ -87,6 +115,7 @@ jobs:
           "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps chromium
           export FK_PLAYWRIGHT="$RUNNER_TEMP/qa/node_modules/playwright"
           export FK_EXTENSION="$RUNNER_TEMP/floky"
+          node helper-download.test.cjs
           node studio-builder.test.cjs
           FK_LOCALE=en node workflow-studio.test.cjs
           FK_LOCALE=ko node workflow-studio.test.cjs
@@ -108,9 +137,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: helper-*
+          path: dist
+          merge-multiple: true
       - name: Verify the tested bytes before publishing
         run: |
           test "$(python3 scripts/release.py package)" = "$DIGEST"
+          cd dist
+          for platform in Windows-x64 Mac-Apple-Silicon Mac-Intel; do
+            sha256sum --check "Floky-Helper-$platform.zip.sha256"
+          done
       - name: Publish the merge commit with release notes, ZIP and checksum
         env:
           GH_TOKEN: ${{ github.token }}
@@ -127,7 +165,7 @@ jobs:
             echo "$DIGEST  $RUNNER_TEMP/$file" | sha256sum --check
             echo "Existing release matches $tag"
           else
-            gh release create "$tag" "dist/$file" "dist/$file.sha256" --target "$GITHUB_SHA" \
+            gh release create "$tag" "dist/$file" "dist/$file.sha256" dist/Floky-Helper-*.zip dist/Floky-Helper-*.zip.sha256 --target "$GITHUB_SHA" \
               --title "Floky $VERSION" --notes-file "docs/releases/$VERSION.md" --generate-notes
           fi
 

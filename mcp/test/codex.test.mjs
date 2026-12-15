@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PassThrough} from 'node:stream';
 import {EventEmitter,once} from 'node:events';
-import {connectCodex,panelTools} from '../codex.mjs';
+import {connectCodex,panelTools,storeCodex} from '../codex.mjs';
+
+test('A stale Store path follows only the registered Codex package and architecture',()=>{
+  const root='C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1209.2770.0_x64__2p2nqsd0c76g0';
+  const updated=root.replace('1209','1212'),tail='\\app\\resources\\codex.exe';
+  const query=stdout=>()=>({status:0,stdout});
+  assert.equal(storeCodex(root+tail,p=>p===updated+tail,query(updated+'\r\n')),updated+tail);
+  assert.equal(storeCodex(root+tail,()=>true,()=>assert.fail()),root+tail);
+  for(const other of ['C:\\Temp',updated.replace('x64','arm64'),updated+'\\..',updated.replace('2p2','abc')])
+    assert.throws(()=>storeCodex(root+tail,p=>p!==root+tail,query(other)),/unavailable/);
+  assert.throws(()=>storeCodex('C:\\Temp\\codex.exe',()=>false,()=>assert.fail()),/unavailable/);
+});
 
 test('Sidebar MCP uses the same strict request and response contracts as stdio',async t=>{
   const frames=new EventEmitter();
@@ -354,4 +365,34 @@ test('One turn receives the review decision and only its own streamed answer',as
   event({method:'turn/completed',params:{threadId:'thread',turn:{id:'turn',status:'interrupted'}}});
   assert.deepEqual(seen.map(f=>f.type),['agentReady','plan','agentDelta','agentEnd']);
   assert.equal(seen[2].text,'취소');assert.equal(seen[3].state,'stopped');
+});
+
+test('Review wording uses an isolated structured turn and cannot read or change Studio',async t=>{
+  const {app,event,frames,replies}=fakeApp(),seen=[];
+  const client=await connectCodex({app,cwd:process.cwd(),post:m=>seen.push(m),fail:assert.fail});
+  t.after(()=>client.close());
+  assert.equal(seen[0].goalReview,true);
+  replies['thread/start'].thread={id:'review'};
+  const text='P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.';
+  const request=randomUUID();
+  await client.handle({type:'agentGoal',request,text,model:'one',effort:'medium',data:{number:'INC0000001'}});
+  const config=frames.filter(f=>f.method==='thread/start').at(-1).params;
+  assert.deepEqual(config.dynamicTools,[]);assert.equal(config.sandbox,'read-only');assert(config.ephemeral);
+  const start=frames.at(-1).params;
+  assert.equal(start.threadId,'review');assert.deepEqual(start.input,[{type:'text',text}]);
+  assert.equal(start.outputSchema.additionalProperties,false);
+  assert.doesNotMatch(JSON.stringify(frames),/INC0000001/);
+  const scope={threadId:'review',turnId:'turn'};
+  for(const tool of ['floky_get_flow','floky_propose_changes']) {
+    event({id:71,method:'item/tool/call',params:{...scope,tool,arguments:{}}});
+    assert.equal(frames.at(-1).error.code,-32601);
+  }
+  event({method:'item/agentMessage/delta',params:{...scope,threadId:'thread',delta:'unrelated'}});
+  event({method:'item/completed',params:{...scope,item:{type:'agentMessage',id:'a',text:'{}'}}});
+  event({method:'turn/completed',params:{threadId:'review',turn:{id:'turn',status:'completed'}}});
+  assert.deepEqual(seen.map(s=>s.type),['agentReady','agentDelta','agentEnd']);
+  assert.equal(seen[1].text,'{}');
+  await client.handle({type:'agentAsk',request:randomUUID(),text:'continue'});
+  assert.equal(frames.at(-1).params.threadId,'thread');
+  assert.equal(frames.at(-1).params.outputSchema,undefined);
 });

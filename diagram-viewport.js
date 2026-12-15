@@ -6,7 +6,25 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   callPath.classList.add('fk-call-links');
   const routePath=svg('path');
   routePath.classList.add('fk-route-wire');
-  wires.setAttribute('aria-hidden','true');wires.append(mainPath,callPath,routePath);
+  const dataPath=svg('path'),tip=svg('path');
+  dataPath.classList.add('fk-data-wire');tip.classList.add('fk-data-tip');
+  wires.setAttribute('aria-hidden','true');wires.append(mainPath,callPath,routePath,dataPath,tip);
+  // One selected data dependency, separate from the execution path. Measure
+  // only the endpoints when moving between results, including at custom zoom.
+  function trace() {
+    const from=graph?.querySelector('[data-review-mark=source]');
+    const to=graph?.querySelector('[data-review-mark=target]');
+    if(!from || !to || !pane.clientWidth) {
+      dataPath.removeAttribute('d');tip.removeAttribute('d');return;
+    }
+    const origin=graph.getBoundingClientRect();
+    const a=from.getBoundingClientRect(),b=to.getBoundingClientRect();
+    const x=r=>(r.left-origin.left)/scale,y=r=>(r.bottom-origin.top)/scale-9;
+    const start=x(a)-2,end=x(b)-3,top=y(a),bottom=y(b);
+    const bend=Math.min(start,end)-25;
+    dataPath.setAttribute('d','M'+start+' '+top+'H'+bend+'V'+bottom+'H'+end);
+    tip.setAttribute('d','M'+(end-6)+' '+(bottom-4)+'l6 4 -6 4');
+  }
   const forkRoutes=new Map(),entryRoutes=new Map(),continuations=new Map();
   let selection=null,marked=[];
   function highlight(card) {
@@ -216,6 +234,7 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     forkRoutes.clear();entryRoutes.clear();continuations.clear();
     for(const stack of graph.querySelectorAll(':scope > .fk-sequence')) sequence(stack,null);
     highlight(selection);
+    trace();
     const d=segments.join('');
     mainPath.setAttribute('d',d);callPath.setAttribute('d',calls.join(''));
     miniPath.setAttribute('d',d+calls.join(''));nodes.replaceChildren(rectangles);
@@ -244,5 +263,12 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     if(overview && mini.parentNode!==overview) overview.append(mini,controls);
     schedule();
   }
-  return {update,fitPreview,highlight};
+  // A chat-initiated review may be the first use of a still-hidden map.
+  // Set its scroll bounds before an explicit jump and keep the resize pass
+  // from immediately centering the original Studio selection instead.
+  function prepareJump(card) {
+    if(!graph?.contains(card) || !pane?.clientWidth) return;
+    sizeWorld();drawnWidth=pane.clientWidth;
+  }
+  return {update,fitPreview,highlight,trace,prepareJump};
 };

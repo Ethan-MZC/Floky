@@ -331,6 +331,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const explicit=byId.get(el.dataset.parentStepId || el.dataset.parentActionInstanceId);
       // Studio also wraps a step and its child container as siblings.
       const loopHeader=el.matches('.sandwich-bottom') && loopHeaders.get(el.id);
+      // A Do Until renders a second control for its condition. Keep it on the
+      // canvas, but count the matched pair only once in read-only review.
+      if(loopHeader && models.get(loopHeader).kind==='loop' && models.get(loopHeader).number===node.number)
+        node.loopFooter=true;
       let owner=loopHeader || explicit || hierarchy.get(level-1);
       if(!owner) {
         const container=ancestor(parent(el),n=>models.has(n) || n.matches('.instance-component-stage-container'));
@@ -893,7 +897,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     selected?.removeAttribute('aria-current');selected=current;
     current?.setAttribute('aria-current','step');
     const number=current?.querySelector('.fk-step-number')?.textContent;
-    const laneName=current?.closest('.fk-lane')?.getAttribute('aria-label');
+    const lane=current?.closest('.fk-lane')?.getAttribute('aria-label');
+    const laneName=lane==='true'?msg('diagramYes'):lane==='false'?msg('diagramNo'):lane;
     locate.disabled=!current;
     locate.lastElementChild.textContent=number ? [laneName,'#'+number].filter(Boolean).join(' · ') : msg('diagramSelection');
   }
@@ -926,8 +931,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     }
     structure=[];
     function collect(nodes,parent=null,error=false) {
-      for(const {id,instance,kind,label,children,studioType,number,spoke} of nodes) {
-        structure.push({id,instance,kind,name:label,parent,error,studioType,number,spoke,mounted:!!targets.get(id)?.el?.isConnected});
+      for(const {id,instance,kind,label,children,studioType,number,spoke,loopFooter} of nodes) {
+        structure.push({id,instance,kind,name:label,parent,error,studioType,number,spoke,loopFooter,mounted:!!targets.get(id)?.el?.isConnected});
         collect(children,id,error);
       }
     }
@@ -1013,6 +1018,9 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     return properties(surfaces,card,ownerOf,context).filter(row=>!row.meta);
   }
   return {refresh,input,selection,close,follow,stepAt,inputsFor,toggleSubflow,
+    // Review uses the structural snapshot sent with this exact graph. It
+    // doesn't need to rescan mounted output menus on each redraw.
+    get reviewStructure(){return failedFolds.size ? null : structure?.filter(n=>!n.loopFooter);},
     get structure(){
       if(!this.ready || failedFolds.size) return null;
       // The Data panel only mounts expanded outputs. Return observed labels

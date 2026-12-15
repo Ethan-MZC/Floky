@@ -1,6 +1,6 @@
 // Read the same branch layout that the map displays, including saved call instances.
 // Lists never infer hierarchy from step numbers or query Studio for a second copy.
-globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
+globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution,readIncidents,interpretGoal,openConnections,updateReviewButton,trace})=>{
   const msg=(key,arg)=>chrome.i18n.getMessage(key,arg);
   const element=(tag,text)=>{
     const el=document.createElement(tag);
@@ -12,16 +12,38 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
   }
   const modes={map:'flowDiagram',outline:'exploreOutline',path:'explorePath',calls:'exploreCalls',pills:'explorePills'};
   const controls=element('div');controls.className='fk-view-controls';
+  const tools=element('div'),help=element('div');
+  controls.setAttribute('role','group');controls.setAttribute('aria-label',msg('exploreView'));
+  tools.className='fk-map-controls';help.className='fk-map-help';
+  help.id='fk-map-help';help.hidden=true;help.textContent=msg('diagramHelp');
+  const map=button(msg('diagramTab'),()=>{search.value='';change('map');review.viewMap();});
+  map.className='fk-map-toggle';map.setAttribute('aria-pressed','true');
+  const views=element('label');views.className='fk-map-views';
+  views.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>';
   const picker=element('select');
+  views.append(picker);
   picker.setAttribute('aria-label',msg('exploreView'));
   for(const [value,key] of Object.entries(modes)) {
     const option=element('option',msg(key));option.value=value;picker.append(option);
   }
   const search=element('input');search.type='search';search.placeholder=msg('exploreSearch');
   search.setAttribute('aria-label',search.placeholder);
-  const legend=button(msg('diagramLegend'),()=>legend.setAttribute('aria-expanded',String(legend.getAttribute('aria-expanded')!=='true')));
+  const finder=element('label');finder.className='fk-step-search';finder.title=search.placeholder;
+  finder.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>';
+  finder.append(search);
+  const ai=button('AI',openConnections);
+  ai.title=msg('aiConnect');ai.setAttribute('aria-label',ai.title);ai.className='fk-quick-ai';
+  const legend=button('',()=>{help.hidden=!help.hidden;legend.setAttribute('aria-expanded',String(!help.hidden));});
+  legend.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M4.5 12h.1m7.4 0h.1m7.4 0h.1"/></svg>';
   legend.className='fk-key-toggle';legend.setAttribute('aria-expanded','false');
-  controls.append(picker,search,legend);
+  legend.title=msg('diagramGuide');legend.setAttribute('aria-label',legend.title);legend.setAttribute('aria-controls',help.id);
+  const review=globalThis.flokyDiagramReview(ui,{msg,element,button,navigate,readSaved,readExecution,readIncidents,interpretGoal,trace,
+    switchView:checking=>{
+      if(checking) {help.hidden=true;legend.setAttribute('aria-expanded','false');search.value='';change('map');}
+      controls.hidden=tools.hidden=checking;
+      updateReviewButton();
+    }});
+  tools.append(finder,views);controls.append(map,tools,ai,legend);
   const list=element('div');list.className='fk-view-list';list.hidden=true;
   const preferences=new Map(),groups=new Set(),byId=new Map();
   let flow='',root=null,items=[],selected='',selectedGroup=null,refs=[],mode='map';
@@ -47,7 +69,13 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
         if(split) {
           let continuation;
           for(const lane of split.children) {
-            const branch={item,branch:branchName(lane.getAttribute('aria-label'))};
+            const raw=lane.getAttribute('aria-label');
+            const branch={item,branch:branchName(raw)};
+            if(raw==='true' || raw==='false') {
+              const text=msg(raw==='true'?'diagramYes':'diagramNo')+
+                (lane.lastElementChild.childElementCount?'':' · '+msg('diagramNext'));
+              lane.firstElementChild.textContent=text;
+            }
             visit(lane.lastElementChild,[...ancestors,branch],section);
             if(lane.classList.contains('fk-continues')) continuation=branch;
           }
@@ -114,6 +142,10 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
     list.replaceChildren();
     const term=query(),number=term.match(/^#\s*(\d+)$/);
     list.hidden=mode==='map' && !term;
+    map.hidden=mode==='map';
+    controls.classList.toggle('fk-map-dock',map.hidden);
+    views.title=msg('exploreView')+' · '+msg(modes[mode]);
+    map.textContent=msg(mode==='map'?'diagramTab':modes[mode]);
     if(list.hidden) return;
     if(term) {
       for(const item of items) if(number?item.number===number[1]:[item.label,item.note].some(t=>t.toLocaleLowerCase().includes(term)))
@@ -158,21 +190,33 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
     }
   }
   function change(next) {
+    if(next!=='map') review.viewMap();
     mode=next;picker.value=next;
     if(flow) preferences.set(flow,next);
     redraw();
   }
   picker.onchange=()=>{
     search.value='';change(picker.value);
-    if(mode==='map' && byId.has(selected)) navigate(byId.get(selected).card,{locateOnly:true});
+    if(list.hidden && byId.has(selected)) navigate(byId.get(selected).card,{locateOnly:true});
   };
-  search.oninput=redraw;
+  search.oninput=()=>{if(query()) review.viewMap();redraw();};
+  search.setAttribute('aria-keyshortcuts','/');
+  ui.addEventListener('keydown',e=>{
+    if(e.key!=='/' || e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey ||
+       e.target.closest('input,textarea,select,[contenteditable]') || !e.target.closest('#fk-diagram') ||
+       !search.getClientRects().length) return;
+    e.preventDefault();search.focus();search.select();
+  });
   search.onkeydown=event=>{
-    if(event.isComposing || !query()) return;
+    if(event.isComposing) return;
+    if(event.key==='Escape') {
+      event.preventDefault();search.value='';redraw();
+      (map.hidden?ui.getElementById('diagram'):map)?.focus();return;
+    }
+    if(!query()) return;
     const first=list.querySelector('button');
     if(event.key==='Enter' && first) {event.preventDefault();first.click();}
     if(event.key==='ArrowDown' && first) {event.preventDefault();first.focus();}
-    if(event.key==='Escape') {event.preventDefault();search.value='';redraw();}
   };
   list.onkeydown=event=>{
     const el=event.target;
@@ -192,16 +236,18 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
     const rows=[...list.querySelectorAll('button')];
     rows[rows.indexOf(el)+(event.key==='ArrowDown'?1:-1)]?.focus();
   };
-  function update(url,graph,id,changed,dependencies) {
+  function update(url,graph,id,changed,dependencies,structure) {
     const newFlow=url!==flow;
     if(newFlow) {
       flow=url;mode=preferences.get(url) || 'map';picker.value=mode;groups.clear();search.value='';refs=[];
-      legend.setAttribute('aria-expanded','false');
+      help.hidden=true;legend.setAttribute('aria-expanded','false');
     }
-    if(!graph) {root=null;items=[];byId.clear();selected='';selectedGroup=null;refs=[];list.replaceChildren();return;}
+    if(!graph) {review.reset();root=null;items=[];byId.clear();selected='';selectedGroup=null;refs=[];list.replaceChildren();return;}
     const tools=ui.querySelector('.fk-explorer-tools'),body=ui.querySelector('.fk-explorer-body');
     if(!tools || !body) return;
-    if(controls.parentElement!==tools) tools.append(controls);
+    if(controls.parentElement!==tools) tools.append(controls,help);
+    map.title=ui.querySelector('.fk-diagram-heading')?.title || msg('flowDiagram');
+    review.update(url,tools,structure,changed);
     if(list.parentElement!==body) body.append(list);
     if(dependencies) refs=dependencies;
     const rebuild=changed || root!==graph || newFlow;
@@ -218,5 +264,5 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall})=>{
     redraw();
     if(moved && mode==='outline' && !query()) list.querySelector('[aria-current=step]')?.scrollIntoView({block:'nearest'});
   }
-  return {update,get mapVisible(){return list.hidden;}};
+  return {update,reviewChat:review.reviewChat,get mapVisible(){return list.hidden && !review.visible;}};
 };

@@ -58,7 +58,7 @@ globalThis.flokyAdminPanel=(ui,context,refreshSaved)=>{
   const errors={
     target:tr('개발 PDI의 저장된 Flow 탭에서 열어 주세요.','Open a saved Flow on a development PDI.'),
     dirty:tr('초안을 저장하고 편집 창을 닫은 뒤 다시 시도하세요. Inactive / Draft 상태가 필요합니다.','Save your work and close open step editors. Inactive / Draft required.'),
-    helper:tr('관리자용 Floky Helper를 설치하고 이 확장 ID로 연결하세요.','Install the Admin Helper for this extension ID.'),
+    helper:tr('Floky Helper를 설치하고 이 확장 ID로 연결하세요.','Install Floky Helper for this extension ID.'),
     admin:tr('연결한 계정에서 활성 admin 역할을 확인하지 못했습니다.','Active admin role not verified.'),
     identity:tr('Studio와 SDK의 인스턴스 또는 계정이 다릅니다.','Studio and SDK accounts or instances differ.'),
     ineligible:tr('기본 Global 비활성 초안만 지원합니다.','Only inactive, unclaimed Global drafts are supported.'),
@@ -85,7 +85,7 @@ globalThis.flokyAdminPanel=(ui,context,refreshSaved)=>{
     writing=false;close.disabled=false;
     if(inline && approved){
       close.textContent=tr('닫기','Close');if(channel)buttons([tr('저장 결과 확인','Check result'),()=>send('verify')]);return;}
-    if(reason==='helper')body.append(make('code',chrome.runtime.id));
+    if(reason==='helper')body.append(globalThis.flokyHelperDownload((key,args)=>chrome.i18n.getMessage(key,args)),make('code',chrome.runtime.id));
     else if(channel && ['identity','admin','login'].includes(reason))buttons([tr('본인 계정 연결','Connect my account'),()=>send('authorize')]);
     else if(channel)buttons([tr('다시 조회','Read again'),reload]);
   }

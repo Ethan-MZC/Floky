@@ -1,6 +1,6 @@
 # Floky 로컬 MCP 연결
 
-[관리자 QA용 SDK 연결](../docs/admin-sdk-qa.md)은 별도 패키지와 Chrome 전용 포트 `com.floky.sdk`를 쓴다. 연결과 저장 승인을 외부 MCP 도구에 노출하지 않는다.
+[관리자 QA용 SDK 연결](../docs/admin-sdk-qa.md)은 통합 Helper 안의 Chrome 전용 포트 `com.floky.sdk`를 쓴다. 연결과 저장 승인을 외부 MCP 도구에 노출하지 않는다.
 
 Windows와 macOS용 Chrome에서 사이드바에 연결한 Flow를 자신의 에이전트로 읽고, 주석을 작성하거나 액션을 복제한다. 개발 빌드에서는 Global Log와 우선순위 조건을 추가하거나 Incident Created 초안을 새로 만들 수도 있다. 각 변경은 사용자가 사이드바에서 승인한다. 자동 활성화와 실행은 지원하지 않는다.
 
@@ -82,7 +82,7 @@ Chrome 0.28.1과 Helper의 MCP 0.2.1을 함께 사용한다. 외부 MCP 클라�
 
 ## 새 컴퓨터에 설치
 
-Chrome 확장과 운영체제에 맞는 연결 프로그램 하나를 사용한다. 연결 프로그램에 Node.js와 MCP 라이브러리가 들어 있어 개발 도구를 따로 설치할 필요가 없다.
+Chrome 확장과 운영체제에 맞는 연결 프로그램 하나를 사용한다. Helper에 Node.js와 MCP 라이브러리, ServiceNow SDK 4.15.0이 들어 있어 개발 도구를 따로 설치할 필요가 없다.
 
 | 컴퓨터 | 압축을 풀 파일 | 실행 파일 |
 | --- | --- | --- |
@@ -91,11 +91,11 @@ Chrome 확장과 운영체제에 맞는 연결 프로그램 하나를 사용한�
 | Mac · Intel | `Floky-Helper-Mac-Intel.zip` | `Install.command` |
 
 1. 개발용 확장 ZIP을 계속 사용할 폴더에 푼다. `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램을 로드합니다**로 `manifest.json`이 있는 폴더를 연다. 이미 설치한 개발본을 갱신할 때는 같은 폴더를 유지하고 Floky 카드의 새로고침을 누른다.
-2. Floky 카드에서 영문 소문자 32자리 ID를 복사한다. 위 표의 파일을 풀고 설치 프로그램을 실행한다. ID를 붙여 넣고 현재 사용자에게 설치할지 확인한다. 이 개발본은 서명되지 않았으며 Mac 실기기 검증 전이다. 기기 정책에서 차단하면 보안 설정을 유지한다.
-3. 설치 프로그램이 찾은 Codex 경로를 확인한다. Codex가 없으면 동의한 경우에만 공식 CLI를 내려받고 SHA-256을 검사한다. 외부 에이전트만 사용하면 다운로드를 건너뛰고 MCP만 설치해도 된다. 로그인 정보는 설치 프로그램에 입력하지 않는다.
+2. **채팅 → 설치 안내**에서 확장 ID 32자를 복사한다. Chrome의 운영체제와 CPU 정보로 추천하는 기종을 확인하고 **Helper 다운로드**를 누른다. 감지되지 않거나 다른 기기에서 쓸 경우 직접 선택한다. ZIP 전체를 풀고 표의 설치 프로그램을 실행한다. 내장된 sdk.tar는 설치 프로그램이 푼다. ID를 붙여 넣고 현재 사용자에게 설치할지 확인한다. 이 개발본은 서명되지 않았으며 Mac 실기기 검증 전이다. 기기 정책에서 차단하면 보안 설정을 유지한다.
+3. 설치 프로그램이 찾은 Codex 경로를 확인한다. Codex가 없으면 동의한 경우에만 공식 CLI를 내려받고 SHA-256을 검사한다. Codex를 건너뛰면 MCP와 SDK만 설치할 수 있다. SDK 전용 포트의 인증은 실제 사용 시 별도로 진행한다. 로그인 정보는 설치 프로그램에 입력하지 않는다.
 4. Windows는 `%LOCALAPPDATA%\Floky`, Mac은 `~/Library/Application Support/Floky` 아래에 설치된다. 설치 완료 시 표시되는 폴더를 기록한다. 확장 ID나 Codex 경로가 바뀌면 다시 설치하고 기존 등록을 교체할지 확인한다.
 
-## Windows에서 소스로 직접 설치할 때
+## Windows에서 MCP와 Codex만 소스로 직접 설치할 때
 
 이미 연결 프로그램 ZIP으로 설치했다면 이 절을 건너뛴다.
 
@@ -109,7 +109,7 @@ npm ci --prefix mcp --omit=dev --ignore-scripts
 (Resolve-Path .\mcp\server.mjs).Path
 ```
 
-3. **사이드바에서 Codex를 사용할 경우** 로그인한 Codex CLI가 필요하다. 다음 명령은 외부 MCP 호스트를 유지하고 Codex 호스트만 등록한다. 처음부터 둘 다 설치하려면 2단계 설치 명령에 `-WithCodex`를 추가한다. `node.exe`와 `codex.exe`의 경로는 `-NodePath`와 `-CodexPath`로 지정할 수 있다. CLI 업데이트로 설치 경로가 바뀌면 다시 등록한다.
+3. **사이드바에서 Codex를 사용할 경우** 로그인한 Codex CLI가 필요하다. 다음 명령은 외부 MCP 호스트를 유지하고 Codex 호스트만 등록한다. 처음부터 둘 다 설치하려면 2단계 설치 명령에 `-WithCodex`를 추가한다. `node.exe`와 `codex.exe`의 경로는 `-NodePath`와 `-CodexPath`로 지정할 수 있다. 이 개발본은 Windows Store 버전의 기존 Codex 파일이 사라졌을 때 같은 앱 패키지와 아키텍처의 설치 위치를 다시 찾는다. 다른 경로가 바뀌었거나 구버전 Helper를 쓰면 다시 등록한다.
 
 ```powershell
 codex login status
@@ -118,7 +118,7 @@ codex login status
 
 ## 사이드바에서 바로 시작하기
 
-Windows에서는 **채팅 → 설치 안내 → 확장 ID 복사**를 눌러 설치할 때 필요한 ID를 확인할 수 있다. 이미 연결 프로그램이 설치돼 있으면 다음 두 경로 중 하나를 선택한다.
+Windows와 macOS에서는 **채팅 → 설치 안내 → 확장 ID 복사**를 눌러 설치할 때 필요한 ID를 확인할 수 있다. 이미 연결 프로그램이 설치돼 있으면 다음 두 경로 중 하나를 선택한다.
 
 - **ChatGPT로 로그인**을 누르고 안내를 확인한다. 별도 창에 열린 OpenAI 공식 페이지에서 인증한다. 완료될 때까지 Studio와 Floky 패널을 열어 둔다. 인증을 마치면 패널에 **ChatGPT 로그인됨 · Codex**가 표시된다. 다른 계정을 사용하면 이 PC의 Codex 로그인도 바뀔 수 있다.
 - **Codex → Codex 연결**을 누르면 기존 로그인을 사용한다. 로그인이 필요할 때는 패널에서 **ChatGPT로 로그인**을 선택할 수 있다. 계정 변경은 기존 대화를 연결 해제한 후 진행한다.
@@ -214,7 +214,7 @@ codex mcp get floky
 
 - 도구가 안 보이면 에이전트가 실행하는 Node 버전과 두 경로를 확인한다. 연결 오류가 나면 `mcp/build/com.floky.bridge.json`의 `allowed_origins`가 현재 확장 ID와 맞는지 확인하고 다른 패널의 연결을 끊는다.
 - 다이어그램이 닫혔거나 불러오는 중이면 그 상태에서 읽기를 보류한다. Studio가 선택한 단계를 확인한 후 다시 시도한다.
-- 제거할 때는 사이드바 연결을 끊고 등록한 에이전트 설정에서 `floky`를 삭제한다. Codex에서는 `codex mcp remove floky`를 실행한다. Windows는 `HKCU\Software\Google\Chrome\NativeMessagingHosts`의 `com.floky.bridge`와 `com.floky.codex` 키, Mac은 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts`의 같은 이름의 JSON 파일 중 이 설치 경로를 가리키는 항목만 제거한다. 이후 설치 완료 시 표시된 폴더를 정리할 수 있다.
+- 제거할 때는 사이드바 연결을 끊고 등록한 에이전트 설정에서 `floky`를 삭제한다. Codex에서는 `codex mcp remove floky`를 실행한다. Windows는 `HKCU\Software\Google\Chrome\NativeMessagingHosts`의 `com.floky.bridge`, `com.floky.codex`, `com.floky.sdk` 키, Mac은 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts`의 같은 이름의 JSON 파일 중 이 설치 경로를 가리키는 항목만 제거한다. 이후 설치 완료 시 표시된 폴더를 정리할 수 있다.
 
 ## 개발 검증
 

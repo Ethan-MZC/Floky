@@ -90,9 +90,17 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
         outputs:[],fields:[field('ah_subject','string'),field('ah_to','string')]};
     },source('sidebar-workspace.css'));
     await page.locator('#fk-chat').click();
+    await page.locator('.agent-preferences').click();
     await page.locator('.agent-start').click();
     await page.locator('.mcp-box .chat-fill').click();
-    await page.locator('.mcp-box.is-connected').waitFor();
+    const settings=page.locator('.agent-preferences'),connection=page.locator('.mcp-box.is-connected');
+    await settings.waitFor();
+    assert.equal(await connection.isVisible(),false);
+    await settings.click();
+    await connection.waitFor();
+    await connection.locator('.mcp-stop').press('Escape');
+    assert.equal(await connection.isVisible(),false);
+    assert(await settings.evaluate(el=>el.getRootNode().activeElement===el));
     const submit=async()=>{
       const input=page.locator('.chat-compose textarea');
       await input.fill('새 장애가 들어오면 같은 신고자의 가장 최근 다른 활성 장애의 담당자에게 이메일이 있을 때만 제목 QA 1214로 메일 보내는 Flow 만들어 줘.');

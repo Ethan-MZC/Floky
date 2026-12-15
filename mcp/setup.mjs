@@ -21,6 +21,7 @@ const base=win?process.env.LOCALAPPDATA:join(homedir(),'Library','Application Su
 const root=join(base,'Floky');
 const node=win?'node.exe':'node';
 const reg=win?join(process.env.SystemRoot,'System32','reg.exe'):null;
+const tar=win?join(process.env.SystemRoot,'System32','tar.exe'):'/usr/bin/tar';
 const ask=createInterface({input:process.stdin,output:process.stdout});
 const confirm=async question=>/^y(es)?$/i.test((await ask.question(question+' [y/N] ')).trim());
 
@@ -53,7 +54,6 @@ async function downloadCodex(dir) {
   if(createHash('sha256').update(bytes).digest('hex')!==digest) throw Error('Codex SHA-256 mismatch');
   const folder=join(dir,'codex');
   mkdirSync(folder,{mode:0o700});
-  const tar=win?join(process.env.SystemRoot,'System32','tar.exe'):'/usr/bin/tar';
   execFileSync(tar,['-xzf','-','-C',folder],{input:bytes,windowsHide:true});
   const binary=readdirSync(folder,{recursive:true}).find(f=>[name,executable].includes(basename(f)));
   if(!binary) throw Error('Codex executable missing');
@@ -70,23 +70,21 @@ async function install() {
   const id=check?'a'.repeat(32):(await ask.question('Chrome → chrome://extensions → Floky ID (32 letters): ')).trim();
   if(!/^[a-p]{32}$/.test(id)) throw Error('Invalid Chrome extension ID');
   if(!check) {
-    console.log('Floky · Chrome Native Messaging · '+target+'\n'+root+'\n'+id);
+    console.log('Floky · Chrome Native Messaging · MCP + ServiceNow SDK + Codex · '+target+'\n'+root+'\n'+id);
     if(!await confirm('현재 사용자에게 설치 / Install for the current user?')) return;
   }
   const installRoot=check?tmpdir():root;
   mkdirSync(installRoot,{recursive:true,mode:0o700});
   const dir=mkdtempSync(join(installRoot,'floky-'));
-  const adminSdk=existsSync(join(source,'app','sdk','host.mjs'));
-  // The admin QA installer owns only com.floky.sdk and leaves other hosts intact.
-  let codex=checkDownload || adminSdk?null:findCodex();
-  if(!adminSdk && !codex && (!check || checkDownload)) codex=await downloadCodex(dir);
+  let codex=checkDownload?null:findCodex();
+  if(!codex && (!check || checkDownload)) codex=await downloadCodex(dir);
   if(checkDownload && !codex) throw Error('Download check canceled');
-  if(!adminSdk && !codex && !check && !await confirm('외부 MCP 연결만 설치 / Install external MCP only?')) return;
   if(codex && !check) {
     console.log('Codex · '+codex);
-    if(!await confirm('이 Codex 실행 파일 사용 / Use this Codex executable?')) return;
+    if(!await confirm('이 Codex 실행 파일 사용 / Use this Codex executable?')) codex=null;
   }
-  if(win && codex) {
+  if(!codex && !check && !await confirm('Codex 없이 MCP와 SDK 설치 / Install MCP and SDK without Codex?')) return;
+  if(codex && (!check || checkDownload)) {
     const result=spawnSync(codex,['--version'],{cwd:dir,windowsHide:true,encoding:'utf8',timeout:15000});
     const version=result.stdout?.match(/^codex-cli (\d+\.\d+\.\d+)/);
     if(result.status!==0 || !version) throw Error('Codex 실행 실패 / Unable to start Codex CLI.');
@@ -96,20 +94,21 @@ async function install() {
   copyFileSync(join(source,'runtime',node),runtime);
   if(!win) chmodSync(runtime,0o755);
   cpSync(join(source,'app'),dir,{recursive:true});
+  // Keep the SDK's deeply nested dependencies out of the user's ZIP extraction path.
+  console.log('ServiceNow SDK 설치 중 / Extracting ServiceNow SDK…');
+  execFileSync(tar,['-xf',join(source,'sdk.tar'),'-C',dir],{windowsHide:true});
   const write=(file,text,mode=0o600)=>writeFileSync(join(dir,file),text,{mode,encoding:'utf8'});
   write('bridge.txt',id+'\n'+randomUUID().replaceAll('-','')+'\n');
   if(codex) write('agent.txt',[id,runtime,join(dir,'agent-host.mjs'),codex].join('\n')+'\n');
   const registrations=[];
-  const roles=adminSdk?[]:codex?['bridge','codex']:['bridge'];
-  if(adminSdk) {
-    roles.push('sdk');
-    if(win) {
-      copyFileSync(join(dir,'FlokyCodex.exe'),join(dir,'FlokySdk.exe'));
-      write('sdk.txt',[id,runtime,join(dir,'sdk','host.mjs'),join(dir,'bridge.txt')].join('\n')+'\n');
-    }
-    execFileSync(runtime,['--input-type=module','-e',"await import('./sdk/session.mjs')"],
-      {cwd:dir,windowsHide:true,timeout:20000});
+  const roles=['bridge','sdk'];
+  if(codex) roles.push('codex');
+  if(win) {
+    copyFileSync(join(dir,'FlokyCodex.exe'),join(dir,'FlokySdk.exe'));
+    write('sdk.txt',[id,runtime,join(dir,'sdk','host.mjs'),join(dir,'bridge.txt')].join('\n')+'\n');
   }
+  execFileSync(runtime,['--input-type=module','-e',"await import('./sdk/session.mjs')"],
+    {cwd:dir,windowsHide:true,timeout:60000});
   for(const role of roles) {
     const name='com.floky.'+role;
     const filename=name+'.json';
@@ -133,7 +132,7 @@ async function install() {
       else {mkdirSync(dirname(dest),{recursive:true});copyFileSync(file,dest);}
     });
   }
-  if(!adminSdk) execFileSync(runtime,['--input-type=module','-e',
+  execFileSync(runtime,['--input-type=module','-e',
     `import {panelTools} from './codex.mjs';
      const tools=await panelTools(()=>{});
      const names=new Set(tools.definitions.map(t=>t.name));
@@ -143,14 +142,11 @@ async function install() {
        if(!names.has('floky_'+name)) throw Error('Missing Floky tool: '+name);
      }`],
     {cwd:dir,windowsHide:true,timeout:20000});
+  write('mcp-config.json',JSON.stringify({mcpServers:{floky:{command:runtime,args:[join(dir,'server.mjs'),join(dir,'bridge.txt')]}}},null,2));
   if(check) {console.log('Verified package without registration: '+dir);return;}
   for(const register of registrations) register();
-  if(adminSdk) {
-    console.log('Floky Admin SDK · '+dir+'\nWorkflow Studio → Floky → Chat → SDK · Log');
-    return;
-  }
-  write('mcp-config.json',JSON.stringify({mcpServers:{floky:{command:runtime,args:[join(dir,'server.mjs'),join(dir,'bridge.txt')]}}},null,2));
   console.log('설치 완료 / Installed · '+dir);
+  console.log('Chrome · '+roles.map(role=>'com.floky.'+role).join(', '));
   if(codex) console.log('Workflow Studio → Floky → 채팅 / Chat → ChatGPT로 로그인 / Sign in with ChatGPT');
   console.log('External agent settings · '+join(dir,'mcp-config.json'));
 }

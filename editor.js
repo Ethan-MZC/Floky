@@ -2428,7 +2428,7 @@
           !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
         header.click();
         if(follow) follow.origin=origin;
-      } else beginField();
+      } else beginField(!get('fk-diagram').hidden && diagram.selectedCard===state.card && !state.card.matches(triggerCard));
     }
     function arm() {
       if(appearanceDialog.open) return;

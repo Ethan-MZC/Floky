@@ -104,7 +104,7 @@ def check_docs(root, version):
         raise ValueError("README release section is out of date")
 
 
-def package(root, admin=False):
+def package(root, admin=False, *, preview=False):
     manifest = json.loads(read(root / "manifest.json"))
     version = manifest["version"]
     parse_version(version)
@@ -115,6 +115,9 @@ def package(root, admin=False):
              "vendor/markdown-it/markdown-it.umd.min.js", "vendor/markdown-it/LICENSE"}
     for group in manifest["web_accessible_resources"]:
         files.update(group["resources"])
+    for name in ("codex-color", "claude-color", "gemini-color", "openai", "ollama", "lmstudio", "mcp"):
+        files.add(f"vendor/lobe-icons/{name}.svg")
+    files.add("vendor/lobe-icons/LICENSE")
     for source in ("worker.js", "sidepanel.html", "sidepanel.js"):
         files.update(re.findall(r"""['"]([\w-]+\.(?:js|css))['"]""", read(root / source)))
     files.update(path.relative_to(root).as_posix() for path in (root / "fonts").glob("*OFL.txt"))
@@ -127,6 +130,16 @@ def package(root, admin=False):
         if file.endswith(".json"):
             json.loads(read(path))
     output = root / "dist" / (f"Floky-Admin-QA-{version}.zip" if admin else f"Floky-{version}.zip")
+    if preview:
+        output = root / "dist" / "preview" / "Floky-Sidebar.zip"
+        target = output.parent / "extension"
+        if not target.resolve().is_relative_to(root) or any(
+            p.is_symlink() or not p.resolve().is_relative_to(target.resolve()) or
+            (p.is_file() and p.relative_to(target).as_posix() not in files)
+            for p in target.rglob("*")
+        ):
+            raise ValueError("The preview folder contains links or unrelated files. Use a clean preview folder.")
+        output.parent.mkdir(parents=True, exist_ok=True)
     output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output, "w") as archive:
         for file in sorted(files):
@@ -136,6 +149,15 @@ def package(root, admin=False):
             archive.writestr(info, (root / file).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.with_suffix(".zip.sha256").write_bytes(f"{digest}  {output.name}\n".encode("ascii"))
+    if preview:
+        with zipfile.ZipFile(output) as archive:
+            archive.extractall(target)
+            for name in files:
+                if (root / name).read_bytes() != (target / name).read_bytes():
+                    raise ValueError(f"Unpacked file differs from source: {name}")
+            size = sum(entry.file_size for entry in archive.infolist())
+        print(f"{output.name}   {output.stat().st_size:,} bytes")
+        print(f"{target}   {size:,} bytes, {len(files)} files")
     return digest
 
 
@@ -149,12 +171,13 @@ def main():
     check.add_argument("--base", required=True, help="Git commit before the proposed release")
     check.add_argument("--retry", action="store_true")
     commands.add_parser("package")
+    commands.add_parser("preview")
     commands.add_parser("admin-qa")
     args = parser.parse_args()
     if args.command == "prepare":
         print(prepare(ROOT, args.kind, args.summary, git("tag", "--list", "v*").splitlines()))
-    elif args.command in ("package", "admin-qa"):
-        print(package(ROOT, args.command == "admin-qa"))
+    elif args.command in ("package", "admin-qa", "preview"):
+        print(package(ROOT, args.command == "admin-qa", preview=args.command == "preview"))
     else:
         version = json.loads(read(ROOT / "manifest.json"))["version"]
         parse_version(version)

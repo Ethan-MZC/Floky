@@ -7,7 +7,18 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import release
+import package_helper
 import webstore
+
+
+class HelperTests(unittest.TestCase):
+    def test_rejects_old_chat_only_host(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "FlokyBridge.exe").write_bytes(b"bridge")
+            (root / "FlokyCodex.exe").write_bytes(b"chat only")
+            with self.assertRaisesRegex(ValueError, "SDK dispatch"):
+                package_helper.windows_hosts(root)
 
 
 class VersionTests(unittest.TestCase):
@@ -52,6 +63,13 @@ class VersionTests(unittest.TestCase):
             self.assertEqual(release.prepare(root, "minor", summary, []), target)
             self.assertEqual(release.read(root / "docs/releases" / (target + ".md")).strip(), summary)
             self.assertEqual(release.package(root), release.package(root))
+            self.assertEqual(release.package(root, preview=True), release.package(root))
+            preview = root / "dist/preview/extension"
+            self.assertTrue((preview / "manifest.json").is_file())
+            self.assertFalse((preview / "dist").exists())
+            (preview / "unrelated.txt").write_text("keep")
+            with self.assertRaisesRegex(ValueError, "unrelated"):
+                release.package(root, preview=True)
             with ZipFile(root / "dist" / f"Floky-{target}.zip") as archive:
                 self.assertEqual(json.loads(archive.read("manifest.json")), dict(original, version=target))
                 self.assertIn("flow-context.js", archive.namelist())
@@ -61,6 +79,8 @@ class VersionTests(unittest.TestCase):
                 self.assertIn("chat-markdown.js", archive.namelist())
                 self.assertIn("vendor/markdown-it/markdown-it.umd.min.js", archive.namelist())
                 self.assertIn("vendor/markdown-it/LICENSE", archive.namelist())
+                self.assertIn("vendor/lobe-icons/LICENSE", archive.namelist())
+                self.assertIn("vendor/lobe-icons/codex-color.svg", archive.namelist())
                 self.assertFalse(any(name.startswith("mcp/") or name.endswith(".exe") for name in archive.namelist()))
                 self.assertIn("fonts/OFL.txt", archive.namelist())
                 self.assertFalse({".env", "local.js", "CHANGELOG.md"} & set(archive.namelist()))

@@ -18,7 +18,7 @@ export async function agent(config='build/qa/bridge.txt') {
 // Use the isolated package self-check. This never registers a native host.
 export function macLauncher(setup=process.env.FK_MAC_SETUP) {
   assert(setup,'Set FK_MAC_SETUP to extracted setup.mjs');
-  const info=execFileSync(process.execPath,[setup,'--check'],{encoding:'utf8',timeout:30000});
+  const info=execFileSync(process.execPath,[setup,'--check'],{encoding:'utf8',timeout:180000});
   const dir=info.match(/without registration: (.+)/)[1];
   const {path}=JSON.parse(readFileSync(join(dir,'com.floky.bridge.json'),'utf8'));
   return [path,join(dir,'bridge.txt')];

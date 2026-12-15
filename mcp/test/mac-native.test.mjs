@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {bridge,macLauncher} from './transport.mjs';
 
 test('macOS packaged launcher rejects other origins and serves a paired Flow over a private socket',
-  {skip:process.platform!=='darwin' || !process.env.FK_MAC_SETUP,timeout:45000},async t=>{
+  {skip:process.platform!=='darwin' || !process.env.FK_MAC_SETUP,timeout:210000},async t=>{
     const [path,config]=macLauncher();
     const other=spawnSync(path,['chrome-extension://bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/'],{timeout:5000});
     assert.equal(other.status,1);

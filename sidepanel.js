@@ -28,6 +28,13 @@ const svgTags=new Set(['svg','path','circle']);
 const viewportLayers=new Set(['fk-wires','fk-overview','fk-map-space','fk-explorer-tools','fk-explorer-body']);
 let port,revision=0,stopped=false,retry,lastSelected,lastStep,lastReveal,panelGraph;
 let flowUrl='',armedStep=null,boundDocument=null,connection=0,restoreDiagram=false;
+let diagramFieldKey='',fieldOrigin=null;
+const fieldHint=document.createElement('div');
+fieldHint.id='fk-field-handoff';fieldHint.hidden=true;fieldHint.setAttribute('role','status');
+fieldHint.textContent=chrome.i18n.getMessage('fieldHandoff');
+ui.append(fieldHint);
+let hintTimer;
+window.addEventListener('blur',()=>{fieldHint.hidden=true;});
 let subflowRevision=0,clickTimer;
 function requestDiagram() {
   const control=ui.getElementById('diagram')?.flokyControl;
@@ -317,13 +324,29 @@ async function refreshSaved(from,user){
 }
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
   dispatchEdit,
-  request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel);
+  request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel,(...args)=>explorer.reviewChat(...args));
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
-  navigate(card,{open=false,keepList=false,locateOnly=false}={}) {
+  trace:()=>viewport.trace(),
+  readSaved:()=>definition(boundDocument,flowUrl,{url:flowUrl,schema:globalThis.flokyReviewSchema},'review'),
+  interpretGoal:workspace.interpretGoal,
+  openConnections:workspace.openConnections,
+  updateReviewButton:workspace.updateReviewButton,
+  readIncidents:async({account,trigger,paths},number,{priority,audience})=>{
+    const doc=boundDocument,url=flowUrl;
+    const guards=[...paths.fields];
+    const schema=await globalThis.flokyReviewPaths.checkFields(audience,metadata,guards);
+    if(schema==='mismatch') throw Error('goalSchemaMismatch');
+    const result=await definition(doc,url,{url,account,trigger:trigger.digest,number,priority,audience,guards},'reviewIncidents');
+    return {...result,schema};
+  },
+  readExecution:(account,id)=>definition(boundDocument,flowUrl,{url:flowUrl,account,id:id || null},
+    id?'reviewRun':'reviewRuns'),
+  navigate(card,{open=false,keepList=false,locateOnly=false,source=null}={}) {
     if(!card.isConnected) return;
     if(!keepList) {
-      centerStep(card,true);
+      viewport.prepareJump(card);
+      centerStep(card,true,source);
       if(!locateOnly) {
         armedStep=card.id;
         if(!card.matches('button')) card.tabIndex=-1;
@@ -459,11 +482,14 @@ async function connect() {
       else host.style.removeProperty('--diagram-'+name);
     }
     const focusedCard=armedStep && ui.activeElement?.id===armedStep;
+    diagramFieldKey=message.fieldKey;
     const header=message.section.children.find(child=>child.tag==='header');
     if(header) {
       message.section.children=message.section.children.filter(child=>child!==header);
       const settings=header.children.findIndex(child=>child.attrs?.id==='appearance');
       header.children.splice(settings+1,0,workspace.chatControl);
+      const diagram=header.children.findIndex(child=>child.attrs?.id==='diagram');
+      if(diagram>=0) header.children.splice(diagram+1,0,workspace.reviewControl);
       render(ui,toolbar,header,message.acknowledged);
     }
     render(content,content.firstChild,message.section,message.acknowledged);
@@ -489,10 +515,23 @@ async function connect() {
     if(lastStep && lastStep!==message.selected) ui.getElementById(lastStep)?.removeAttribute('aria-current');
     if(current && !current.hasAttribute('aria-current')) current.setAttribute('aria-current','step');
     const pane=ui.querySelector('.fk-diagram-scroll');
-    explorer.update(flowUrl,panelGraph,current?.id,!!message.graph || message.cards.length>0,message.dependencies);
+    explorer.update(flowUrl,panelGraph,current?.id,!!message.graph || message.cards.length>0,message.dependencies,message.reviewStructure);
     viewport.update(pane,!!message.graph || message.cards.length>0 || themeChanged);
     if(message.graph || lastStep!==current?.id || message.cards.length) viewport.highlight(current);
     if(pane) pane.tabIndex=0;
+    const finder=ui.querySelector('#finder:not([hidden]) #fk-query');
+    if(fieldOrigin && (!showDiagram || fieldOrigin.flow!==flowUrl || fieldOrigin.id!==current?.id || content.hidden)) fieldOrigin=null;
+    if(fieldOrigin && finder && !fieldOrigin.open && ui.activeElement===current) {
+      fieldOrigin.open=true;
+      finder.focus({preventScroll:true});finder.select();
+    } else if(fieldOrigin?.open && !finder) {
+      if(fieldOrigin.escape && !ui.activeElement) current.focus({preventScroll:true});
+      if(fieldOrigin.chosen && document.hasFocus() && !/Mac/.test(navigator.platform)) {
+        fieldHint.hidden=false;
+        clearTimeout(hintTimer);hintTimer=setTimeout(()=>{fieldHint.hidden=true;},5000);
+      }
+      fieldOrigin=null;
+    }
     const change=message.subflow;
     const anchor=message.graph && change?.revision!==subflowRevision && change?.anchor && ui.getElementById(change.anchor);
     if(message.graph) subflowRevision=change?.revision || 0;
@@ -621,13 +660,22 @@ function revealSubflow(card,open,animate,revisit=false) {
   }
   glideTo(pane,left,top,motion);
 }
-function centerStep(card,instant=false) {
+function centerStep(card,instant=false,source=null) {
   stopGlide();
   const pane=card.closest('.fk-diagram-scroll');
   if(!pane?.clientWidth) return;
   const box=pane.getBoundingClientRect(),node=card.getBoundingClientRect();
-  pane.scrollBy({top:node.top-box.top+(node.height-pane.clientHeight)/2,
-    left:node.left-box.left+(node.width-pane.clientWidth)/2,
+  let x=node.left+node.width/2,y=node.top+node.height/2;
+  if(source && pane.contains(source)) {
+    // Keep both ends visible when they fit. Otherwise follow the consumer.
+    const other=source.getBoundingClientRect();
+    const left=Math.min(node.left,other.left)-30,right=Math.max(node.right,other.right);
+    const top=Math.min(node.top,other.top)-12,bottom=Math.max(node.bottom,other.bottom);
+    if(right-left+12<=pane.clientWidth) x=(left+right)/2;
+    if(bottom-top+12<=pane.clientHeight) y=(top+bottom)/2;
+  }
+  pane.scrollBy({top:y-box.top-pane.clientHeight/2,
+    left:x-box.left-pane.clientWidth/2,
     behavior:instant || matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 }
 ui.addEventListener('pointerdown',event=>{
@@ -690,6 +738,17 @@ ui.addEventListener('input',event=>{
 });
 ui.addEventListener('keydown',event=>{
   const card=event.target.closest('.fk-node');
+  if(card && !event.defaultPrevented && !event.isComposing && event.keyCode!==229 &&
+      !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      diagramFieldKey && globalThis.flowKeysShortcuts.eventKey(event)===diagramFieldKey &&
+      card.matches('button[aria-current=step]:not(.fk-substep)') && !content.hidden) {
+    event.preventDefault();
+    if(!event.repeat) {
+      fieldOrigin={flow:flowUrl,id:card.id};
+      port?.postMessage({type:'find-fields',control:card.id,flowUrl});
+    }
+    return;
+  }
   if(card?.matches('button.fk-subflow') && event.key==='Enter' && !event.isComposing &&
       !event.altKey && !event.shiftKey && (event.ctrlKey || event.metaKey || card.classList.contains('fk-substep'))) {
     event.preventDefault();
@@ -703,6 +762,7 @@ ui.addEventListener('keydown',event=>{
     return;
   }
   if(event.isComposing || !event.target.matches('input[role=combobox]') || !['ArrowUp','ArrowDown','Escape','Enter'].includes(event.key)) return;
+  if(fieldOrigin) {fieldOrigin.escape=event.key==='Escape';fieldOrigin.chosen=event.key==='Enter';}
   event.preventDefault();port?.postMessage({type:'key',control:event.target.flokyControl,key:event.key});
 });
 window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retry);port?.disconnect();});

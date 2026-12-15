@@ -17,7 +17,7 @@ Use the [release QA checklist](../QA.md) to repeat these checks and record editi
 
 ## Get started
 
-1. Clone this repository or extract **Code → Download ZIP**.
+1. Extract the extension ZIP. If working from a clone, run `python scripts/release.py preview` and select `dist/preview/extension`. Repeat the command after changing the source. Keep the same installation path to retain your extension ID and Helper pairing.
 2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode**, and select **Load unpacked**. Choose the folder containing `manifest.json`.
 3. Open an editable flow on your `*.service-now.com` instance. Press **Ctrl+Shift+K** on Windows or **⌘+Shift+K** on macOS to activate Floky. You can also click its toolbar icon.
 
@@ -90,28 +90,70 @@ After saving a change to a Subflow, select its tab and click **Refresh** beside 
 
 The first expansion reads saved call references and the selected definition through the Table API on the current ServiceNow instance using your signed-in session. No separate instance configuration is required. Repeated calls to the same definition share one in-memory copy while the diagram is open. Each preview keeps its own expanded fields. Closing the diagram or switching Flows clears the cache. If a new call cannot be found, save the parent Flow and try again. Access controls, older definitions and unsupported formats may limit the details shown. Floky masks recognized secret fields, skips script contents and does not fetch runtime results.
 
+### Review a saved flow
+
+In **Chat**, try “Check that only P1 incidents email the assignee or, if unassigned, the group manager. Always log.” You can also prefix a goal with `/check`. Floky reads the saved definition and predicts outcomes without running it. **Open review** shows cases and the predicted route. A log on a route only means the step is reachable. Check its message before relying on its contents.
+
+Press `/` on the diagram, type a step number, then press Enter twice to locate and open it. Press F to search fields, select a field and press Enter. If Chrome keeps focus in the sidebar on Windows, press Ctrl+F6 for Studio. Use Tab to reach **Done** and press Enter. Press R on the diagram to recheck and review changes.
+
+Open **Diagram** in Chrome’s side panel. Select the check mark beside it in the header (**Flow review**) or press **V**. The first scan reads the saved definition. Save pending edits in Studio before scanning. Choose a task from the list to see its details. Switch to **Diagram** to return to the canvas.
+
+1. **Check a business rule** accepts a short English or Korean requirement. **Local** (Enter) uses built-in rules. After connecting AI, **Ask AI** (Ctrl+Enter) sends the entered text to the selected model in a separate conversation without Studio tools. Omit personal information. Check the proposed action, priority, recipient and common logging settings, or choose **Set manually**. Select **Check rule** to predict outcomes for the confirmed rule. **Edit** lets you revise it.
+
+   Select a representative case and choose **Show on diagram** to highlight the predicted path. **All checks** shows each result separately. For an Incident trigger, expand **Try an existing incident** and choose **Read incidents**. Enter an INC number or leave it blank for up to five cases. Floky checks field definitions and reads a small selection of current records under your existing permissions. The model receives none of these lookup results. Use **Predicted paths** to return to the simulated cases. A missing assignee can route to the assignment group manager. A missing email address on an existing assignee never switches that recipient automatically.
+
+2. **Find problems** lists missing required inputs, references to later steps, possible out-of-branch references and other inputs or sources that need checking.
+3. **Trace inputs** shows the producing step, output path and consuming field. Press **G** to center the source and see the dashed arrow. Press **Enter** on a result to open the target step in Studio. Use **F** in Studio to find a field, then edit and save.
+4. **Compare a test run** reads execution metadata only after you choose **Load runs**. Select a finished Studio test from the 15 most recent runs and choose **Compare**. No new run starts. A Flow that skips a required P1 email may match its predicted path and fail the business rule. Missing priority and assignee facts can be supplied manually. Recorded values take precedence. **No step record** means the panel cannot confirm that the step was skipped. Confirm delivery in the destination mailbox.
+5. **Review changes** compares the latest saved definition with the first scan. After saving in Studio, press **R** in the review to scan again. **Set baseline** starts a new comparison. Rechecking refreshes the rule for the same account and clears previous execution evidence.
+
+Use **← / →** to switch checks, **N / P** or **↓ / ↑** to move through results and **Esc** to return from a preview to the selected result. Press **Esc** again to return to the task list. Switching between Diagram and Flow review or searching for a step retains the comparison and case selection. **Esc** from the task list ends the review and clears it, as does leaving the Flow. Letter shortcuts are inactive while typing.
+
+Review only reads from the current instance using the signed-in session. It checks the saved steps against the diagram by identity, order, type and parent. A mismatch or failed read clears results. The comparison needs a consistent account and saved step IDs. Review keeps references and fingerprints in memory, omits recognized sensitive fields and does not send the report to an AI or helper.
+
+#### What the preview can verify
+
+- **L1** traces recognizable V2 values in the main Flow, including inputs to Subflow calls. It flags some direct Incident field type risks. It lacks a complete output schema. Scripts, transforms, nested values, masks and access restrictions can leave gaps.
+- **L2** evaluates supported `If`, `Else If`, `Else`, `End Flow` and loop exits. It recognizes conjunctions of direct trigger comparisons on priority, active, assignee, assignment group and group manager presence, plus a subset of encoded trigger filters. It flags possible repeated queries or messages in loops and overlapping emails with the same subject and recipient input. Unknown conditions leave both paths open. Loop termination and parallel execution remain unverified.
+- **L3** checks email, log and lookup actions or a selected step. Common logging requires at least one log on every path, even outside the selected priority. Direct trigger email references are recognized for the assignee and group manager. Missing group, missing manager and missing address are distinct cases. Current data predicts what could happen today. It is never used to reconstruct a previous test.
+- **L4** compares a selected test by record identity or explicit snapshot UI mapping. It checks explicit completion, skips and failures. Missing rows stay unknown. It compares readable literal `ah_subject` and `log_message` inputs by fingerprint, and recognizes the recipient role when the report contains the necessary trigger address and actual recipient. The saved timestamps must precede the run. A conflicting configured condition blocks comparison. Missing condition evidence keeps matching paths unverified. Reload Studio, recheck the saved Flow and retest after a conflict. Delivery, database effects and individual loop iterations remain unverified.
+
+The reader uses [ServiceNow flow context and reporting data](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-reporting.html). The step reader follows the [ProcessFlow operations response shape](https://github.com/sonisoft-cnanda/now-sdk-ext-core/blob/main/src/sn/flow/FlowModels.ts). Compatibility of that endpoint has been tested with mocked responses only. Permissions, retention, missing report data or incompatible versions can prevent comparison. Report inputs and error strings remain in the Studio document. The panel receives only the identifiers, states, limited trigger facts, recipient category and fingerprints needed to compare.
+
 ### Chat and annotation preview
 
-The active Flow’s name appears below the toolbar. Click the **Chat** bubble beside **Settings**. Choose **Flow summary** or **Selected step**, or type a step number such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows also switches the conversation and draft. Messages stay in Chrome for the sidebar session.
+Click **Chat** beside **Settings**. Confirm the Flow name in the composer and choose **Flow review** in the header to inspect the saved steps without sending your draft. Open **+** for **Flow summary**, **Selected step**, **Write annotation** or a sample check. Press **Esc** to close the menu. You can also type a step number such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows switches the local conversation and draft.
 
 Local and Codex replies display Markdown headings, emphasis, lists, quotes, tables, links and code. Scroll sideways inside a wide table or code block. **Copy code** copies just the code, including indentation. Prompts and change previews keep their original text. The [bundled Markdown parser](../vendor/markdown-it/README.md) runs in the sidebar. HTML stays visible as text, images show their alternative text, and HTTP and HTTPS links open in a new tab when clicked.
 
 In the development build, enter the exact step name to see its parent, branch and annotation. For duplicate names, compare the step numbers and branches, then select the intended step on the board or diagram. Steps inside saved Subflow previews are excluded.
 
-1. Select the step, open Chat, choose **Write annotation** and type a single line. You can also send `Annotation: Check the on-call rotation` or `주석: 야간 온콜 확인`.
+1. Select the step, open Chat, choose **+ → Write annotation** and type a single line. You can also send `Annotation: Check the on-call rotation` or `주석: 야간 온콜 확인`.
 2. Compare the current text with the editable draft. **Cancel** or **Esc** returns the draft to the composer. Changing the selection or the original annotation expires the preview.
 3. Choose **Fill in Studio**. If the step needs an annotation field, Floky tries its Add Annotation button. When the field is unavailable or read-only, check the step in Studio and retry from Chat.
 4. Review the text in Studio and press **Enter** there to save. The panel checks the field value immediately after filling it. Verify persistence in Studio after reloading the draft.
+
+### Choose an AI connection
+
+Select a logo beside **Connect AI** in Chat to open its settings. **Connect AI** or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
+
+1. Choose Gemini, Claude, Ollama, LM Studio, OpenAI API or another OpenAI-compatible server. For a custom server, use a base URL ending in `/v1`. HTTPS is required except on localhost and 127.0.0.1.
+2. Enter the provider’s key in the key field only. Local servers can use an empty key. Choose a suggested model, select **Enter model ID**, or click **Load models** to query the server. Chrome may request access to that host. This lookup sends no chat or Flow data. Availability and generation permissions can differ even for listed models.
+3. Choose **Test and connect**. This sends “OK” and may be billed. If the model is unavailable, try another in the same form. The key stays in the field until you connect, cancel, change providers or edit the server address. After connecting, the key stays in memory for this session.
+
+Model discovery uses the [Gemini models API](https://ai.google.dev/api/models), [Claude models API](https://platform.claude.com/docs/en/api/models/list) or the server’s [OpenAI-compatible models endpoint](https://platform.openai.com/docs/api-reference/models/list).
+
+A direct connection uses text only. It cannot change Studio. For proposed edits, choose Codex with the Helper or connect an external MCP client. Use **Connection settings → End this chat and choose another AI** to switch. The new model starts with an empty conversation.
 
 ### Chat with Codex in the sidebar
 
 Install the [Floky helper](../mcp/README.md) for your computer. In Windows, use **Chat → Setup guide** to copy your Chrome extension ID for `Install.cmd`.
 
-Open **Chat → Sign in with ChatGPT**. Review the account notice and finish signing in on the official OpenAI page in a separate window. Keep the Studio tab and sidebar open. Signing in can change the Codex account used on this computer. To keep using an existing sign-in, choose **Codex → Connect Codex**.
+Open **Chat → Connect AI → Sign in with ChatGPT**. Review the account notice and finish signing in on the official OpenAI page in a separate window. Keep the Studio tab and sidebar open. Signing in can change the Codex account used on this computer. To keep using an existing sign-in, choose **Connect AI → Connect Codex**.
 
-Choose an available model and reasoning level. Try “Summarize this Flow, then propose a Log at the end with the message Test log.” Review the proposed change. Approving or canceling returns the result to Codex in the same conversation. **Stop response** stops the current reply. It cannot reverse an approved edit.
+Open **Chat → Connection settings** to see sign-in status, select a model and reasoning level, adjust permissions or disconnect. Closing settings keeps the connection open. Try “Summarize this Flow, then propose a Log at the end with the message Test log.” Review the proposed change. Approving or canceling returns the result to Codex in the same conversation. **Stop response** stops the current reply. It cannot reverse an approved edit.
 
-Messages and requested Flow details can go to your model provider. Local chat history and the unfinished local draft stay separate. **Disconnect** restores local chat. Switching editors closes the Codex conversation. For new Flow creation, check the status at the top of the sidebar and reconnect to inspect the new draft.
+Messages and requested Flow details can go to your model provider. Local chat history and the unfinished local draft stay separate. **Disconnect** restores local chat. Switching editors closes the Codex conversation. After creating a Flow, check **Chat → Connection settings** and reconnect if needed to inspect the new draft.
 
 ### Describe the result you want
 
@@ -135,9 +177,9 @@ On opening, the sidebar shows **Reading the flow…** while Floky reads the Stud
 
 Each card displays the step’s Studio icon when available. Otherwise, a built-in symbol identifies the step type, including branches, loops and End Flow. The step number sits outside the card. The card shows the step’s Studio annotation directly below its title. A blank or whitespace-only annotation takes up no space. Diagram labels and controls use the font for the selected design.
 
-Drag empty map space or scroll horizontally and vertically to follow a branch. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom at the pointer from 25% to 300%. The lower-left minimap outlines the visible area. Use its **−** and **+** buttons to change scale or click the percentage to return to 100%. The selected-step control at the top brings the current step back into view.
+Drag empty map space or scroll horizontally and vertically to follow a branch. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom at the pointer from 25% to 300%. Hover over or focus the lower-left zoom controls to see the minimap. Use its **−** and **+** buttons to change scale or click the percentage to return to 100%. Open **⋯** to see the Flow name, settings, legend and selected-step control. The latter brings the current step back into view. The layers icon switches between the diagram, outline, selected path, calls and data pills.
 
-Follow **true** into the body of an If and **false** into its Else If, Else, or continuation. An **End Flow** card ends its path. Select the arrow in the corner of a card to open its Studio properties and see the available fields, values, and conditions underneath the diagram card. Select the arrow again to fold the diagram details. Selecting the card body centers the step in Studio. Scrolling follows your system’s reduced-motion preference.
+Sibling branches appear side by side below their parent. Follow **If true** into the body of an If and **Otherwise** into its Else If, Else or continuation. An **End Flow** card ends its path. Select the arrow in the corner of a card to open its Studio properties and see the available fields, values, and conditions underneath the diagram card. Select the arrow again to fold the diagram details. Selecting the card body centers the step in Studio. Scrolling follows your system’s reduced-motion preference.
 
 ![The selected Log error card with its annotation, Level and Message. Its true path reaches End Flow while the false path continues through Else If.](images/diagram-properties.png)
 

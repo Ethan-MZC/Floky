@@ -1,12 +1,22 @@
 # Floky
 
-Floky (formerly Flow Keys) is a Chrome extension for editing flows in ServiceNow Workflow Studio. Navigate the draft from a live diagram beside the board, insert steps with the keyboard, and find fields by name or current value.
+Floky (formerly Flow Keys) is a Chrome extension for reviewing and editing flows in ServiceNow Workflow Studio. Follow the live diagram beside the board, trace data to its source, and use the keyboard to find and edit a step.
 
 [Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.28.1 release notes](docs/releases/0.28.1.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
 ## New in 0.28.1
 
 Describe an outcome in chat, compare matching options and review highlighted changes. Keep the conversation open across brief interruptions in the same editor.
+
+## Review a saved flow · development preview
+
+Open a saved draft in Studio, including one made by an AI agent. In the sidebar diagram, choose **Flow review** in the header or press **V** with the diagram focused. Follow a data pill from its source to the step using it, inspect warnings, and press **Enter** to open the step in Studio. Save your edits there and press **R** in the review to compare against the first scan.
+
+In **Chat**, start a request with `/check` to compare your goal with the saved draft. **Connect AI** supports direct text chat and rule checks with Gemini, Claude, Ollama, LM Studio, the OpenAI API and compatible servers. See [Choose an AI connection](docs/guide.md#choose-an-ai-connection) for permissions, key handling and provider switching.
+
+In **Goal**, try “Email the assignee only for P1. If unassigned, email the group manager. Always log.” Press Enter for local parsing, or connect a model and press Ctrl+Enter to send the text for AI interpretation. Confirm the visible rule with **Check rule**. Select **Read incidents** to check one incident or sample up to five cases. Records stay out of the AI request. Choose a case to highlight its predicted path. In **Runs**, compare a completed Studio test with the rule and the saved conditions. The preview never launches a Flow. Live instance compatibility of the execution reader still needs verification.
+
+[Review guide and limits](docs/guide.md#review-a-saved-flow) · The local checks use the current ServiceNow session. AI interpretation is optional.
 
 ## Sidebar explorer
 
@@ -37,7 +47,7 @@ Search the diagram by step number (such as `#37`), name or annotation. Use **Out
 
 ## Install and activate
 
-1. Download and extract the **Source code (zip)** from the latest release.
+1. Extract the extension ZIP from the latest release. For a development checkout, run `python scripts/release.py preview` and use `dist/preview/extension`. This folder contains only the browser files, with the Helper, SDK and test caches kept separately.
 2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode**, and **Load unpacked** from the folder containing `manifest.json`.
 3. Open an editable flow on your HTTPS `*.service-now.com` instance. Press **Ctrl+Shift+K** on Windows or **⌘+Shift+K** on macOS, or click the Floky toolbar icon.
 
@@ -53,11 +63,11 @@ For example, in the PDI test flow, step **37** is an approval notification under
 
 Click a diagram card, then press **Enter** to open that step’s Studio properties. The sidebar forwards Enter to the selected step, including while Studio unfolds its path. The corner arrow opens the same properties in one click.
 
-The active Flow’s name appears below the Floky header. Chat defaults to local answers using the current diagram. Click the diagram icon to return to the map.
+The same header stays visible in Chat and Diagram. The check mark beside Diagram opens **Flow review**. From Chat it checks the saved steps locally and keeps your draft. From Diagram it opens the inspection results. The composer shows the active Flow. Choose **+** for quick actions or a provider logo to select a model. **Load models** requests the list from the selected provider.
 
 **Development build** · Enter an exact step name to find matching steps. Select a step and type `Annotation: Check the on-call rotation` to review a change. **Fill in Studio** places the text in that step’s annotation field. Press Enter there to save. See the [chat guide](docs/guide.md#chat-and-annotation-preview) and [MCP and voice plan](docs/mcp-voice-plan.md).
 
-**Windows and macOS preview** · [Install the local helper](mcp/README.md) for Windows x64, Apple Silicon or Intel Mac. Choose **Chat → Codex → Connect Codex** for a Flow-specific conversation in the sidebar, or **Chat → Connect MCP** to work from an external agent. Sign in with ChatGPT if prompted by Codex. Choose a model and reasoning level before sending a message. Try adding a Global Log or building an inactive Incident Created draft with a Priority condition and Log in English Studio. Review each proposal in Floky. Your agent may send messages and shared labels to its model provider.
+**Windows and macOS preview** · Open **Chat → Connect AI → Setup guide** to download [one local Helper](mcp/README.md) for Codex, external MCP and the ServiceNow SDK. Check the suggested Windows x64, Apple Silicon or Intel Mac package before downloading. Choose **Chat → Connect AI → Connect Codex** for a Flow-specific conversation in the sidebar, or **Chat → Connect AI → Connect MCP** to work from an external agent. Sign in with ChatGPT if prompted by Codex. Choose a model and reasoning level before sending a message. Try adding a Global Log or building an inactive Incident Created draft with a Priority condition and Log in English Studio. Review each proposal in Floky. Your agent may send messages and shared labels to its model provider.
 
 <img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
 

@@ -4,6 +4,8 @@
 
 ## 배포 준비
 
+로컬 사이드바를 확인하려면 저장소 루트에서 `python scripts/release.py preview`를 실행한다. `dist/preview/Floky-Sidebar.zip`과 압축을 푼 `dist/preview/extension`을 만들고 파일 수와 압축 전후 바이트를 출력한다. 개발용 패키지는 같은 위치에서 갱신한다. 기존 버전별 배포 ZIP은 유지된다. 기존에 다른 경로로 설치했다면 폴더 변경 시 Chrome 확장 ID가 달라져 Helper를 다시 연결해야 할 수 있다.
+
 1. 기능을 `main`에 모은 뒤 **Actions → Prepare extension version → Run workflow**에서 `main`을 선택한다.
 2. 변경 범위와 사용자에게 보여 줄 한 줄 요약을 입력한다. [준비 워크플로](../.github/workflows/prepare-release.yml)가 매니페스트, README, 변경 이력과 버전별 릴리스 노트를 갱신하고 `codex/release-X.Y.Z` 브랜치에 초안 PR을 만든다.
 3. PR에서 새 권한과 사용자 안내를 확인하고 필요하면 `docs/releases/X.Y.Z.md`를 보완한다. Chrome 웹스토어에 직접 제출한 버전과 별도 테스트 배포본보다 새 버전이 높은지 확인한다.
@@ -11,7 +13,11 @@
 
 확장 ZIP에는 선택적으로 연결하는 사이드바 코드만 들어간다. MCP 서버, Node 의존성, Windows·macOS 실행 파일과 호스트 등록 정보는 제외한다. `nativeMessaging` 권한을 처음 제출할 때는 웹스토어의 선택 권한 사용 사유와 개인정보 공개 항목을 확인한다.
 
-Windows에서 `npm ci --prefix mcp --omit=dev --ignore-scripts`와 [QA용 호스트 빌드](../mcp/README.md)를 실행한 뒤 `python scripts/package_helper.py`로 Windows x64, Mac Apple Silicon, Mac Intel용 연결 프로그램과 SHA-256 파일을 `dist`에 만든다. Mac 한 종류만 만들 때는 `python3 scripts/package_helper.py --target darwin-arm64` 또는 `--target darwin-x64`를 사용한다. macOS CI는 실행 환경에 맞는 ZIP을 풀어 등록 없이 소켓 연결을 검증한다. 개발용 연결 프로그램은 서명되지 않았고 자동 게시 대상에서 제외한다.
+### 통합 Helper
+
+- 대상 기기에서 `npm ci --prefix mcp --ignore-scripts`와 `npm ci --prefix mcp/sdk --ignore-scripts --include=optional`을 실행한다. Windows의 `python scripts/package_helper.py --target win32-x64`는 현재 C# 소스에서 두 호스트를 빌드한다. `--binaries`로 미리 빌드한 경로를 지정하면 SDK 실행 파일 분기 지원을 확인한다. Mac은 `python3 scripts/package_helper.py --target darwin-arm64` 또는 `--target darwin-x64`로 ZIP과 SHA-256을 만든다.
+- 교차 빌드는 `mcp/sdk/package*.json`을 `mcp/build/sdk-<대상>/`에 복사한 뒤 그 경로에 npm ci의 `--os=darwin --cpu=arm64` 또는 `--os=darwin --cpu=x64` 옵션으로 모듈을 준비한다. 별도 경로는 `--sdk-dependencies`로 지정한다. 교차 빌드 후에는 대상 기기에서 별도 검증한다.
+- 개발본은 저장소 루트를 확장으로 열면 `dist/`의 ZIP과 체크섬을 사용한다. 배포본은 버전에 맞춰 GitHub Releases에서 다운로드한다. 배포 워크플로는 세 기종별로 `setup.mjs --check`와 호스트 검사를 거친 ZIP과 체크섬을 새 버전 릴리스에 첨부한다. 과거 릴리스는 자동 변경하지 않는다. 확장 ZIP에는 Helper를 넣지 않는다. 현재 개발용 Helper에는 코드 서명이 없다.
 
 | 선택 | 기준 | 0.27.1에서 증가한 예 |
 | --- | --- | --- |

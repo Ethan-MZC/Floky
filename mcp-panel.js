@@ -1,21 +1,116 @@
 // Only this panel can grant access to its current editor. Neither the code
 // nor the port is persisted or shared with content scripts.
-globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestRead,
+globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestRead,showChat,
     selectionVersion,reviewEdit,cancelEdit,agentEvent,canConnect})=>{
   const start=make('button','mcp-start',msg('mcpStart'));
-  start.type='button';start.disabled=true;footer.lastElementChild.before(start);
+  start.type='button';start.disabled=true;
   const agent=make('button','agent-start',msg('agentConnect'));
-  agent.type='button';agent.title=msg('agentStart');start.before(agent);
+  agent.type='button';agent.title=msg('agentStart');
   const account=make('div','agent-account');
+  const remote=globalThis.flokyProvider.create({make,msg,agentEvent});
+  const other=make('button','ai-other ai-shortcut',msg('aiOther'));
+  other.type='button';
   const signIn=make('button','agent-signin',msg('agentSignIn')),setup=make('button','agent-setup',msg('agentSetup'));
   signIn.type=setup.type='button';
-  account.append(signIn,setup);
-  footer.closest('.chat-view').prepend(account);
+  const offline=make('button','offline',msg('aiOffline'));
+  offline.type='button';offline.onclick=()=>{expand(false);thread.querySelector('.chat-compose textarea').focus();};
+  const options=make('div','agent-options');
+  function icon(d) {
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    for(const [key,value] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',
+        'stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))
+      svg.setAttribute(key,value);
+    path.setAttribute('d',d);svg.append(path);return svg;
+  }
+  // Packaged, offline Lobe Icons. The IDs also select a provider profile.
+  function logo(id) {
+    const color=['codex','gemini','claude'].includes(id);
+    const img=make('img',color?'ai-logo':'ai-logo mono');
+    img.src='vendor/lobe-icons/'+id+(color?'-color':'')+'.svg';img.alt='';
+    return img;
+  }
+  function option(button,help,d) {
+    const tile=make('span','provider-icon'),copy=make('span','provider-copy');
+    tile.append(typeof d==='string'?icon(d):d);
+    copy.append(make('b','',button.textContent),make('small','',msg(help)));
+    button.classList.add('provider-choice');
+    button.replaceChildren(tile,copy,icon('m9 6 6 6-6 6'));
+    account.append(button);
+  }
+  option(agent,'aiCodexHelp',logo('codex'));
+  option(start,'aiMcpHelp',logo('mcp'));
+  option(offline,'aiOfflineHelp','M4 16V6q0-1 1-1h14q1 0 1 1v10ZM2 19h20m-13-9 2 2 4-4');
+  signIn.prepend(icon('M12 4h6q2 0 2 2v12q0 2-2 2h-6M3 12h12m-5-5 5 5-5 5'));
+  setup.prepend(icon('M4 4h5q3 0 3 3 0-3 3-3h5v15h-5q-3 0-3 2 0-2-3-2H4Zm8 3v14'));
+  options.append(signIn,setup);account.append(options);
+  title.before(icon('M3 3h6v6H3zM15 15h6v6h-6zM6 9v6q0 3 3 3h6'));
+  const thread=footer.closest('.chat-view');
+  const preferences=make('button','agent-preferences',msg('agentPreferences'));
+  preferences.type='button';
+  preferences.setAttribute('aria-controls','fk-connection');
+  title.after(preferences);
+  const dock=make('div','ai-dock'),shortcuts=make('div','ai-shortcuts');
+  dock.append(shortcuts);footer.querySelector('.chat-local').before(dock);
+  function placeControls(inChat) {
+    const parent=inChat?dock:title.parentElement;
+    if(preferences.parentElement===parent) return;
+    if(inChat) dock.prepend(preferences);
+    else title.after(preferences);
+  }
+  function openProfile(id) {
+    if(!canConnect() || account.hidden) return;
+    remote.select.value=id;
+    remote.select.onchange();
+    show('aiSelect');remote.select.focus();
+  }
+  function shortcut(id,name) {
+    const button=make('button','ai-shortcut');
+    button.type='button';button.dataset.provider=id;
+    button.title=name;button.setAttribute('aria-label',name);
+    button.append(logo(id));
+    button.onclick=()=>{
+      if(!canConnect() || account.hidden) return;
+      if(id==='codex') return agent.click();
+      openProfile(id);
+    };
+    return button;
+  }
+  const names=Object.fromEntries([...remote.select.options].map(o=>[o.value,o.textContent]));
+  for(const id of ['codex','claude','gemini','openai','ollama'])
+    shortcuts.append(shortcut(id,id==='codex'?msg('agentConnect'):names[id]));
+  const providers=make('div','ai-profiles');
+  for(const [id,name] of Object.entries(names)) if(id!=='other') {
+    const b=shortcut(id,name);
+    b.append(make('span','',name));providers.append(b);
+  }
+  other.prepend(icon('M3 4h18v6H3zM3 14h18v6H3zM7 7h1m-1 10h1'));
+  providers.append(other);agent.after(providers);
   const box=make('form','mcp-box'),status=make('small',''),code=make('input','mcp-code');
+  box.id='fk-connection';
+  function expand(open) {
+    preferences.setAttribute('aria-expanded',String(open));
+    shortcuts.hidden=open || account.hidden;
+    box.hidden=!open;
+  }
+  function openConnections() {
+    if(thread.hidden) showChat();
+    expand(true);
+    (account.hidden?!remote.form.hidden?remote.select:challenge?code:ok.hidden?stop:ok:agent).focus();
+  }
+  preferences.onclick=()=>box.hidden || thread.hidden?openConnections():expand(false);
+  box.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && !event.isComposing && !preferences.hidden) {
+      event.preventDefault();expand(false);preferences.focus();
+    }
+  });
   status.setAttribute('role','status');
   code.placeholder=msg('mcpCode');code.setAttribute('aria-label',code.placeholder);
   code.inputMode='numeric';code.maxLength=8;code.autocomplete='off';code.pattern='[0-9]{8}';
   const actions=make('div','chat-actions'),stop=make('button','mcp-stop'),ok=make('button','chat-fill');
+  const changeAI=make('button','ai-switch',msg('aiSwitch'));
+  changeAI.type='button';
+  changeAI.onclick=()=>{if(canConnect() && !chat) {close();openConnections();}};
   stop.type='button';ok.type='submit';
   const settings=make('div','agent-settings'),model=make('select','agent-model'),effort=make('select','agent-effort');
   for(const [key,select] of [['agentModel',model],['agentEffort',effort]]) {
@@ -30,7 +125,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     catch {copy.textContent=msg('chatCopyFailed');}
   };
   install.append(id,copy);
-  actions.append(stop,ok);box.append(status,code,install,actions,settings);content.before(box);
+  actions.append(stop,ok);box.append(status,code,install,remote.form,actions,settings,changeAI,account);thread.prepend(box);
   const permission=make('label','catalog-permission'),allow=make('input','catalog-allow');
   allow.type='checkbox';permission.append(allow,msg('catalogAllow'));box.append(permission);
   const scriptPermission=make('label','catalog-permission'),nativeOnly=make('input','native-only');
@@ -39,6 +134,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   nativeOnly.onchange=()=>{cancelEdit();};
   let channel,reader,challenge,attempts,timer,pending,turn=0,session,pairedToken;
   let direct=false,chat=null,reviewRequest=null,models=[],login=null,explicitLogin=false,paused=false;
+  let supportsGoal=false,goalTurn=null;
   // Chrome caches the unpacked extension's locale catalog until a reload.
   // Use the bundled strings for newly added controls during a development update.
   if(!msg('agentSetup') || !msg('catalogAllow')) {
@@ -75,13 +171,30 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     listEfforts(message.effort);
   }
   function show(key) {
-    start.hidden=agent.hidden=account.hidden=!!key;box.hidden=!key;
+    const connected=!!reader || remote.active;
+    changeAI.hidden=!connected;
+    const selecting=key==='aiSelect';
+    remote.form.hidden=!selecting;
+    remote.form.inert=false;
+    ok.disabled=false;
+    start.hidden=agent.hidden=account.hidden=!!key;
+    const id=remote.active?remote.select.value:direct?'codex':'mcp';
+    const name=remote.active?remote.name:direct?'Codex':'MCP';
+    preferences.title=msg(connected?'agentPreferences':'aiConnect');
+    preferences.setAttribute('aria-label',connected?name+' · '+msg('aiConnected')+' · '+preferences.title:preferences.title);
+    preferences.replaceChildren(make('span','',connected?name:preferences.title),icon('m6 9 6 6 6-6'));
+    if(connected && id!=='other') preferences.prepend(logo(id));
+    preferences.classList.toggle('connected',connected);
+    status.hidden=actions.hidden=!key;
+    expand(!!key && !connected);
     status.dataset.key=key || '';
     status.textContent=key ? msg(key) || msg(key==='agentChatGPT'?'agentActive':'agentDisclosure') : '';
     install.hidden=!['agentSetupInfo','agentFailed','mcpFailed','agentUpdate'].includes(key);
+    const download=install.querySelector('.helper-download');
+    if(install.hidden)download?.remove();
+    else if(!download)install.prepend(globalThis.flokyHelperDownload(msg));
     copy.textContent=msg('agentCopyId');
-    const connected=!!reader;
-    permission.hidden=!msg('catalogAllow') || !connected && !['agentDisclosure','mcpDisclosure','agentLoginDisclosure'].includes(key);
+    permission.hidden=remote.active || !msg('catalogAllow') || !connected && !['agentDisclosure','mcpDisclosure','agentLoginDisclosure'].includes(key);
     scriptPermission.hidden=permission.hidden || !msg('nativeOnly');
     stop.textContent=msg(connected?'mcpStop':'cancel');
     box.classList.toggle('is-connected',connected);
@@ -89,11 +202,16 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     code.hidden=!challenge;code.required=!!challenge;code.value='';
     ok.hidden=!['mcpDisclosure','agentDisclosure','agentLoginRequired','agentLoginDisclosure'].includes(key) && !challenge;
     ok.textContent=msg(challenge?'mcpApprove':key==='agentLoginRequired' || explicitLogin?'agentSignIn':direct?'agentConnect':'mcpConnect');
+    if(selecting) {ok.hidden=false;ok.textContent=msg('aiTest');}
+    if(remote.active) status.textContent=remote.summary;
     status.scrollTop=0;
     if(challenge) code.focus();
   }
   function close(key) {
     turn++;clearTimeout(timer);
+    if(remote.active) agentEvent({type:'disconnect'});
+    remote.reset();
+    supportsGoal=false;goalTurn?.reject(Error('goalAiFailed'));goalTurn=null;
     paused=false;allow.checked=false;intent='';supportsDiscovery=false;
     globalThis.flokyResetCatalog?.();
     const old=channel;
@@ -105,7 +223,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     proposals.clear();
     old?.disconnect();show(key);
   }
-  function bind(enabled) {close();start.disabled=agent.disabled=signIn.disabled=!enabled;}
+  function bind(enabled) {close();other.disabled=start.disabled=agent.disabled=signIn.disabled=!enabled;}
   function pause() {
     if(!direct || !reader) return false;
     paused=true;session=null;intent='';
@@ -251,20 +369,34 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
         clearTimeout(timer);login=null;reader=globalThis.flokyFlowReader();configure(message);
         // Previous Helpers strictly reject any extra fields in get_flow.
         supportsDiscovery=message.discovery===true;
+        supportsGoal=message.goalReview===true;
         show(message.chatgpt?'agentChatGPT':'agentActive');agentEvent(message);
         if(ui.getElementById('fk-diagram')?.hidden) openDiagram();
         return;
       }
       if(!chat || !reader) return close('agentFailed');
+      if(goalTurn && !['agentDelta','agentEnd'].includes(message?.type)) return close('agentScope');
       if(message?.type==='agentDelta' || message?.type==='agentEnd') {
         if(message.request!==chat || message.type==='agentDelta' &&
             (typeof message.text!=='string' || typeof message.item!=='string')) return close('agentFailed');
+        if(goalTurn && message.type==='agentDelta') {
+          if(goalTurn.item!==message.item) {goalTurn.item=message.item;goalTurn.text='';}
+          goalTurn.text+=message.text;
+          if(goalTurn.text.length>4096) close('agentFailed');
+          return;
+        }
         if(message.type==='agentEnd') {
           // A canceled turn can end before a Studio read or review returns.
           // Drop the obsolete request without ending the underlying conversation.
           pending=null;
           if(reviewRequest) {reviewRequest=null;cancelEdit();}
           chat=null;intent='';model.disabled=!models.length;listEfforts(effort.value);
+          if(goalTurn) {
+            const item=goalTurn;goalTurn=null;
+            if(message.state==='done') item.resolve(item.text);
+            else item.reject(Error('goalAiFailed'));
+            return;
+          }
         }
         agentEvent(message);return;
       }
@@ -332,18 +464,43 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     try {requestRead(request);} catch {close('mcpFailed');}
   }
   function select(useCodex,authenticate=false) {
-    if(!canConnect() || !box.hidden) return;
+    if(!canConnect() || reader || account.hidden) return;
     direct=useCodex;explicitLogin=authenticate;
     allow.checked=useCodex && !!msg('catalogAllow');
     show(authenticate?'agentLoginDisclosure':direct?'agentDisclosure':'mcpDisclosure');ok.focus();
   }
   start.onclick=()=>select(false);
+  other.onclick=()=>openProfile('other');
   agent.onclick=()=>select(true);
   signIn.onclick=()=>select(true,true);
-  setup.onclick=()=>{if(box.hidden) {show('agentSetupInfo');copy.focus();}};
-  stop.onclick=()=>{const focus=explicitLogin?signIn:direct?agent:start;close();focus.focus();};
+  setup.onclick=()=>{if(!reader && !account.hidden) {show('agentSetupInfo');copy.focus();}};
+  stop.onclick=()=>{close();preferences.focus();};
+  async function connectProvider(listing) {
+      if(box.hidden || ok.disabled || !canConnect()) return;
+      const current=++turn;
+      ok.disabled=true;status.textContent=msg(listing?'aiLoadingModels':'aiTesting');remote.form.inert=true;
+      try {
+        await remote.connect(()=>turn===current,listing);
+        if(turn!==current) return;
+        if(listing) {status.textContent=msg('aiSelect');return;}
+        show('aiConnected');
+        agentEvent({type:'agentReady',provider:remote.name});
+      } catch(e) {
+        if(turn===current) status.textContent=msg(globalThis.flokyProvider.errorCode(e));
+      } finally {
+        if(turn===current) {
+          remote.form.inert=false;ok.disabled=false;
+          if(!remote.form.hidden) {
+            if(listing) remote.picker.focus({preventScroll:true});
+            box.scrollTop=0;
+          }
+        }
+      }
+  }
+  remote.load.onclick=()=>connectProvider(true);
   box.onsubmit=async event=>{
     event.preventDefault();
+    if(!remote.form.hidden) return connectProvider(false);
     if(login==='required' && direct && channel) return beginLogin();
     if(challenge) {
       if(code.value!==challenge) return ++attempts>=3 ? close('mcpExpired') : show('mcpWrong');
@@ -370,21 +527,37 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   };
   window.addEventListener('pagehide',()=>close());
   bind(false);
-  function ask(text) {
+  function ask(text,goal=false) {
+    if(remote.active) return !goal && remote.ask(text);
     if(paused || !direct || !reader || !channel || chat) return false;
     chat=crypto.randomUUID();
-    intent=supportsDiscovery && allow.checked && globalThis.flokyCore.creationRequest(text) ? text : '';
-    const request={type:'agentAsk',request:chat,text};
+    intent=!goal && supportsDiscovery && allow.checked && globalThis.flokyCore.creationRequest(text) ? text : '';
+    const request={type:goal?'agentGoal':'agentAsk',request:chat,text};
     if(model.value) request.model=model.value;
     if(effort.value) request.effort=effort.value;
     model.disabled=effort.disabled=true;
     try {channel.postMessage(request);return true;}
     catch {close('agentFailed');return false;}
   }
+  async function interpretGoal(text,signal,sample=false) {
+    if(remote.active) return remote.goal(text,signal,sample);
+    if(!direct || !reader || !channel) throw Error('goalAiConnect');
+    if(!supportsGoal) throw Error('goalAiUpdate');
+    if(paused || chat || pending || reviewRequest || signal.aborted) throw Error('goalAiBusy');
+    const cancel=()=>{if(goalTurn) interrupt();};
+    signal.addEventListener('abort',cancel,{once:true});
+    try {
+      return await new Promise((resolve,reject)=>{
+        goalTurn={resolve,reject,text:''};
+        if(!ask(text,!sample)) {goalTurn=null;reject(Error('goalAiFailed'));}
+      });
+    } finally {signal.removeEventListener('abort',cancel);}
+  }
   function interrupt() {
+    if(remote.active) return remote.interrupt();
     if(!direct || !chat || reviewRequest) return;
     try {channel.postMessage({type:'agentStop',request:chat});}
     catch {close('agentFailed');}
   }
-  return {bind,result,ask,interrupt,pause,resume};
+  return {bind,result,ask,interrupt,pause,resume,interpretGoal,openConnections,placeControls};
 };

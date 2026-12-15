@@ -1,5 +1,5 @@
 // Chrome native messaging launches this executable, not a shell. Both runtime
-// paths are fixed at installation. Relay the binary frames without logging.
+// paths are fixed at installation. The Node adapter checks the Codex package.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -23,7 +23,8 @@ class CodexHost {
             string[] config = File.ReadAllLines(Path.Combine(dir, sdk ? "sdk.txt" : "agent.txt"));
             if (config.Length != 4 || !Regex.IsMatch(config[0], "^[a-p]{32}$") ||
                 args.Length == 0 || args[0] != "chrome-extension://" + config[0] + "/" ||
-                !File.Exists(config[1]) || !File.Exists(config[2]) || !File.Exists(config[3])) return 1;
+                !File.Exists(config[1]) || !File.Exists(config[2]) ||
+                String.IsNullOrEmpty(config[3]) || (sdk && !File.Exists(config[3]))) return 1;
             var start = new ProcessStartInfo(config[1], "\"" + config[2] + "\"" + (sdk ? " " + args[0] : "")) {
                 WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true

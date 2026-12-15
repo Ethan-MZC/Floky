@@ -115,10 +115,16 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       }
       if(tag==='input') {view.value=node.value;view.checked=node.checked;}
       // The graph is sent separately. Its buttons use stable step IDs.
-      if(node.classList.contains('fk-diagram-heading') && title) {
-        view.attrs.title=title;view.children=[title];
+      if(node.classList.contains('fk-diagram-heading')) {
+        view.attrs.title=title;view.children=[title || chrome.i18n.getMessage('flowDiagram')];
       } else if(!node.hidden && !node.classList.contains('fk-map-space')) view.children=Array.from(node.childNodes,snapshot);
       return view;
+    }
+    function readTitle() {
+      const input=document.querySelector('#header-title-input')?.value.trim();
+      if(input) return input;
+      const fallback=document.title.replace(/^(?:Flow Designer\s*-\s*)?Flow Designer\s*:\s*/i,'').trim();
+      return /^(?:Flow|Flow Designer|Workflow Studio)$/i.test(fallback)?'':fallback;
     }
     function send(readRequest) {
       pending=0;controls=new Map();
@@ -128,15 +134,22 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       if(subject!==card || graph!==lastGraph) {subject=card;selectionVersion++;}
       const fullGraph=graph && graph!==lastGraph ? snapshot(graph) : null;
       const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
-      title=document.querySelector('#header-title-input')?.value || document.title;
+      title=readTitle();
       port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,selectionVersion,
+        fieldKey:ui.querySelector('#card-actions:not([hidden]) [data-card-action=field] kbd')?.textContent,
         structure:readRequest ? diagram.structure : undefined,
+        reviewStructure:fullGraph ? diagram.reviewStructure : undefined,
         readRequest,readReady:readRequest && diagram.ready && (!diagram.selectedId || !!card),
         subflow:diagram.subflowChange,dependencies:fullGraph ? diagram.dependencies : undefined,
         scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
       lastGraph=graph;changedCards.clear();
     }
     function schedule() {if(!pending) pending=requestAnimationFrame(()=>send());}
+    // Studio assigns input.value after mounting the editor, without emitting
+    // an input event or mutating the diagram subtree.
+    const titleTimer=setInterval(()=>{
+      if(!document.hidden && location.href===flowUrl && title!==readTitle()) schedule();
+    },500);
     function sendLoading() {cancelAnimationFrame(pending);send();}
     function collectChanges(records) {
       for(const record of records) {
@@ -223,6 +236,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
         diagram.toggleSubflow(target.id);
       } else if(event.type==='open-step' && target.matches('button.fk-node') && ui.getElementById(target.id+'-open')) {
         diagram.openStep(target.id);
+      } else if(event.type==='find-fields' && event.flowUrl===flowUrl && target.id===diagram.selectedId &&
+          diagram.selectedCard && target.matches('button.fk-node:not(.fk-substep)')) {
+        ui.querySelector('#card-actions:not([hidden]) [data-card-action=field]')?.click();
       } else if(event.type==='input' && target.matches('input[role=combobox]')) {
         target.value=event.value;acknowledged=event.revision;
         target.dispatchEvent(new Event('input',{bubbles:true}));
@@ -241,7 +257,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       if(!signal.aborted) schedule();
     });
     function detach() {
-      observer.disconnect();cancelAnimationFrame(pending);
+      clearInterval(titleTimer);observer.disconnect();cancelAnimationFrame(pending);
       window.removeEventListener('blur',rememberCanvas);
       window.removeEventListener('focus',resumeOnFocus);
       window.removeEventListener('pointerdown',resumeOnCanvas,true);
