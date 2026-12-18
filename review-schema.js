@@ -27,6 +27,15 @@ globalThis.flokyReviewSchema={
     "ASSIGN_SUBFLOW_OUTPUTS": "df4e1945c3e232002841b63b12d3ae3e",
     "DO_THE_FOLLOWING_UNTIL": "eaeb040687210300e6c2c88fc0e3ec89"
   },
+  "effects": {
+    "f8f2e9920b10030085c083eb37673abd": "approval",
+    "2de05916c31332002841b63b12d3aee1": "create",
+    "5bc1bcc6531003003bf1d9109ec587d4": "log",
+    "9d09f99587003300663ca1bb36cb0ba3": "lookup",
+    "43400a1587003300663ca1bb36cb0b4b": "lookup",
+    "c1806bf4a70323008299b39f087901cb": "mail",
+    "f9d01dd2c31332002841b63b12d3aea1": "update"
+  },
   "actions": {
     "fd4a0fb70f003300ecf0cc52ff767e2a": {},
     "f8f2e9920b10030085c083eb37673abd": {

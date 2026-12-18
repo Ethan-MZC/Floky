@@ -14,7 +14,11 @@ Open a saved draft in Studio, including one made by an AI agent. In the sidebar 
 
 In **Chat**, start a request with `/check` to compare your goal with the saved draft. **Connect AI** supports direct text chat and rule checks with Gemini, Claude, Ollama, LM Studio, the OpenAI API and compatible servers. See [Choose an AI connection](docs/guide.md#choose-an-ai-connection) for permissions, key handling and provider switching.
 
-In **Goal**, try “Email the assignee only for P1. If unassigned, email the group manager. Always log.” Press Enter for local parsing, or connect a model and press Ctrl+Enter to send the text for AI interpretation. Confirm the visible rule with **Check rule**. Select **Read incidents** to check one incident or sample up to five cases. Records stay out of the AI request. Choose a case to highlight its predicted path. In **Runs**, compare a completed Studio test with the rule and the saved conditions. The preview never launches a Flow. Live instance compatibility of the execution reader still needs verification.
+In **Goal**, try “Email the assignee only for P1. If unassigned, email the group manager. Always log.” Choose **Ask AI** (Ctrl+Enter), review the separate conditions and recipients, then **Confirm and verify**. Add answers to any clarification questions and ask again. Select a result to inspect its path. Save a change and press **R** to check the same confirmed rules locally. **Explain with AI** sends a short summary of static evidence only when selected.
+
+**Runs** compares confirmed rules with one completed Studio test. The static result stays separate. For an elapsed-time requirement, specify the number of minutes from flow start. Missing timestamps, indirect recipients and unresolved steps can leave a result inconclusive.
+
+Without a model, use **Set manually** for a single rule and optional common log. This mode also supports **Read incidents**. No check launches a Flow. See the [verification design and limits](docs/verification/architecture.md) and the [development instance checks](docs/verification/pdi-checks.md).
 
 [Review guide and limits](docs/guide.md#review-a-saved-flow) · The local checks use the current ServiceNow session. AI interpretation is optional.
 

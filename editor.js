@@ -2,7 +2,7 @@
   // Keep a running session, but install the current script when reactivating a draft.
   if (globalThis.flowKeysController?.probe().active) return {active:true, url:location.href};
 
-  const msg = (key, ...values) => chrome.i18n.getMessage(key, values.map(String));
+  const msg = (key, ...values) => chrome.runtime?.id ? chrome.i18n.getMessage(key, values.map(String)) : '';
   const controls = 'button,select,[role="button"],[role="combobox"],[aria-haspopup],input,[tabindex],a[href],[ng-click],[data-ng-click]';
   const cards = '.trigger-section .componentInstance,.actionContainer .componentInstance,[data-step-id],[data-action-instance-id],[data-flow-step],.flow-step,.flow-action-card,.action-instance,[class*="flow-step-card"],[class*="action-instance-card"],sn-fd-action-instance,sn-fd-flow-step,[role="treeitem"]';
   const studioHeader = '#flow_trigger_expand_form,[id^="flow_action_"][id$="_expand_form"]';
@@ -222,8 +222,16 @@
   function start() {
     const bindings=globalThis.flowKeysShortcuts;
     let keyMap=bindings.defaults, finishKeys=bindings.display(keyMap.finish);
+    // Reloading an unpacked build leaves its old isolated world's UI in Studio.
+    // Only reclaim our own root-level shell, including the older unmarked layout.
+    for(const old of document.documentElement.querySelectorAll(':scope > div[data-flowkeys-panel]')){
+      if(old.dataset.flokyOwner && old.dataset.flokyOwner!==chrome.runtime.id)continue;
+      if(!old.childNodes.length && old.shadowRoot?.querySelector('section[aria-label="Floky"] #fk-diagram') &&
+         old.shadowRoot.querySelector('button[data-bind="card"]'))old.remove();
+    }
     const host=document.createElement('div');
     host.setAttribute('data-flowkeys-panel','');
+    host.dataset.flokyOwner=chrome.runtime.id;
     document.documentElement.append(host);
     const ui=host.attachShadow({mode:'open'});
     function headerButton(id,key,icon,attributes='') {
@@ -2515,6 +2523,11 @@
       for(const el of tempFocus) if(el.getAttribute('tabindex')==='-1') el.removeAttribute('tabindex');
       closeChoices();select(null);for(const style of styleNodes.values()) style.remove();host.remove();state.picker=null;
     }};
+    const lifetime=new MutationObserver(()=>{
+      if(!host.isConnected || !chrome.runtime?.id)stop(false);
+    });
+    lifetime.observe(document.documentElement,{childList:true});
+    abort.signal.addEventListener('abort',()=>lifetime.disconnect(),{once:true});
     const initialFocus=deepActive(),initialCard=cardOf(initialFocus);
     const first=initialCard || index().cards[0];
     if(first) {

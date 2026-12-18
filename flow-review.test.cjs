@@ -7,6 +7,8 @@ require('./review-execution.js');
 require('./review-evidence.js');
 require('./review-schema.js');
 require('./flow-review.js');
+require('./verification-contract.js');
+require('./verification-engine.js');
 const P=globalThis.flokyReviewPaths,X=globalThis.flokyReviewExecution;
 test('explicit chat checks use a read-only goal, without taking over edits or notes',()=>{
   const goal='P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.';
@@ -67,6 +69,82 @@ function fixture() {
   const read=async(part='review',params={})=>structuredClone(await vm.runInNewContext(reader,options)(flow,part,{url:href,...params}));
   return {tree,records,tables,read,trigger,window,location,requests};
 }
+
+test('nested review keeps only verified effects, memoizes shared calls and bounds cycles',async()=>{
+  const f=fixture(),schema=globalThis.flokyReviewSchema,child='c'.repeat(32);
+  const call='sys_hub_sub_flow_instance_v2',log=Object.keys(schema.effects).find(k=>schema.effects[k]==='log');
+  const root=[1,2].map(i=>({flow,sys_class_name:call,sys_id:String(i).repeat(32),ui_id:'call'+i,order:i,
+    subflow:child,display_text:'Call',subflow_inputs:'[]',parent_ui_id:'',sys_updated_on:'2026-12-01 00:00:00'}));
+  const inner={flow:child,sys_class_name:action,sys_id:'3'.repeat(32),ui_id:'inner',order:1,
+    action_type_parent:log,action_type:log,display_text:'Log',values:json([{name:'log_message',value:'private_nested_message'}]),
+    parent_ui_id:'',sys_updated_on:'2026-12-01 00:00:00'};
+  const nested=p=>p.get('sysparm_query').startsWith('flow='+child+'^');
+  const tables=f.tables;
+  tables.sys_hub_flow_component=p=>nested(p)?[inner]:root;
+  tables.sys_hub_trigger_instance_v2=p=>nested(p)?[]:[f.trigger];
+  tables[call]=p=>nested(p)?[inner]:root;
+  tables[action]=p=>nested(p)?[inner]:[];
+  const result=await f.read('review',{schema,nested:true});
+  assert.deepEqual(result.steps.map(r=>r.nested?.effects),[['log'],['log']]);
+  assert.equal(f.requests.filter(t=>t==='sys_hub_flow_component').length,2);
+  assert.doesNotMatch(json(result),/private_nested_message/);
+  const tree=[node('start',null,'trigger'),node('call1',1,'subflow'),node('call2',2,'subflow')];
+  const {document,rule}=require('./tests/verification-fixtures.cjs'),V=globalThis.flokyVerification;
+  const verify=saved=>V.verify(V.flowIR(analyze(tree,saved)),document([rule(1,[],'log',null,'exactlyOnce')])).results[0];
+  assert.equal(verify(result).verdict,'FAIL');
+  Object.assign(inner,{sys_class_name:call,subflow:flow,subflow_inputs:'[]'});
+  delete inner.action_type_parent;delete inner.action_type;
+  const cycle=await f.read('review',{schema,nested:true});
+  assert.equal(cycle.steps[0].nested.error,'cycle');
+  assert.equal(verify(cycle).verdict,'INCONCLUSIVE');
+});
+
+test('saved integer threshold and typed approval rule retain only the whitelisted reference',async()=>{
+  const f=fixture(),schema=globalThis.flokyReviewSchema;
+  const ask=Object.keys(schema.effects).find(k=>schema.effects[k]==='approval');
+  f.records[1].condition='{{trigger.current.u_amount_krw}}>=1000000';
+  const input={name:'approval_conditions',parameter:{type:'approval_rules'},
+    value:'ApprovesRejectsAnyU[{{trigger.current.assignment_group.manager}}]'};
+  for(const row of f.tables[action]) row.action_type_parent=ask;
+  f.records[2].values=json([input]);
+  const saved=await f.read('review',{schema});
+  assert.equal(saved.steps[1].inputs[0].clauses[0].value,1000000);
+  assert.equal(saved.steps[2].inputs[0].singleApprover,true);
+  assert.equal(saved.steps[2].effect,'approval');
+  input.value+='OrApprovesAllM';
+  f.records[2].values=json([input]);
+  assert.equal((await f.read('review',{schema})).steps[2].inputs[0].singleApprover,undefined);
+});
+
+test('Table API → SDK identity → verified P1 routing and common log, never trust an action caption',async()=>{
+  const f=fixture(),schema=globalThis.flokyReviewSchema;
+  const {fixture:sample,incident}=require('./tests/verification-fixtures.cjs');
+  const {tree,steps}=sample();
+  const records=steps.map((s,i)=>{
+    const isLogic=s.type==='logic';
+    const effect=Object.keys(schema.effects).find(k=>schema.effects[k]===s.effect);
+    const values=s.inputs.map(input=>({name:input.name,value:input.clauses?
+      (s.id==='p1'?'{{trigger.current.priority}}=1':'{{trigger.current.assigned_to}}ISNOTEMPTY'):
+      '{{trigger.'+input.refs[0].output+'}}'}));
+    return {sys_id:String(i+1).repeat(32),flow,ui_id:s.id,order:s.order,parent_ui_id:s.parent,
+      sys_class_name:isLogic?logic:action,values:json(values),
+      [isLogic?'logic_definition':'action_type_parent']:{value:isLogic?schema.logic[tree[i+1].kind.toUpperCase()]:effect,
+        display_value:isLogic?'Branch':s.effect==='log'?'Log':'Send Email'}};
+  });
+  f.tables.sys_hub_flow_component=records;
+  f.tables[action]=records.filter(r=>r.sys_class_name===action);
+  f.tables[logic]=records.filter(r=>r.sys_class_name===logic);
+  const verify=async()=>{
+    const v=globalThis.flokyVerification;
+    const report=analyze(tree,await f.read('review',{schema}));
+    return v.verify(v.flowIR(report),incident()).results;
+  };
+  assert.deepEqual((await verify()).map(r=>r.verdict),Array(4).fill('PASS'));
+  records[4].values=json([{name:'ah_to',value:'{{trigger.current.caller_id.email}}'}]);
+  assert.equal((await verify())[1].verdict,'FAIL');
+  records[4].action_type_parent.value='b'.repeat(32);
+  assert.equal((await verify())[1].verdict,'INCONCLUSIVE');
+});
 
 test('SDK output choices are joined through the snapshot ID, with one consistent value across OR and NQ',async()=>{
   const {tree,records,read,tables}=fixture();
@@ -366,13 +444,9 @@ test('L2 reader extracts only safe conjunctions and direct type hints, keeps uns
   }
 });
 
-test('L3 goal proposal is bounded, bilingual and distinguishes missing assignee fallback',()=>{
-  const rule=P.suggest('P1 장애가 발생하면 담당자에게 이메일을 보내고 담당자가 없으면 그룹 관리자에게 보낸다');
-  assert.deepEqual(rule,{target:'mail',priority:1,audience:'fallback',common:false});
-  assert.deepEqual(rule,P.suggest('Email the assignee for P1, otherwise use the group manager if unassigned'));
-  assert.equal(P.suggest('P1 또는 P2이면 메일'),null);
-  assert.equal(P.suggest('Do not email P1'),null);
-  assert.equal(P.suggest('승인 요청'),null);
+const manualMail=(priority=1,audience='any',common=false)=>({target:'mail',priority,audience,common});
+test('L3 manual goal distinguishes missing assignee fallback',()=>{
+  const rule=manualMail(1,'fallback');
   const prefix=[gate('p',1),{id:'who',kind:'if',parent:'p',when:[condition('assigned_to',true)]},mail('send','who')];
   const bad=P.assess(design(prefix).paths,rule);
   assert.equal(bad.length,24);assert.equal(bad[0].status,'match');
@@ -388,13 +462,26 @@ test('L3 goal proposal is bounded, bilingual and distinguishes missing assignee 
 
 test('L3 flags unintended behavior outside P1, common logging and unresolved recipients',()=>{
   const model=design([gate('gate',1),{id:'log',effect:'log',parent:'gate'},mail('mail')]).paths;
-  const items=P.assess(model,P.suggest('P1만 메일, 항상 로그'));
+  const items=P.assess(model,manualMail(1,'any',true));
   assert.equal(items[2].status,'mismatch');assert.equal(items[3].status,'missing');
   const ambiguous=design([{id:'custom',effect:'mail'}]);
-  assert.equal(P.assess(ambiguous.paths,P.suggest('담당자에게 메일'))[0].status,'unknown');
+  assert.equal(P.assess(ambiguous.paths,manualMail(0,'assigned'))[0].status,'unknown');
   assert.equal(P.assess(ambiguous.paths,{target:'step:custom',priority:0,audience:'any'})[0].status,'match');
 });
 
+test('runtime time offsets and approval outcomes reject ambiguous clock values and free text',async()=>{
+  const f=await runFixture(),entry=f.actionOperationsReports[f.records[0].sys_id];
+  f.result.flowReport.operationsCore.startTime='2026-12-18T01:00:00Z';
+  Object.assign(entry.operationsCore,{startTime:'2026-12-18T01:00:01Z',endTime:'2026-12-18T01:30:00.001Z'});
+  entry.operationsOutput={data:{approval_state:{value:'approved'}}};
+  const get=async()=>(await f.fetchRun()).execution.steps.find(s=>s.key===f.records[0].sys_id);
+  assert.equal((await get()).elapsedMs,1800001);
+  assert.equal((await get()).approval,'approved');
+  entry.operationsCore.endTime='2026-12-18 01:30:00';
+  entry.operationsOutput.data.approval_state.value='private';
+  assert.equal((await get()).elapsedMs,undefined);
+  assert.equal((await get()).approval,undefined);
+});
 async function runFixture() {
   const f=fixture();
   f.trigger.sys_updated_on=stamp;
@@ -421,7 +508,7 @@ async function runFixture() {
 }
 
 test('L4 reads one test, redacts record and recipient, and independently compares business and path results',async()=>{
-  const f=await runFixture(),rule=P.suggest('P1만 담당자에게 메일');
+  const f=await runFixture(),rule=manualMail(1,'assigned');
   assert.deepEqual((await f.list()).contexts,[{id:runId,state:'complete',created}]);
   assert(!f.requests.includes(runId));
   const {execution}=await f.fetchRun();
@@ -454,7 +541,7 @@ test('L4 blocks a live run, another flow, unavailable report, wrong context, acc
 });
 
 test('L4 allows explicitly labeled missing facts but never treats missing reports or failed actions as success',async()=>{
-  const f=await runFixture(),rule=P.suggest('P1만 메일');
+  const f=await runFixture(),rule=manualMail();
   const {execution}=await f.fetchRun();execution.facts={};
   assert.equal(X.compare(f.report,execution,rule).results[0].status,'unknown');
   const assumed=X.compare(f.report,execution,rule,{priority:2});
@@ -494,7 +581,7 @@ test('L4 snapshot IDs require a unique mapped UI identity, never a similar label
   assert.ok((await f.fetchRun()).error);
 });
 
-const requirement='P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.';
+const routingGoal=manualMail(1,'fallback',true);
 
 test('PDI Studio joins mixed operations to immutable UI identifiers and retains proof boundaries',async()=>{
   const f=await runFixture(),snapshot='e'.repeat(32),logicId='7'.repeat(32),actionId='8'.repeat(32);
@@ -517,7 +604,7 @@ test('PDI Studio joins mixed operations to immutable UI identifiers and retains 
   const literal={value:subject.value,displayValue:subject.value,inputUsed:false};
   ops[actionId].operationsInput.data.ah_subject=literal;
   const read=async()=> (await f.fetchRun()).execution;
-  const execution=await read(),check=X.compare(saved,execution,P.suggest(requirement));
+  const execution=await read(),check=X.compare(saved,execution,routingGoal);
   assert.equal(check.extra,0);assert.equal(check.unverified,0);assert.equal(check.derived,true);
   assert.deepEqual(check.facts,{priority:1});
   assert.equal(check.results.find(r=>r.field==='ah_subject').status,'match');
@@ -555,16 +642,13 @@ test('Only a simple evaluated reference test supplies a missing historical role'
   await assert.rejects(read(),/runMismatch/);
   input.scriptActive=true;assert.equal((await read()).unverified,1);
 });
-test('Goal interpretation rejects invented fields, extra actions and ambiguous output',()=>{
-  const rule={target:'mail',audience:'fallback',priority:1,common:true};
-  const response={...rule,status:'ok'};
-  assert.deepEqual(P.suggest(requirement),rule);
-  assert.deepEqual(P.interpret(json(response)),rule);
-  for(const bad of [{priority:'1'},{status:'clarify'},{priority:8},{target:'log'},{audience:'group'},
-    {target:'step:1'},{query:'active=true'},{common:'true'},{script:'do something'}])
-    assert.equal(P.interpret(json({...response,...bad})),null);
-  assert.equal(P.interpret('not json'),null);
-  assert.equal(P.suggest('P1 담당자와 그룹 관리자 둘 다 메일'),null);
+test('Goal interpretation rejects legacy partial responses, invented keys and ambiguous output',()=>{
+  const C=globalThis.flokyContract;
+  const ir=require('./tests/verification-fixtures.cjs').incident();
+  assert.deepEqual(C.parse(json(ir)),ir);
+  for(const bad of [{...routingGoal,status:'ok'},{...ir,query:'active=true'},{...ir,status:'needs_clarification'},
+      {...ir,script:'do something'},{...ir,context:{table:'invented'}}]) assert.throws(()=>C.parse(json(bad)));
+  assert.throws(()=>C.parse('not json'));
 });
 
 test('Current Incident lookup rechecks the saved trigger, reduces PII and distinguishes unknown from empty',async()=>{
@@ -584,13 +668,13 @@ test('Current Incident lookup rechecks the saved trigger, reduces PII and distin
   assert.doesNotMatch(json(result),/@|sensitive|1111111111|2222222222|session header/);
   data.assigned_to='3'.repeat(32);data['assigned_to.email']='';
   const empty=(await lookup()).samples[0];
-  assert.equal(empty.contact,'empty');assert.equal(P.expected(P.suggest(requirement),empty.facts),'assigned');
+  assert.equal(empty.contact,'empty');assert.equal(P.expected(routingGoal,empty.facts),'assigned');
   delete data['assigned_to.email'];assert.equal((await lookup()).samples[0].contact,'unknown');
-  delete data.assigned_to;assert.equal(P.expected(P.suggest(requirement),(await lookup()).samples[0].facts),null);
+  delete data.assigned_to;assert.equal(P.expected(routingGoal,(await lookup()).samples[0].facts),null);
   data.assigned_to='';delete data['assignment_group.manager'];
-  assert.equal(P.expected(P.suggest(requirement),(await lookup()).samples[0].facts),null);
+  assert.equal(P.expected(routingGoal,(await lookup()).samples[0].facts),null);
   data.assignment_group='';
-  assert.equal(P.expected(P.suggest(requirement),(await lookup()).samples[0].facts),'unavailable');
+  assert.equal(P.expected(routingGoal,(await lookup()).samples[0].facts),'unavailable');
   data.number='INC0000099';assert.ok((await lookup()).error);
   const count=f.requests.filter(t=>t==='incident').length;
   for(const bad of [{account:'other'},{trigger:'other'},{number:'INC0000001^ORactive=true'},{priority:10},{audience:'caller'}])
@@ -642,7 +726,7 @@ test('PDI replay of nine routing tests distinguishes missing mail from successfu
     {id:'userLog',parent:'a',effect:'log'},
     {id:'g',parent:'p',kind:'elseif',when:[condition('assignment_group.manager',true)]},
     {id:'managerLog',parent:'g',effect:'log'},{id:'always',effect:'log'}]);
-  const goal=P.suggest(requirement);
+  const goal=routingGoal;
   const cases=[
     [1,1,1,false,false,false,'001'],[1,1,1,true,true,undefined,'101'],
     [1,1,1,false,true,false,'001'],[1,1,1,false,true,false,'001'],[1,1,2,undefined,undefined,undefined,'001'],
@@ -702,9 +786,8 @@ test('Independent manager and assignee branches expose unintended dual delivery 
   const model=design([gate('p',1),{id:'assigned',parent:'p',kind:'if',when:[condition('assigned_to',true)]},
     mail('first','assigned'),{id:'managed',parent:'p',kind:'if',when:[condition('assignment_group.manager',true)]},
     mail('second','managed','assignment_group.manager')]).paths;
-  const rows=P.assess(model,P.suggest(requirement));
+  const rows=P.assess(model,routingGoal);
   assert(rows.some(r=>r.status==='mismatch' && r.step==='node-second' && r.facts.priority===1 &&
     r.facts.assigned_to && r.facts['assignment_group.manager']));
   assert(!rows.some(r=>!r.facts.assignment_group && r.facts['assignment_group.manager']));
-  assert.equal(P.suggest('P1 담당자 이메일이 없으면 그룹 관리자에게 메일'),null);
 });

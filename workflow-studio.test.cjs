@@ -627,17 +627,17 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         "disconnect(){},postMessage(msg){this.msg=msg},onMessage:{addListener(fn){qaReview.receive=fn}},onDisconnect:{addListener(){}}};"+
         "chrome.permissions.request=async()=>true;chrome.runtime.connectNative=()=>qaReview;"+
         "panel.querySelector('.agent-start').click();panel.querySelector('.mcp-box .chat-fill').click()})()");
-      await inSidePanel("qaReview.receive({type:'agentReady',chatgpt:true,models:[],goalReview:true})");
+      await inSidePanel("qaReview.receive({type:'agentReady',chatgpt:true,models:[],goalReview:true,requirementIR:'1.0'})");
       assert(await inSidePanel(nativeUi+".querySelector('.mcp-box').hidden && !"+nativeUi+".querySelector('.agent-preferences').getClientRects().length"));
       const goalFrame=await inSidePanel("(()=>{const input="+reviewForm+".querySelector('textarea');input.value="+JSON.stringify(goalText)+
         ";input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true,cancelable:true}));return qaReview.msg})()");
       assert.deepEqual(goalFrame,{type:'agentGoal',request:goalFrame.request,text:goalText});
-      const proposal=JSON.stringify({status:'ok',target:'mail',priority:1,audience:'fallback',common:true});
+      const proposal=JSON.stringify(require('./tests/verification-fixtures.cjs').incident(false));
       await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'one',text:"+JSON.stringify(proposal)+"});"+
         "qaReview.receive({type:'agentEnd',request:qaReview.msg.request,state:'done'})");
-      await whenDiagram(g=>g.querySelector('.fk-review-form select[aria-label]') && g.querySelector('.fk-review-form').innerText.includes('assignment_group.manager.email'));
-      assert.equal(await inSidePanel(reviewForm+".querySelectorAll('select')[2].value"),'fallback');
-      assert.equal(await inSidePanel(reviewForm+".querySelector('input[type=checkbox]').checked"),true);
+      await whenDiagram(g=>g.querySelectorAll('.fk-verification p').length===4);
+      assert.equal(await inSidePanel(nativeGraph+".querySelectorAll('.fk-review-row').length"),0);
+      assert(await inSidePanel(reviewForm+".innerText.includes('REQ-004')"));
       await inSidePanel("(()=>{const p="+nativeUi+";p.getElementById('fk-chat').click();"+
         "const input=p.querySelector('.chat-compose textarea');input.value="+JSON.stringify(goalText+' 이렇게 되는지 검증해볼래?')+
         ";qaReview.msg=null;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));})()");
@@ -647,9 +647,22 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'two',text:"+JSON.stringify(proposal)+"});"+
         "qaReview.receive({type:'agentEnd',request:qaReview.msg.request,state:'done'})");
       await whenDiagram(g=>g.getRootNode().querySelector('.chat-result')?.getClientRects().length);
-      assert(await inSidePanel(nativeUi+".querySelector('.chat-log').innerText.includes(chrome.i18n.getMessage('chatPrediction'))"));
+      assert(await inSidePanel(nativeUi+".querySelector('.chat-log').innerText.includes(chrome.i18n.getMessage('verifyPreview'))"));
       await inSidePanel(nativeUi+".querySelector('.chat-result').click()");
-      assert(await inSidePanel(reviewForm+".querySelector('.fk-goal-summary').innerText.includes('P1')"));
+      assert(await inSidePanel(reviewForm+".innerText.includes('P1')"));
+      await inSidePanel(reviewForm+".querySelector('.fk-verify-confirm').click()");
+      await whenDiagram(g=>g.querySelectorAll('.fk-review-row').length===4);
+      assert(await inSidePanel(nativeGraph+".querySelector('.fk-review-list').innerText.includes('INCONCLUSIVE')"));
+      await inSidePanel(reviewForm+".querySelector('.fk-verify-explain').click()");
+      const explanation=await whenDiagram(()=>qaReview.msg?.explain && qaReview.msg);
+      assert.equal(explanation.type,'agentGoal');
+      assert.doesNotMatch(explanation.text,/INC0000001|Log rejection|Created_1|P1 장애/);
+      await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'three',text:'{}'});"+
+        "qaReview.receive({type:'agentEnd',request:qaReview.msg.request,state:'done'})");
+      await whenDiagram(g=>g.querySelector('.fk-review-form').innerText.includes(chrome.i18n.getMessage('verifyFailed')));
+      await reviewKey('r');
+      await whenDiagram(g=>g.querySelector('.fk-review-list')?.innerText.includes(chrome.i18n.getMessage('verify_same')));
+      assert.equal(await inSidePanel('qaReview.msg.request'),explanation.request);
       await inSidePanel(reviewForm+".querySelector('.fk-goal-summary').nextElementSibling.click()");
       assert.equal(runReads,0);
       assert.equal(examples,0);
@@ -663,8 +676,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         window.fetch=async(url,opts)=>{
           const body=JSON.parse(opts.body);
           qaAI.requests.push({url,body});
-          return Response.json({choices:[{message:{content:body.messages[0].content.includes('ServiceNow Incident requirement')?
-            ${JSON.stringify(proposal)}:qaAI.requests.length===1?'OK':'Provider reply'}}]});
+          return Response.json({choices:[{message:{content:body.messages[0].content.includes('Compile the ServiceNow requirement')?
+            (qaAI.override || ${JSON.stringify(proposal)}):body.messages[0].content.includes('STATIC results')?
+            JSON.stringify({explanations:JSON.parse(body.messages[1].content).results.map(r=>({id:r.id,text:'Review saved inputs.'}))}):
+            qaAI.requests.length===1?'OK':'Provider reply'}}]});
         };
         p.querySelector('.fk-quick-ai').click();
         p.querySelector('.ai-other').click();
@@ -706,6 +721,26 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       assert.equal(frames.length,3);
       assert.equal(frames[2].url,'http://localhost:11434/v1/chat/completions');
       assert.deepEqual(frames[2].body.messages.slice(1),[{role:'user',content:goalText}]);
+      await inSidePanel(nativeUi+".querySelector('.chat-result').click()");
+      await inSidePanel(reviewForm+".querySelector('.fk-verify-confirm').click()");
+      await whenDiagram(g=>g.querySelectorAll('.fk-review-row').length===4);
+      await inSidePanel(reviewForm+".querySelector('.fk-verify-explain').click()");
+      await whenDiagram(g=>g.querySelector('.fk-verification [role=status]')?.innerText.includes('Review saved inputs.'));
+      const sent=await inSidePanel("qaAI.requests.at(-1).body.messages");
+      assert.equal(sent.length,2);
+      assert.doesNotMatch(sent[1].content,/INC0000001|Design discussion|Created_1|Log rejection/);
+      assert.ok(JSON.parse(sent[1].content).references.some(ref=>ref.release==='Zurich'));
+      await inSidePanel(reviewForm+".querySelector('.fk-goal-summary').nextElementSibling.click()");
+      await inSidePanel(`(()=>{
+        qaAI.override=JSON.stringify({status:'needs_clarification',schemaVersion:'1.0',context:{table:'incident'},
+          requirements:[],clarifications:['Which priority?'],unsupported:[]});
+        const form=${reviewForm};
+        form.querySelector('textarea').value='Urgent incidents';form.querySelector('.fk-goal-ai').click();
+      })()`);
+      await whenDiagram(g=>g.querySelector('.fk-goal-info')?.innerText.includes('Which priority?'));
+      assert.equal(await inSidePanel(reviewForm+".querySelectorAll('.fk-verify-confirm').length"),0);
+      await inSidePanel(nativeUi+".getElementById('fk-chat').click()");
+      console.log('PASS direct explanation uses only evidence, clarification cannot run a rule');
       assert.equal(examples,0);assert.equal(runReads,0);
       await inSidePanel(`(()=>{
         const p=${nativeUi};
@@ -719,9 +754,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       })()`);
       console.log('PASS direct provider selection, test, chat and isolated P1 verification without Codex');
       await inSidePanel(reviewForm+".querySelector('textarea').value='P1만 메일, 항상 로그'");
-      await inSidePanel(reviewForm+".querySelector('button').click()");
-      assert.equal(await inSidePanel(reviewForm+".querySelectorAll('select')[1].value"),'1');
-      await inSidePanel(reviewForm+".querySelector('.fk-review-apply').click()");
+      await inSidePanel(`(()=>{
+        const form=${reviewForm};
+        form.querySelector('.fk-goal-ai').nextElementSibling.click();
+        const p=form.querySelectorAll('select')[1];p.value='1';p.dispatchEvent(new Event('change'));
+        form.querySelector('input[type=checkbox]').checked=true;
+        form.querySelector('.fk-goal-options .fk-review-apply').click();
+      })()`);
       assert(await inSidePanel(nativeGraph+".querySelectorAll('[data-verdict=mismatch]').length>0"));
       await inSidePanel(nativeGraph+".querySelector('.fk-review-preview').click()");
       assert(await inSidePanel(nativeGraph+".querySelectorAll('[data-review-outcome=skip]').length>0"));

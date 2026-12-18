@@ -1,0 +1,59 @@
+{
+  "sha": "cb54efdc1563551b1d456f7a5ffbb0879815dd52",
+  "samples": {
+    "Sketch2Flow_synthetic_train_0": {
+      "type": "flow",
+      "types": [
+        "try",
+        "action",
+        "action",
+        "catch",
+        "action"
+      ],
+      "links": 0
+    },
+    "Sketch2Flow_synthetic_train_1": {
+      "type": "subflow",
+      "types": [
+        "action",
+        "loop",
+        "if",
+        "action"
+      ],
+      "links": 0
+    },
+    "Sketch2Flow_synthetic_train_2": {
+      "type": "flow",
+      "types": [
+        "action",
+        "action"
+      ],
+      "links": 2
+    },
+    "Sketch2Flow_synthetic_train_3": {
+      "type": "flow",
+      "types": [
+        "parallel",
+        "branch",
+        "if",
+        "action",
+        "end",
+        "branch",
+        "action",
+        "action",
+        "end",
+        "branch",
+        "action",
+        "end"
+      ],
+      "links": 0
+    },
+    "Sketch2Flow_synthetic_train_4": {
+      "type": "flow",
+      "types": [
+        "action"
+      ],
+      "links": 1
+    }
+  }
+}

@@ -32,7 +32,11 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   cases.className='fk-case-picker';
   cases.onchange=()=>selectCase(cases.selectedIndex);
   const origin=button('',()=>{showSim=!showSim;expanded=false;presentCases();refresh('goal',true);});
-  const settings=button(msg('goalAdvanced'),()=>{setOptions(options.hidden);if(!options.hidden) target.focus();});
+  const settings=button(msg('goalAdvanced'),()=>{
+    cancelAI();verification.reset();setOptions(options.hidden);
+    goalInfo.textContent=msg(options.hidden?'goalHelp':'verifyManual');
+    if(!options.hidden) target.focus();
+  });
   const allCases=button('',()=>{expanded=!expanded;presentCases();refresh('goal',true);});
   let simulated=[],live=[],expanded=false,showSim=false;
   caseBar.className='fk-case-bar';caseBar.append(cases,origin,allCases);
@@ -42,7 +46,17 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     mapping.hidden=!on || !mapping.textContent || draft.hidden;
   }
   const draft=element('div'),collapse=element('div'),mapping=element('small');
-  const ai=button(msg('goalAi'),askAI),local=button(msg('goalSuggest'),suggest);
+  const ai=button(msg('goalAi'),askAI);
+  const provider=globalThis.flokyContract.provider(interpretGoal);
+  const reviewTable=()=>report?.trigger?.table || (report?.trigger?.incident?'incident':null);
+  const custom=()=>globalThis.flokyWorkflow?.supports(report);
+  const workflow=globalThis.flokyWorkflow?.panel({element,button,msg,verifySaved});
+  const supportedTable=()=>custom() || globalThis.flokyContract.capabilities.tables.includes(reviewTable());
+  const verification=globalThis.flokyVerificationPanel({element,button,msg,translate,factsLabel,provider,refresh,verifySaved,
+    accept:()=>{
+      rule=null;clearSamples();draft.hidden=true;collapse.hidden=false;setOptions(false);
+      invalidateRun();calculateGoal();refresh('goal',true);
+    }});
   ai.title=msg('goalAiHint');ai.setAttribute('aria-keyshortcuts','Control+Enter');
   ai.className='fk-goal-ai';
   const number=element('input'),lookup=button(msg('goalSamples'),loadSamples),sampleInfo=notice();
@@ -64,41 +78,36 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     mapping.hidden=options.hidden || draft.hidden || !mapping.textContent;
   }
   function edit() {
+    cancelAI();verification.reset();
     draft.hidden=false;collapse.hidden=true;setOptions(!!rule);
     clearSamples();calculateGoal();refresh('goal');goalInfo.textContent=msg('goalHelp');
     text.focus();
   }
-  function offer(proposal) {
-    if(!proposal) {accept.disabled=true;goalInfo.textContent=msg('goalAmbiguous');return;}
-    accept.disabled=false;
-    target.value=proposal.target;priority.value=String(proposal.priority);
-    audience.value=proposal.audience;common.checked=proposal.common;choose();setOptions(true);
-    goalInfo.textContent=msg('goalConfirm');if(active==='goal') target.focus();
-  }
   function cancelAI() {
+    workflow?.reset();
     aiRequest?.abort();aiRequest=null;ai.textContent=msg('goalAi');
     accept.disabled=false;
-  }
-  function suggest() {
-    cancelAI();offer(P.suggest(text.value));
   }
   async function askAI() {
     if(aiRequest) {cancelAI();goalInfo.textContent=msg('goalHelp');return;}
     const question=text.value.trim();
     if(!question) {text.focus();return;}
-    if(!report?.trigger?.incident) {goalInfo.textContent=msg('goalIncidentOnly');return;}
+    if(!supportedTable()) {goalInfo.textContent=msg('verifyTable');return;}
+    workflow?.reset();verification.reset();setOptions(false);
     const request=aiRequest=new AbortController();
     ai.textContent=msg('goalAiStop');accept.disabled=true;goalInfo.textContent=msg('goalAiWorking');
     try {
-      const raw=await interpretGoal(question,request.signal);
-      if(aiRequest===request) {
-        const proposal=P.interpret(raw);
-        offer(proposal);
-        return proposal;
+      if(custom()) {
+        const raw=await interpretGoal(globalThis.flokyContract.prompt(question),request.signal,'workflow');
+        if(aiRequest===request) goalInfo.textContent=workflow.offer(report,globalThis.flokyContract.parseWorkflow(raw));
+        return;
       }
+      const ir=await provider.compileRequirement(question,request.signal);
+      if(aiRequest===request) goalInfo.textContent=ir.status==='ready' && ir.context.table!==reviewTable()?
+        msg('verifyMismatch',reviewTable()):verification.offer(ir);
     } catch(e) {
       if(aiRequest===request) {
-        const known=['goalAiConnect','goalAiBusy','goalAiUpdate','agentStopped'].includes(e.message) ||
+        const known=['goalAiConnect','goalAiBusy','goalAiUpdate','workflowCodex','agentStopped','verifySensitive','verifyBudget'].includes(e.message) ||
           globalThis.flokyProvider?.errorCode(e)===e.message;
         goalInfo.textContent=msg(known?e.message:'goalAiFailed');
       }
@@ -111,21 +120,17 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     clearGoal.click();
     text.value=question;
     accept.disabled=true;
-    if(!report?.trigger?.incident) return goalInfo.textContent=msg('goalIncidentOnly');
-    const proposal=useAI?await askAI():P.suggest(question);
+    if(!supportedTable()) return goalInfo.textContent=msg('verifyTable');
+    if(useAI) await askAI();
+    else goalInfo.textContent=msg('goalAiConnect');
     if(current!==report || text.value!==question || draft.hidden) return;
-    if(!proposal) {
-      if(!useAI) offer(null);
-      return goalInfo.textContent;
-    }
-    if(!useAI) offer(proposal);
-    apply();
-    const blocked=simulated.some(row=>row.status==='blocked');
-    return [describe(rule),msg('chatPrediction')+' · '+counts(simulated),
-      blocked && msg(rule.audience==='fallback'?'chatNoManager':'chatNoAssignee')].filter(Boolean).join('\n\n');
+    if(custom() && !workflow.el.hidden)
+      return [msg('workflowPreview'),...Array.from(workflow.el.querySelectorAll('p'),p=>p.textContent)].join('\n');
+    return [goalInfo.textContent,...Array.from(verification.preview.querySelectorAll('p'),p=>p.textContent)].join('\n');
   }
   function apply() {
     if(!target.value || !report || aiRequest) return;
+    workflow?.reset();verification.reset();
     clearSamples();
     rule={target:target.value,priority:Number(priority.value),
       audience:target.value==='mail'?audience.value:'any',common:common.checked && target.value!=='log'};
@@ -138,7 +143,9 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
       facts.assigned_to===undefined?'':msg(facts.assigned_to?'withAssignee':'withoutAssignee'),
       facts.assignment_group===false?msg('withoutGroup'):facts['assignment_group.manager']===undefined?
         (facts.assignment_group?msg('withGroup'):''):msg(facts['assignment_group.manager']?'withManager':'withoutManager'),
-      facts.active===undefined?'':msg(facts.active?'goalActive':'goalInactive')].filter(Boolean).join(' · ');
+      facts.active===undefined?'':msg(facts.active?'goalActive':'goalInactive'),
+      facts.approval_state && 'approval_state = '+facts.approval_state,
+      facts.u_amount_krw!==undefined && facts.u_amount_krw+' KRW'].filter(Boolean).join(' · ');
   }
   function asItem(result) {
     const outcome=result.seen || result.outcome;
@@ -199,7 +206,9 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     const current=globalThis.flokyFlowReview.analyze(before.tree,saved);
     const delta=globalThis.flokyFlowReview.compare(before,current);
     if(!delta || delta.length || current.trigger?.updated!==before.trigger?.updated ||
-        [...current.rows].some(([k,r])=>r.updated!==before.rows.get(k)?.updated)) throw Error('runStale');
+        [...current.rows].some(([k,r])=>r.updated!==before.rows.get(k)?.updated ||
+          JSON.stringify(r.nested)!==JSON.stringify(before.rows.get(k)?.nested))) throw Error('runStale');
+    return current;
   }
   async function loadSamples() {
     if(!report || !rule || lookup.disabled || sampleLine.hidden) return;
@@ -236,6 +245,11 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   }
   function calculateGoal() {
     live=[];expanded=false;showSim=false;goalInfo.hidden=sampleInfo.hidden=false;
+    samples.hidden=verification.active;
+    if(verification.active) {
+      caseBar.hidden=true;summary.textContent=msg('verifyRules');goalInfo.textContent=msg('verifyRetry');
+      verification.run(report);return;
+    }
     simulated=rule?sorted(P.assess(report.paths,rule)):[];
     presentCases();
     summary.textContent=rule?describe(rule):'';
@@ -251,14 +265,14 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     }).filter(Boolean).join(' · ');
   }
   target.onchange=priority.onchange=audience.onchange=common.onchange=()=>{
-    cancelAI();choose();goalInfo.textContent=msg('goalConfirm');
+    cancelAI();choose();goalInfo.textContent=msg('verifyManual');
   };
-  text.oninput=()=>{cancelAI();accept.disabled=!!text.value.trim();setOptions(false);goalInfo.textContent=msg('goalHelp');};
+  text.oninput=()=>{cancelAI();verification.reset();setOptions(false);goalInfo.textContent=msg('goalHelp');};
   number.oninput=()=>{sampleEpoch++;lookup.disabled=false;calculateGoal();refresh('goal');};
   number.onkeydown=e=>{if(e.key==='Enter' && !e.isComposing) {e.preventDefault();loadSamples();}};
   text.onkeydown=e=>{
-    if(e.key==='Enter' && !e.shiftKey && !e.isComposing && e.keyCode!==229) {
-      e.preventDefault();if(!e.repeat) e.ctrlKey?askAI():suggest();
+    if(e.key==='Enter' && e.ctrlKey && !e.shiftKey && !e.isComposing && e.keyCode!==229) {
+      e.preventDefault();if(!e.repeat) askAI();
     }
   };
   const accept=button(msg('goalApply'),apply);accept.className='fk-review-apply';
@@ -269,9 +283,11 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   collapse.append(element('small',msg('goalEditHelp')),line(summary,button(msg('goalEdit'),edit),clearGoal),samples);
   caseBar.prepend(element('b',msg('goalCasesHelp')));
   options.append(line(target,priority),line(audience,commonLabel,accept));
-  draft.append(question,line(local,ai,settings),options);
+  draft.append(question,line(ai,settings),verification.preview,options);
+  if(workflow)draft.append(workflow.el);
   options.className='fk-goal-options';summary.className='fk-goal-summary';
-  goal.append(draft,collapse,mapping,goalInfo,caseBar);
+  goalInfo.className='fk-goal-info';
+  goal.append(draft,collapse,mapping,goalInfo,verification.results,caseBar);
   const contexts=select('runContext',[]),fetchList=button(msg('runLoad'),load);
   const inspect=button(msg('runCompare'),compare);inspect.className='fk-review-apply';
   const userPriority=select('goalPriority',[['',msg('runNoPriority')],...priorities]);
@@ -293,7 +309,7 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     const entered={priority:Number(userPriority.value),
       assigned_to:userAssignee.value?userAssignee.value==='yes':undefined};
     const result=X.compare(report,execution,rule,entered);
-    report.run=sorted(result.results);
+    report.run=[...verification.observed(report,execution),...sorted(result.results)];
     userPriority.hidden=result.facts.priority!==undefined && !userPriority.value;
     userAssignee.hidden=result.facts.assigned_to!==undefined && !userAssignee.value;
     manual.hidden=userPriority.hidden && userAssignee.hidden;
@@ -349,17 +365,19 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
       if(turn===epoch) fetchList.disabled=inspect.disabled=contexts.disabled=false;
     }
   }
+  let flowId;
   function reset() {
-    cancelAI();clearSamples();
+    cancelAI();clearSamples();verification.reset();
     rule=owner=null;text.value='';priority.value='0';audience.value='any';common.checked=false;
     target.value='mail';draft.hidden=false;collapse.hidden=true;setOptions(false);
     while(target.length>types.length) target.remove(types.length);
     invalidateRun();report=null;
   }
   function bind(next,tree) {
-    if(!owner || owner!==next.account || rule?.target.startsWith('step:') &&
+    if(report!==next)cancelAI();
+    if(!owner || owner!==next.account || flowId!==next.flow || rule?.target.startsWith('step:') &&
        (!rule.record || next.rows.get(rule.target.slice(5))?.record!==rule.record)) reset();
-    owner=next.account;report=next;report.tree=tree;
+    owner=next.account;flowId=next.flow;report=next;report.tree=tree;
     const current=target.value;
     while(target.length>types.length) target.remove(types.length);
     for(const row of report.paths.items) if(row.type!=='logic')
@@ -373,10 +391,10 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     const view=mode==='goal'?goal:run;
     host.hidden=false;
     if(host.firstElementChild!==view) host.replaceChildren(view);
-    hint.textContent=rule?describe(rule):msg('runPath');
+    hint.textContent=verification.active?msg('verifyRun'):rule?describe(rule):msg('runPath');
   }
   function clear() {
-    cancelAI();clearSamples();
+    cancelAI();clearSamples();verification.cancel();
     active=null;epoch++;execution=null;report=null;host.replaceChildren();host.hidden=true;
     contexts.replaceChildren();runInfo.textContent='';
   }

@@ -41,7 +41,12 @@ async function readSubflow(flow,part,expected) {
     if(clauses.length>12) return null;
     const result=[];
     for(const clause of clauses) {
-      const expression=triggerFilter?clause.replace(/^(priority|assigned_to|assignment_group(?:\.manager)?|active)(?=ISNOTEMPTY|ISEMPTY|!=|=)/,'{{trigger.current.$1}}'):clause;
+      const expression=triggerFilter?clause.replace(/^(priority|assigned_to|assignment_group(?:\.manager)?|active|u_amount_krw)(?=ISNOTEMPTY|ISEMPTY|!=|=|<|>)/,'{{trigger.current.$1}}'):clause;
+      const amount=/^\{\{(trigger|Created_1)\.current\.u_amount_krw\}\}(>=|<=|!=|=|>|<)(0|[1-9]\d{0,8})$/.exec(expression);
+      if(amount) {
+        result.push({source:amount[1],field:'u_amount_krw',op:amount[2],value:Number(amount[3])});
+        continue;
+      }
       const match=/^\{\{(trigger|Created_1)\.current\.(priority|assigned_to|assignment_group(?:\.manager)?|active)\}\}(ISNOTEMPTY|ISEMPTY|!=|=)([1-5]|true|false)?$/.exec(expression);
       if(!match) return null;
       const [,source,field,op,arg]=match;
@@ -192,6 +197,28 @@ async function readSubflow(flow,part,expected) {
       const missing=required && (raw==null || typeof raw==='string' && !raw.trim()) &&
         !item.displayValue && p.defaultValue==null && item.defaultValue==null;
       const input={name,refs,missing,digest:await fingerprint([p.type,raw,required])};
+      // Local evidence for custom-table review. Keep scripts, arbitrary strings,
+      // identifiers and log text in the Studio document.
+      if(name==='max_results' && /^\d{1,7}$/.test(String(raw)))input.limit=Number(raw);
+      if(typeof raw==='string' && raw.length<2048) {
+        if(/^(?:x_[a-z0-9_]{2,78}|u_[a-z0-9_]{2,78})$/.test(raw) && ['table','table_name'].includes(name))
+          input.table=raw;
+        if(/^(?:operation|log_level|gate_type|loop_failed)$/.test(name) &&
+            /^(?:acquire|release|true|false|info|warn|warning|error|pre|post|pre_node|post_node|cluster|cluster_level|0|1)$/.test(raw))
+          input.constant=raw;
+        if(name==='values' && /^(?:state|status)=(?:approved|closed|complete|completed|failed|error|activation_wait|rolling|rejected|cancelled|aborted|blocked|manual_review|[0-9]{1,2})(?:\^EQ)?$/.test(raw))
+          input.state=raw.replace(/\^EQ$/,'');
+        if(/^(?:sys_id|fork_request|fork_req)=\{\{[\w-]+\.[\w.-]+\}\}(?:\^EQ)?$/.test(raw) && refs.length===1)
+          input.equalField=raw.split('=')[0];
+        if(name==='log_message' && /\bcanary\b/i.test(raw))input.canary=true;
+        if(name==='condition' && context==='logic' && refs.length && refs.length<=8 &&
+            /^\{\{[\w-]+\.[\w.-]+\}\}(?:!=|=)(?:true|false|approved|0)(?:\^(?:\{\{[\w-]+\.[\w.-]+\}\}(?:!=|=)(?:true|false|approved|0)))*(?:\^EQ)?$/.test(raw))
+          input.comparisons=raw.replace(/\^EQ$/,'').split('^').map(part=>part.split('}}')[1]);
+      }
+      if(context==='action' && name==='approval_conditions' && p.type==='approval_rules' &&
+          typeof raw==='string' && refs.length===1 &&
+          /^(?:ApprovesRejects|Approves)(?:Any|All)U\[\{\{(?:trigger|Created_1)\.current\.(?:assigned_to|assignment_group\.manager)\}\}\]$/.test(raw))
+        input.singleApprover=true;
       // Compare only plain text fields with a stable wire representation.
       // The digest is scoped to this Flow and never persisted or sent to an agent.
       if(['ah_subject','log_message'].includes(name) && typeof raw==='string' && raw.trim() &&
@@ -216,7 +243,7 @@ async function readSubflow(flow,part,expected) {
       if(!condition) await inspect({name:'condition',value:expression});
       else if(condition.value!==expression) {
         partial=true;
-        for(const input of inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;}
+        for(const input of inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;delete input.comparisons;}
       }
     }
     return {inputs,partial,...(protectedRefs?{protectedRefs}:{})};
@@ -398,6 +425,12 @@ async function readSubflow(flow,part,expected) {
       return v && typeof v==='object' && Object.hasOwn(v,'value')?v.value:v;
     };
     const facts={},priority=getValue('priority'),active=getValue('active');
+    const amount=getValue('u_amount_krw');
+    if(['number','string'].includes(typeof amount) && /^(0|[1-9]\d{0,8})$/.test(amount))
+      facts.u_amount_krw=Number(amount);
+    // Only accept explicit UTC timestamps. Display durations can be rounded or localized.
+    const instant=s=>typeof s==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(s)?Date.parse(s):NaN;
+    const started=instant(report.operationsCore.startTime);
     if(/^[1-5]$/.test(String(priority))) facts.priority=Number(priority);
     if(['true','false'].includes(String(active))) facts.active=String(active)==='true';
     for(const field of ['assigned_to','assignment_group','assignment_group.manager']) {
@@ -479,6 +512,16 @@ async function readSubflow(flow,part,expected) {
             literals[name]=await fingerprint([flow,name,raw]);
         }
         const step={key,type,ui:typeof ui==='string' && uiId.test(ui)?ui:null,state,recipient,literals};
+        if(type==='action' && state==='complete') {
+          const begin=instant(entry.operationsCore.startTime),end=instant(entry.operationsCore.endTime);
+          if(begin>=started && end>=begin) {
+            step.startMs=begin-started;
+            step.elapsedMs=end-started;
+          }
+          const output=entry.operationsOutput?.data?.approval_state?.value;
+          if(['not requested','rejected','approved','not_required','requested','cancelled','skipped'].includes(output))
+            step.approval=output;
+        }
         if(type==='action' && state==='complete' && to && recipient==='unknown' && !assigned && !manager) {
           const binding=snapshotInput(def,'ah_to')?.trim();
           const match=binding && /^\{\{(Created_1|trigger)\.current\.(assigned_to|assignment_group\.manager)\.email\}\}$/.exec(binding);
@@ -597,12 +640,16 @@ async function readSubflow(flow,part,expected) {
               tables.length===1 && /^[a-z][a-z0-9_]*$/.test(tables[0].value);
             const {inputs,partial}=await reviewInputs(list);
             trigger={created,updated:value(r.sys_updated_on),incident:tables.length===1 && tables[0].value==='incident',
+              onUpdate:/^(?:Record )?Updated$/i.test(display(r.trigger_definition)),
+              table:tables.length===1 && /^[a-z][a-z0-9_]*$/.test(tables[0].value)?tables[0].value:null,
               digest:await fingerprint([value(r.sys_id),value(r.trigger_definition),inputs]),
               partial:partial || !sysId.test(value(r.sys_id)) || inputs.some(i=>i.missing || i.refs.length)};
             // An empty condition builder can serialize just the query terminator.
             const filters=list.filter(i=>['condition','conditions','filter_conditions','encoded_query'].includes(i.name || i.parameter?.name) &&
               i.value!=null && !(typeof i.value==='string' && /^(?:\^EQ)?$/.test(i.value.trim())));
             if(filters.length) trigger.filter=filters.length===1 && !partial?predicates(filters[0].value,true):null;
+            if(filters.length===1 && !partial && /^(?:state=approved)(?:\^EQ)?$/.test(filters[0].value))
+              trigger.approvedOnly=true;
           } catch { /* The diagram may still have verifiable action inputs. */ }
         }
       }
@@ -666,13 +713,20 @@ async function readSubflow(flow,part,expected) {
             const model=value(row.action_type_parent) || parents.get(value(row.action_type))?.parent ||
               value(row.action_type) || value(row.subflow);
             if(sysId.test(model)) models.set(id,model);
+            const definition=type==='logic'?value(row.logic_definition):model;
+            if(sysId.test(definition)) step.definitionId=definition;
+            if(type==='action') {
+              const known=expected.schema?.effects?.[model] || expected.schema?.effects?.[value(row.action_type)];
+              step.verifiedAction=!!known;
+              if(known) step.effect=known;
+            }
             if(type==='logic' && value(row.logic_definition) &&
                 value(row.logic_definition)===expected.schema?.logic?.SET_FLOW_VARIABLES)
               step.assignment=true;
             Object.assign(step,await reviewInputs(list,expression,step.assignment?'assignment':type));
             if(type==='subflow' && column==='subflow_inputs' && step.target) step.callInputs=true;
             if(type==='logic' && list.filter(i=>(i?.name || i?.parameter?.name)==='condition').length>1)
-              for(const input of step.inputs) if(input.name==='condition') input.clauses=null;
+              for(const input of step.inputs) if(input.name==='condition') {input.clauses=null;delete input.comparisons;}
             if(!step.record || !table.endsWith('_v2') || !('parent_ui_id' in row) || !(column in row) ||
                 !raw && !expression) step.partial=true;
             step.digest=await fingerprint([value(row.action_type),value(row.action_type_parent),
@@ -861,6 +915,38 @@ async function readSubflow(flow,part,expected) {
             }
           }
         } else if(schema) test.type='unverified';
+      }
+      // Memoize only within a single review and login. Never expose child literals,
+      // record IDs or scripts. Only a fully resolved linear child can prove effects.
+      if(account && expected.schema && expected.nested) {
+        const walk=expected.walk || {seen:new Set([flow]),cache:new Map(),remaining:8,steps:500};
+        const owner=await fingerprint([location.origin,account]);
+        for(const step of steps.filter(s=>s.type==='subflow')) {
+          const child=step.definitionId;
+          if(!child || !step.callInputs) {step.nested={error:'opaque'};continue;}
+          if(walk.seen.has(child)) {step.nested={error:'cycle'};continue;}
+          if(walk.cache.has(child)) {step.nested=walk.cache.get(child);continue;}
+          if(walk.seen.size>=4 || walk.remaining--<=0 || walk.steps<=0) {step.nested={error:'budget'};continue;}
+          walk.seen.add(child);
+          const answer=await readSubflow(child,'review',{...expected,walk});
+          walk.seen.delete(child);
+          let nested={error:'opaque'};
+          if(answer.account===owner && !answer.trigger && answer.steps?.length && (walk.steps-=answer.steps.length)>=0) {
+            const effects=[],versions=[];
+            let error;
+            for(const s of answer.steps) {
+              if(s.parent || s.partial || !s.updated || s.inputs.some(i=>i.missing || i.refs.length)) {error='incomplete';break;}
+              versions.push(s.updated);
+              if(s.type==='action' && s.verifiedAction) effects.push(s.effect);
+              else if(s.type==='subflow' && s.nested?.effects) {
+                effects.push(...s.nested.effects);versions.push(s.nested.updated);
+              } else {error=s.nested?.error || 'opaque';break;}
+              if(effects.length>500) {error='budget';break;}
+            }
+            nested=error?{error}:{effects,updated:versions.sort().at(-1)};
+          }
+          walk.cache.set(child,nested);step.nested=nested;
+        }
       }
       if(new Set(components.map(row=>value(row.ui_id))).size!==steps.length ||
          account && account!==await reviewUser() || location.href!==expected.url) throw Error('stale');

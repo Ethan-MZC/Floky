@@ -372,6 +372,8 @@ test('Review wording uses an isolated structured turn and cannot read or change 
   const client=await connectCodex({app,cwd:process.cwd(),post:m=>seen.push(m),fail:assert.fail});
   t.after(()=>client.close());
   assert.equal(seen[0].goalReview,true);
+  assert.equal(seen[0].requirementIR,'1.0');
+  assert.equal(seen[0].workflowIR,'1.0');
   replies['thread/start'].thread={id:'review'};
   const text='P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.';
   const request=randomUUID();
@@ -381,6 +383,7 @@ test('Review wording uses an isolated structured turn and cannot read or change 
   const start=frames.at(-1).params;
   assert.equal(start.threadId,'review');assert.deepEqual(start.input,[{type:'text',text}]);
   assert.equal(start.outputSchema.additionalProperties,false);
+  assert.deepEqual(start.outputSchema,globalThis.flokyContract.schema);
   assert.doesNotMatch(JSON.stringify(frames),/INC0000001/);
   const scope={threadId:'review',turnId:'turn'};
   for(const tool of ['floky_get_flow','floky_propose_changes']) {
@@ -392,6 +395,20 @@ test('Review wording uses an isolated structured turn and cannot read or change 
   event({method:'turn/completed',params:{threadId:'review',turn:{id:'turn',status:'completed'}}});
   assert.deepEqual(seen.map(s=>s.type),['agentReady','agentDelta','agentEnd']);
   assert.equal(seen[1].text,'{}');
+  replies['thread/start'].thread={id:'explanation'};
+  const explain=randomUUID();
+  await client.handle({type:'agentGoal',request:explain,explain:true,text:'{"results":[]}'});
+  assert.deepEqual(frames.at(-1).params.outputSchema,globalThis.flokyContract.explanation);
+  assert.deepEqual(frames.filter(f=>f.method==='thread/start').at(-1).params.dynamicTools,[]);
+  event({method:'turn/completed',params:{threadId:'explanation',turn:{id:'turn',status:'completed'}}});
+  replies['thread/start'].thread={id:'custom'};
+  await client.handle({type:'agentGoal',workflow:true,request:randomUUID(),text:'Check step 3',source:'never forward'});
+  const custom=frames.filter(f=>f.method==='thread/start').at(-1).params;
+  assert.deepEqual(custom.dynamicTools,[]);
+  assert.equal(custom.developerInstructions,globalThis.flokyContract.workflowInstructions);
+  assert.deepEqual(frames.at(-1).params.outputSchema,globalThis.flokyContract.workflowSchema);
+  assert.deepEqual(frames.at(-1).params.input,[{type:'text',text:'Check step 3'}]);
+  event({method:'turn/completed',params:{threadId:'custom',turn:{id:'turn',status:'completed'}}});
   await client.handle({type:'agentAsk',request:randomUUID(),text:'continue'});
   assert.equal(frames.at(-1).params.threadId,'thread');
   assert.equal(frames.at(-1).params.outputSchema,undefined);

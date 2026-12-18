@@ -573,7 +573,7 @@ function locationValue(value,fallback) {
       if(changedKeys.includes(keys.shortcuts)) applyShortcuts(shortcuts.read(stored[keys.shortcuts]));
     }
     chrome.storage.onChanged.addListener(changed);
-    signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(changed),{once:true});
+    signal.addEventListener('abort',()=>chrome.storage?.onChanged?.removeListener(changed),{once:true});
     opener.disabled=true;
     chrome.storage.local.get(names).then(data=>{
       if(signal.aborted) return;

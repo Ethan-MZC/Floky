@@ -17,7 +17,11 @@ globalThis.flokyReviewPaths=(()=>{
     let result=YES;
     for(const {field,op,value} of conditions) {
       if(facts[field]===undefined) result=MAY;
-      else if((facts[field]===value)!==(op==='=')) return NO;
+      else if(field==='u_amount_krw') {
+        const v=facts[field];
+        if(!Number.isSafeInteger(v) || !Number.isSafeInteger(value)) result=MAY;
+        else if(!({'=':v===value,'!=':v!==value,'>':v>value,'<':v<value,'>=':v>=value,'<=':v<=value})[op]) return NO;
+      } else if((facts[field]===value)!==(op==='=')) return NO;
     }
     return result;
   }
@@ -62,6 +66,8 @@ globalThis.flokyReviewPaths=(()=>{
           walk(row.children,and(reach,first));
           // Iteration counts, break paths and loop termination aren't proven.
           if(row.children.some(n=>n.mayStop) || row.step.studioType!=='FOREACH') reach=and(reach,MAY);
+        } else if(kind==='parallel' && row.independent) {
+          for(const branch of row.children) walk([branch],reach);
         } else if(kind==='parallel' || kind==='logic' || kind==='else' || kind==='elseif' || row.children.length) {
           walk(row.children,and(reach,MAY));
           reach=and(reach,MAY);
@@ -111,7 +117,7 @@ globalThis.flokyReviewPaths=(()=>{
     // 0 represents other or unset priorities. Never assume P1–P5 exhaust a
     // customized instance. Expand other fields only when a guard uses them.
     let cases=[{}];
-    for(const field of fields) cases=cases.flatMap(c=>(field==='priority'?[0,1,2,3,4,5]:[true,false])
+    for(const field of fields) if(field!=='u_amount_krw') cases=cases.flatMap(c=>(field==='priority'?[0,1,2,3,4,5]:[true,false])
       .map(v=>({...c,[field]:v})));
     cases=cases.filter(c=>!(c.assignment_group===false && c['assignment_group.manager']));
     const runs=cases.map(c=>evaluate(model,c)),mails=new Map();
@@ -170,35 +176,6 @@ globalThis.flokyReviewPaths=(()=>{
     if(/^(?:(?:지금|현재|열려\s*있는|열린|저장된|해당|이|전체|모든)\s*)*(?:flow|플로우|흐름|단계)?(?:의|를|을)?\s*(?:(?:모든\s*단계|전체\s*단계|단계|전부|전체|모두|다)(?:를|을)?\s*)*[?.!]*$/i.test(goal) ||
        /^(?:(?:this|the|current|open|entire|whole|all|steps|of|in)\s+)*(?:flow|steps)[?.!]*$/i.test(goal)) return '';
     return goal;
-  }
-  // A suggestion can only scope a preview, never mutate a Flow.
-  function suggest(text) {
-    const normalized=text.trim().toLowerCase();
-    const levels=[...normalized.matchAll(/(?:\bp\s*|priority\s*(?:is\s*)?|우선순위[가는]?\s*)([1-5])(?!\d)/g)];
-    const mail=/email|e-mail|mail|메일|이메일/.test(normalized);
-    const log=/\blog(?:ging)?\b|로그|기록/.test(normalized);
-    const lookup=/look ?up|조회/.test(normalized);
-    const manager=/그룹\s*관리자|그룹장|group\s*manager/.test(normalized);
-    const assigned=/담당자|assignee|assigned to/.test(normalized);
-    if(!mail && !log && !lookup || levels.length>1 || mail && lookup || lookup && log ||
-       !levels.length && /우선순위|priority|\bp\d/.test(normalized) ||
-       /제외|금지|보내지|이상|이하|주말|영업일|근무시간|담당자\s*(?:의\s*)?(?:이?메일|주소)[이가]?\s*없|except|never|do not|don't|unless|not\s+p[1-5]|weekend|business hours|no email address/.test(normalized) ||
-       manager && (!assigned || !/없|미지정|비어|unassigned|otherwise|missing|empty|no assignee|fallback/.test(normalized)) ||
-       (mail && log && !/공통|항상|모두|매번|always|every/.test(normalized))) return null;
-    return {target:mail?'mail':log?'log':'lookup',priority:Number(levels[0]?.[1] || 0),
-      audience:mail && assigned?(manager?'fallback':'assigned'):'any',common:mail && log};
-  }
-  // The model proposes a closed rule, never a field path, query or command.
-  function interpret(raw) {
-    let r;
-    try {r=JSON.parse(raw);} catch {return null;}
-    if(!r || Object.keys(r).sort().join()!=='audience,common,priority,status,target' ||
-        r.status!=='ok' || !['mail','log','lookup'].includes(r.target) ||
-        !Number.isInteger(r.priority) || r.priority<0 || r.priority>5 ||
-        !['any','assigned','fallback'].includes(r.audience) || r.target!=='mail' && r.audience!=='any' ||
-        typeof r.common!=='boolean' || r.common && r.target==='log') return null;
-    const {target,priority,audience,common}=r;
-    return {target,priority,audience,common};
   }
   async function checkFields(audience,read,guards=[]) {
     // Resolve inherited fields through the instance dictionary. A customized
@@ -280,5 +257,5 @@ globalThis.flokyReviewPaths=(()=>{
     }
     return results;
   }
-  return {build,evaluate,reviewIntent,suggest,interpret,checkFields,assess,scenarios,expected,verdict,targetRows,NO,YES,MAY};
+  return {build,evaluate,reviewIntent,checkFields,assess,scenarios,expected,verdict,targetRows,NO,YES,MAY};
 })();

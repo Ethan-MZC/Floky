@@ -10,6 +10,7 @@ style.textContent=globalThis.flokyPanelStyle+`
   #resume-hint{margin:0;padding:5px 12px;font:12px/1.45 var(--fk-ui-font);background:var(--muted);border-top:1px solid var(--line)}
 `;
 ui.append(style);
+globalThis.flokyVerificationWorker='verification-worker.js';
 for(const href of ['diagram.css','sidebar-workspace.css']) {
   const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=href;ui.append(sheet);
 }
@@ -328,7 +329,7 @@ const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
   trace:()=>viewport.trace(),
-  readSaved:()=>definition(boundDocument,flowUrl,{url:flowUrl,schema:globalThis.flokyReviewSchema},'review'),
+  readSaved:()=>definition(boundDocument,flowUrl,{url:flowUrl,schema:globalThis.flokyReviewSchema,nested:true},'review'),
   interpretGoal:workspace.interpretGoal,
   openConnections:workspace.openConnections,
   updateReviewButton:workspace.updateReviewButton,

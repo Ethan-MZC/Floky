@@ -1,10 +1,29 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-require('./ai-provider.js');require('./review-paths.js');
+require('./verification-contract.js');require('./ai-provider.js');
 const {send,configure,listModels}=globalThis.flokyProvider;
-const goal={target:'mail',audience:'fallback',common:true,priority:1};
+const goal=require('./tests/verification-fixtures.cjs').incident(false);
 const prompt=[{role:'user',content:'P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.'}];
-const output=JSON.stringify({status:'ok',...goal});
+const output=JSON.stringify(goal);
+test('local model benchmark permits only a listed loopback model and no answer keys',async t=>{
+  const benchmark=require('./scripts/benchmark-local-model.cjs');
+  const row=require('./tests/requirements-ko.cjs')[0];
+  const fetch=t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    assert.equal(opts.redirect,'error');
+    if(url==='http://localhost:11434/v1/models') return Response.json({data:[{id:'test'}]});
+    assert.equal(url,'http://localhost:11434/v1/chat/completions');
+    assert.deepEqual(JSON.parse(opts.body).messages.slice(1),[{role:'user',content:row.text}]);
+    return Response.json({usage:{total_tokens:120},choices:[{message:{content:JSON.stringify(row.gold)}}]});
+  });
+  await assert.rejects(benchmark('openai','test',1));
+  assert.equal(fetch.mock.callCount(),0);
+  await assert.rejects(benchmark('ollama','missing',1));
+  const result=await benchmark('ollama','test',1);
+  assert.equal(result.averageTokens,120);
+  assert.equal(result.ruleRecall,1);
+  assert.equal(result.averageCost,null);
+  assert.equal(result.unmatchedRuleRate,0);
+});
 for(const [id,url] of Object.entries({
   gemini:'https://generativelanguage.googleapis.com/v1beta/models/test-model:generateContent',
   claude:'https://api.anthropic.com/v1/messages',
@@ -26,6 +45,7 @@ for(const [id,url] of Object.entries({
       assert.deepEqual(data.contents,[{role:'user',parts:[{text:prompt[0].content}]}]);
       return Response.json({candidates:[{content:{parts:[{thought:true,text:'internal'},{text:output}]}}]});
     }
+    if(id==='openai') assert.deepEqual(data.response_format.json_schema.schema,globalThis.flokyContract.schema);
     assert.equal(data.model,'test-model');
     assert.deepEqual(data.messages.filter(m=>m.role!=='system'),prompt);
     assert(!opts.body.includes('mock-test-key'));
@@ -37,7 +57,7 @@ for(const [id,url] of Object.entries({
     return Response.json({choices:[{message:{content:output}}]});
   });
   const answer=await send(config,'check',prompt);
-  assert.deepEqual(globalThis.flokyReviewPaths.interpret(answer),goal);
+  assert.deepEqual(globalThis.flokyContract.parse(answer),goal);
 });
 test('direct endpoints refuse insecure connections, embedded keys and unsupported protocols',()=>{
   for(const base of ['http://host.test','http://localhost.example.org','https://user:pass@host.test','https://host.test?key=123','file:///localhost','javascript:void(0)'])

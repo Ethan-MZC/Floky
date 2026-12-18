@@ -352,3 +352,13 @@ button.fk-node,.fk-open{cursor:pointer}
 #fk-diagram .fk-node[data-review-outcome=path]{border-inline-start:3px solid var(--action)}
 .fk-review-list button.fk-review-row.fk-evidence>span{color:var(--panel-mint);font-weight:600}
 .fk-review-list button.fk-review-row.fk-evidence small{overflow-wrap:anywhere;white-space:normal}
+
+.fk-review .fk-verification{margin-top:12px}
+.fk-verification p{font-size:13px;line-height:1.6;padding:8px 0;border-bottom:1px solid var(--line-soft);margin:0 0 7px}
+.fk-verification details,.fk-verification .fk-review-line{margin-top:9px}
+.fk-verification summary{color:var(--muted-ink);cursor:pointer;font-size:12px}
+.fk-verification pre{font:12px/1.55 monospace;overflow:auto;max-height:30vh;background:var(--surface);padding:8px}
+.fk-verification small,.fk-goal-info{white-space:pre-line;overflow-wrap:anywhere}
+.fk-verification small[class^="fk-workflow-"]{font-weight:600;padding:8px 10px;border-inline-start:3px solid currentColor}
+.fk-verification .fk-workflow-FAIL{color:var(--danger,var(--ink))}
+.fk-verification .fk-workflow-PASS{color:var(--accent,var(--ink))}

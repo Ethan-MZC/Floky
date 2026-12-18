@@ -60,7 +60,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       chrome.runtime.sendMessage('floky-close-panel').catch(()=>{});
   }
   chrome.storage.onChanged.addListener(changed);
-  signal.addEventListener('abort',()=>chrome.storage.onChanged.removeListener(changed),{once:true});
+  signal.addEventListener('abort',()=>chrome.storage?.onChanged?.removeListener(changed),{once:true});
   function connect(port) {
     if(port.name!=='floky-panel' || port.sender?.url?.split('?')[0]!==chrome.runtime.getURL('sidepanel.html')) return;
     disconnectActive?.();
@@ -280,5 +280,5 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
   chrome.runtime.onConnect.addListener(connect);
   // Studio can replace an embedded editor with a new frame while the shell stays open.
   chrome.runtime.sendMessage('floky-editor-ready').catch(()=>{});
-  signal.addEventListener('abort',()=>chrome.runtime.onConnect.removeListener(connect),{once:true});
+  signal.addEventListener('abort',()=>chrome.runtime?.onConnect?.removeListener(connect),{once:true});
 };

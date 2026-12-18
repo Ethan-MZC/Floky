@@ -137,6 +137,7 @@ def package(target, dependencies, binaries, sdk_dependencies):
         add("runtime/node.exe" if windows else "runtime/node", node, True)
         add("runtime/LICENSE", license_text)
         add("setup.mjs", (MCP / "setup.mjs").read_bytes())
+        add("app/verification-contract.js", (ROOT / "verification-contract.js").read_bytes())
         add("app/LICENSE", (ROOT / "LICENSE").read_bytes())
         add("app/NODE-LICENSE", license_text)
         add("README.txt", (MCP / "INSTALL.txt").read_bytes())

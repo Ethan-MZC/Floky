@@ -86,7 +86,7 @@ globalThis.flokyReviewExecution=(()=>{
       for(const item of results) if(item.status==='match' && !item.field) item.status='unknown';
       for(const row of unverified) results.push({step:row.step.id,field:'condition',status:'unknown'});
     }
-    return {results,facts,manual,derived,extra,unverified:unverified.length};
+    return {results,facts,manual,derived,extra,unverified:unverified.length,observed};
   }
   return {compare};
 })();

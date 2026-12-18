@@ -94,12 +94,14 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
       if(node && (!node.dataset.reviewOutcome || node.dataset.reviewOutcome==='match')) node.dataset.reviewOutcome=item.status;
     }
     if(mode==='goal' && row?.facts) {
-      const reach=globalThis.flokyReviewPaths.evaluate(report.paths,row.facts);
+      const reach=row.route?null:globalThis.flokyReviewPaths.evaluate(report.paths,row.facts);
+      const route=new Set(row.route),unknown=new Set(row.uncertain);
       for(const r of report.paths.items) {
         const node=card(r.step.id);
         if(node) {
-          node.dataset.reviewOutcome=['skip','path','unknown'][reach[r.index]];
-          const badge=element('span',msg(['diagramSkip','diagramTaken','diagramUnknown'][reach[r.index]]));
+          const state=reach?reach[r.index]:unknown.has(r.order)?2:Number(route.has(r.order));
+          node.dataset.reviewOutcome=['skip','path','unknown'][state];
+          const badge=element('span',msg(['diagramSkip','diagramTaken','diagramUnknown'][state]));
           badge.className='fk-context fk-route-badge';node.append(badge);
         }
       }
@@ -184,8 +186,8 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     }
     const position=(parent,number)=>(parent?'#'+parent+' / ':'')+'#'+number;
     for(const [i,row] of (items || []).entries()) {
-      const title=row.scenario?row.title:row.step?label(row.step):row.title || (row.number?'#'+row.number+' · ':'')+row.old;
-      const item=button('',()=>{focusRow(i);if(row.scenario || card(row.step)) showOnMap(row);});
+      const title=row.scenario || row.verification?row.title:row.step?label(row.step):row.title || (row.number?'#'+row.number+' · ':'')+row.old;
+      const item=button('',()=>{focusRow(i);if(row.facts || card(row.step)) showOnMap(row);});
       item.className='fk-review-row';
       if(row.scenario) {
         item.classList.add('fk-scenario');
@@ -205,7 +207,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
         const pair=element('div');pair.className='fk-review-pair';pair.append(item,go);
         list.append(pair);
       } else list.append(item);
-      if(!row.step && !row.scenario) item.setAttribute('aria-disabled','true');
+      if(!row.step && !row.facts) item.setAttribute('aria-disabled','true');
     }
     keys.textContent=(mode==='changes' && baseline?.partial && baseline!==report?
       msg('reviewLimitedBase')+' · ':'')+msg('reviewKeys');
@@ -339,7 +341,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     } else if(key==='enter' && e.target.matches('.fk-review-row')) {
       e.preventDefault();
       if(!e.repeat && e.target.getAttribute('aria-disabled')!=='true') {
-        if(item?.scenario && !card(item.step)) showOnMap(item);else open(item);
+        if(item?.facts && !card(item.step)) showOnMap(item);else open(item);
       }
     } else if(key==='escape') {
       e.preventDefault();

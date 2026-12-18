@@ -134,7 +134,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   nativeOnly.onchange=()=>{cancelEdit();};
   let channel,reader,challenge,attempts,timer,pending,turn=0,session,pairedToken;
   let direct=false,chat=null,reviewRequest=null,models=[],login=null,explicitLogin=false,paused=false;
-  let supportsGoal=false,goalTurn=null;
+  let supportsGoal=false,supportsWorkflow=false,goalTurn=null;
   // Chrome caches the unpacked extension's locale catalog until a reload.
   // Use the bundled strings for newly added controls during a development update.
   if(!msg('agentSetup') || !msg('catalogAllow')) {
@@ -369,7 +369,8 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
         clearTimeout(timer);login=null;reader=globalThis.flokyFlowReader();configure(message);
         // Previous Helpers strictly reject any extra fields in get_flow.
         supportsDiscovery=message.discovery===true;
-        supportsGoal=message.goalReview===true;
+        supportsGoal=message.goalReview===true && message.requirementIR==='1.0';
+        supportsWorkflow=message.workflowIR==='1.0';
         show(message.chatgpt?'agentChatGPT':'agentActive');agentEvent(message);
         if(ui.getElementById('fk-diagram')?.hidden) openDiagram();
         return;
@@ -382,7 +383,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
         if(goalTurn && message.type==='agentDelta') {
           if(goalTurn.item!==message.item) {goalTurn.item=message.item;goalTurn.text='';}
           goalTurn.text+=message.text;
-          if(goalTurn.text.length>4096) close('agentFailed');
+          if(goalTurn.text.length>12000) close('agentFailed');
           return;
         }
         if(message.type==='agentEnd') {
@@ -527,12 +528,14 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
   };
   window.addEventListener('pagehide',()=>close());
   bind(false);
-  function ask(text,goal=false) {
+  function ask(text,goal=false,explain=false,workflow=false) {
     if(remote.active) return !goal && remote.ask(text);
     if(paused || !direct || !reader || !channel || chat) return false;
     chat=crypto.randomUUID();
     intent=!goal && supportsDiscovery && allow.checked && globalThis.flokyCore.creationRequest(text) ? text : '';
     const request={type:goal?'agentGoal':'agentAsk',request:chat,text};
+    if(explain) request.explain=true;
+    if(workflow) request.workflow=true;
     if(model.value) request.model=model.value;
     if(effort.value) request.effort=effort.value;
     model.disabled=effort.disabled=true;
@@ -540,6 +543,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     catch {close('agentFailed');return false;}
   }
   async function interpretGoal(text,signal,sample=false) {
+    if(sample==='workflow' && (remote.active || !supportsWorkflow))throw Error('workflowCodex');
     if(remote.active) return remote.goal(text,signal,sample);
     if(!direct || !reader || !channel) throw Error('goalAiConnect');
     if(!supportsGoal) throw Error('goalAiUpdate');
@@ -549,7 +553,7 @@ globalThis.flokyMcpPanel=({ui,make,msg,footer,content,title,openDiagram,requestR
     try {
       return await new Promise((resolve,reject)=>{
         goalTurn={resolve,reject,text:''};
-        if(!ask(text,!sample)) {goalTurn=null;reject(Error('goalAiFailed'));}
+        if(!ask(text,sample!==true,sample==='explain',sample==='workflow')) {goalTurn=null;reject(Error('goalAiFailed'));}
       });
     } finally {signal.removeEventListener('abort',cancel);}
   }
