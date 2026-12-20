@@ -2,7 +2,7 @@
 
 **Verify saved flows, navigate the live diagram and edit steps from the keyboard in ServiceNow Workflow Studio.** Floky is a Chrome extension, formerly Flow Keys. You can follow a branch without running the flow, jump to the original action and check what changed after you save.
 
-[Download Floky](https://github.com/Ethan-MZC/Floky/releases/latest) · [Install](#install-and-activate) · [Keyboard shortcuts](#edit-a-flow-with-the-keyboard) · [Full guide](docs/guide.md) · [Privacy](PRIVACY.md)
+[Download Floky](https://github.com/Ethan-MZC/Floky/releases/latest) · [Install](#install-and-activate) · [Keyboard shortcuts](#edit-a-flow-with-the-keyboard) · [Full guide](docs/guide.md) · [Store privacy](docs/webstore/PRIVACY.md) · [GitHub edition privacy](PRIVACY.md)
 
 ## Verify a saved flow
 

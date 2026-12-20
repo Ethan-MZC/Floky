@@ -1,4 +1,6 @@
-# Floky privacy policy
+# Floky privacy policy · GitHub edition
+
+For local-only builds, see the [Chrome Web Store edition privacy policy](docs/webstore/PRIVACY.md). 웹스토어용 로컬 검증판은 [별도 방침](docs/webstore/PRIVACY.md#한국어)을 적용합니다.
 
 Version 0.29.0 · December 19, 2026 · Optional MCP applies only to builds with Connect MCP · [한국어](#한국어)
 
