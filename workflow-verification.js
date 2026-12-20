@@ -42,7 +42,7 @@ globalThis.flokyWorkflow=(()=>{
       setFailed:'실패 변수 참',breakLoop:'반복 탈출',error:'오류 로그',warn:'경고 로그',observe:'카나리 로그',log:'로그',
       verify:'최종 검증',verificationOK:'최종 검증 통과',closureAllowed:'종료 승인',close:'요청 닫기',end:'흐름 종료',
       flow:'흐름 전체',item:'각 항목',later:'이후 항목',never:'금지',once:'정확히 1회',atMostOnce:'최대 1회',
-      nodeBinding:'노드 ID 연결 미확인',noWitness:'해당 경로 없음',incomplete:'저장 정보 불완전',state:'상태값 미확인',lock:'잠금 연결 미확인',
+      truncated:'조회 한도로 전체 목록 미확인',nodeBinding:'노드 ID 연결 미확인',noWitness:'해당 경로 없음',incomplete:'저장 정보 불완전',state:'상태값 미확인',lock:'잠금 연결 미확인',
       held:'획득 성공 가정',releaseRequested:'해제 요청',duplicateRelease:'동일 잠금 재요청',unavailable:'획득 실패 가정',unknown:'미확인',
       'missing/order':'누락 또는 순서 오류',duplicate:'중복',forbidden:'금지 동작 도달',count:'횟수 오류'
     };

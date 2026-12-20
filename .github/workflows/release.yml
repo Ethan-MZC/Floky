@@ -99,7 +99,7 @@ jobs:
       - name: Test release tooling and the flow reader
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
-          node --test core.test.cjs core-script.test.cjs flow-context.test.cjs local-engine.test.cjs flow-review.test.cjs ai-provider.test.cjs verification.test.cjs tests/workflow-model.test.cjs
+          node --test core.test.cjs core-script.test.cjs flow-context.test.cjs local-engine.test.cjs flow-review.test.cjs ai-provider.test.cjs verification.test.cjs tests/workflow-model.test.cjs tests/flow-map.test.cjs
       - name: Package only extension files
         id: build
         env:
@@ -118,6 +118,8 @@ jobs:
           node helper-download.test.cjs
           node studio-builder.test.cjs
           node tests/verification-panel.cjs
+          node tests/flow-map-panel.cjs
+          node tests/sidebar-shell.cjs
           FK_LOCALE=en node workflow-studio.test.cjs
           FK_LOCALE=ko node workflow-studio.test.cjs
           FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=en node workflow-studio.test.cjs

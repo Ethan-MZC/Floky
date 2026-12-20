@@ -1,0 +1,122 @@
+{
+  "versions": {
+    "sketch": "cb54efdc1563551b1d456f7a5ffbb0879815dd52",
+    "miwg": "4d7d9ffd33387613bf865d791c84c0c67ced03a3",
+    "n8n": "e6e95fddd673924d090c2cf09c5cc137014cf89c",
+    "wf": "f7e508e313b48062c8ee7dc3ff5f818f18be0150",
+    "excluded": 66
+  },
+  "training": {
+    "sketch": {
+      "count": 19674,
+      "uniqueNonempty": 334
+    },
+    "bpmn": {
+      "count": 19,
+      "uniqueNonempty": 19
+    },
+    "n8n": {
+      "count": 4243,
+      "uniqueNonempty": 2776
+    }
+  },
+  "threshold": 5,
+  "patterns": 204,
+  "heldOut": {
+    "n8n": {
+      "count": 18,
+      "distinctShapes": 17,
+      "min": 40,
+      "max": 64,
+      "nodes": 850,
+      "splits": 150,
+      "merges": 73,
+      "convergences": 32,
+      "cycleNodes": 102,
+      "groups": 124,
+      "controlPairs": 923,
+      "knownControlPairs": 884,
+      "changedPartition": 9,
+      "internalLinks": 445,
+      "baselineInternalLinks": 428
+    },
+    "wf": {
+      "count": 28,
+      "distinctShapes": 25,
+      "min": 41,
+      "max": 507,
+      "nodes": 5783,
+      "splits": 1707,
+      "merges": 1958,
+      "convergences": 431,
+      "cycleNodes": 0,
+      "groups": 772,
+      "controlPairs": 11367,
+      "knownControlPairs": 10130,
+      "changedPartition": 17,
+      "internalLinks": 1310,
+      "baselineInternalLinks": 1368
+    }
+  },
+  "separateBpmnFiles": {
+    "count": 3,
+    "distinctShapes": 3,
+    "min": 40,
+    "max": 94,
+    "nodes": 174,
+    "splits": 12,
+    "merges": 16,
+    "convergences": 9,
+    "cycleNodes": 3,
+    "groups": 27,
+    "controlPairs": 158,
+    "knownControlPairs": 62,
+    "changedPartition": 1,
+    "internalLinks": 84,
+    "baselineInternalLinks": 81
+  },
+  "studioFixtures": [
+    {
+      "steps": 10,
+      "groups": 2,
+      "starts": [
+        1,
+        8
+      ],
+      "withoutPatterns": [
+        1,
+        8
+      ],
+      "relations": 4,
+      "exact": 3,
+      "relaxed": 1,
+      "guardJoins": 1
+    },
+    {
+      "steps": 40,
+      "groups": 7,
+      "starts": [
+        1,
+        6,
+        12,
+        20,
+        28,
+        31,
+        39
+      ],
+      "withoutPatterns": [
+        1,
+        6,
+        12,
+        20,
+        28,
+        31,
+        39
+      ],
+      "relations": 14,
+      "exact": 3,
+      "relaxed": 5,
+      "guardJoins": 3
+    }
+  ]
+}

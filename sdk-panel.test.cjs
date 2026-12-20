@@ -4,7 +4,7 @@ const {chromium}=require(process.env.FK_PLAYWRIGHT || 'playwright');
 const path=require('node:path');
 const root=process.env.FK_EXTENSION || __dirname;
 (async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.FK_BROWSER});
   try{
     for(const lang of ['ko','en']){
       const page=await browser.newPage({viewport:{width:375,height:740},offline:true});

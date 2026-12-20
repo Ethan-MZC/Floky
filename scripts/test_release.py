@@ -54,6 +54,9 @@ class VersionTests(unittest.TestCase):
             (root / "docs/releases").mkdir(parents=True)
             (root / ".env").write_text("unrelated")
             (root / "local.js").write_text("unrelated")
+            (root / "old/dist").mkdir(parents=True)
+            (root / "old/chat-markdown.js").write_text("archived")
+            (root / "old/dist/backup.zip").write_bytes(b"private")
             original = json.loads(release.read(root / "manifest.json"))
             target = release.bump(original["version"], "minor")
             with self.assertRaises(ValueError):
@@ -76,9 +79,9 @@ class VersionTests(unittest.TestCase):
                 self.assertIn("mcp-panel.js", archive.namelist())
                 for script in ("core-model", "core-planner", "core-routes", "core-fields", "core-bindings", "core-execution", "core-registry", "core-script", "core-goals", "core-recovery", "studio-core", "action-catalog"):
                     self.assertIn(script + ".js", archive.namelist())
-                self.assertIn("chat-markdown.js", archive.namelist())
-                self.assertIn("vendor/markdown-it/markdown-it.umd.min.js", archive.namelist())
-                self.assertIn("vendor/markdown-it/LICENSE", archive.namelist())
+                self.assertIn("lucide-icons.js", archive.namelist())
+                self.assertNotIn("chat-markdown.js", archive.namelist())
+                self.assertFalse(any(name.startswith("old/") for name in archive.namelist()))
                 self.assertIn("vendor/lobe-icons/LICENSE", archive.namelist())
                 self.assertIn("vendor/lobe-icons/codex-color.svg", archive.namelist())
                 self.assertFalse(any(name.startswith("mcp/") or name.endswith(".exe") for name in archive.namelist()))

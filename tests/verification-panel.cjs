@@ -27,16 +27,15 @@ const root=process.env.FK_EXTENSION || path.resolve(__dirname,'..');
         readSaved:async()=>structuredClone(saved),interpretGoal:async text=>{
           requests.push(text);return JSON.stringify(ir);
         }});
-      const ui=window.fixtureUI={saved,requests,scan:()=>{
+      const ui=window.fixtureUI={saved,requests,checks,scan:()=>{
         checks.clear();
         ui.report=flokyFlowReview.analyze(tree,structuredClone(saved));
         checks.bind(ui.report,tree);checks.show('goal');
       }};
       ui.scan();
     },{tree,saved,ir:incident(),locale:JSON.parse(fs.readFileSync(path.join(root,'_locales/ko/messages.json'),'utf8'))});
-    const text=page.locator('textarea');
-    await text.fill('P1 장애만 담당자에게 메일을 보내고, 미배정이면 배정 그룹 관리자가 있을 때 관리자에게 보내. 항상 로그도 남겨.');
-    await text.press('Control+Enter');
+    assert.equal(await page.locator('textarea').count(),0);
+    await page.evaluate(()=>fixtureUI.checks.fromChat('P1 장애만 담당자에게 메일을 보내고 항상 로그도 남겨.',true));
     await page.locator('.fk-verify-confirm').waitFor();
     assert.equal(await page.evaluate(()=>fixtureUI.report.goal.length),0);
     await page.locator('.fk-verify-confirm').click();

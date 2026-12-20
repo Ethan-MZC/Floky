@@ -2197,7 +2197,7 @@
         const buttons=localButtons(state.card);
         const header=buttons.find(b=>b.matches(studioHeader));
         if (header && !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
-          take();if (!e.repeat) header.click();return;
+          take();if (!e.repeat) clickStudioHeader(header);return;
         }
         const expand=buttons.find(b=>b.getAttribute('aria-expanded')==='false' && !b.hasAttribute('aria-haspopup') && !fields.test(name(b)));
         const first=formInputs(state.card)[0] || buttons.find(b=>b.matches(interactive)) || buttons[0];
@@ -2430,11 +2430,20 @@
     const rowSize=new ResizeObserver(redraw);
     on(window,'scroll',redraw,true);on(window,'resize',redraw);
     on(window,'pagehide',leaveEditor);on(window,'popstate',invalidate);on(window,'hashchange',invalidate);
+    // Some read-only headers are links to "#". Let Studio handle the click,
+    // but never let the link replace the editor's #/flow-designer/... route.
+    function clickStudioHeader(header) {
+      if(!header.closest('a[href]'))return header.click();
+      const preventNavigation=event=>event.preventDefault();
+      header.addEventListener('click',preventNavigation,{capture:true,once:true});
+      try {header.click();}
+      finally {header.removeEventListener('click',preventNavigation,true);}
+    }
     function findCardFields(origin) {
       const header=state.card.querySelector(studioHeader);
       if(header && state.card.matches(actionCard+', '+logicCard) && !formInputs(state.card).length &&
           !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
-        header.click();
+        clickStudioHeader(header);
         if(follow) follow.origin=origin;
       } else beginField(!get('fk-diagram').hidden && diagram.selectedCard===state.card && !state.card.matches(triggerCard));
     }
@@ -2488,8 +2497,12 @@
       if(stage) mark('field',el);else select(el);
       releaseViewport();focus(el,null,false);lastCanvasFocus=el;
       const anchor=header && shown(header) ? header : el;
-      if(openDetails && header && header.getAttribute('aria-expanded')!=='true' && !diagramPropertySurfaces(el,header).length) {
-        header.click();cancelFollow();
+      // Some Studio headers report their state only through the action label.
+      // Never toggle an already-open form when replay visits the same step.
+      if(openDetails && header && !header.matches(':disabled,[aria-disabled=true],[aria-expanded=true]') &&
+         !/^collapse\s+(?:action|flow logic|subflow)\s+\d+\b/i.test(header.getAttribute('aria-label')||'') &&
+         !diagramPropertySurfaces(el,header).length) {
+        clickStudioHeader(header);cancelFollow();
       }
       if(anchor.isConnected) anchor.scrollIntoView({block:'center',inline:'nearest',
         behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});

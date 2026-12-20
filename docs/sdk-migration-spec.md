@@ -1,6 +1,6 @@
 # Floky의 ServiceNow SDK 전환 명세
 
-2026-12-15 · v2.2 제안 · 관리자 우선 · [채팅 체험](chat-flow.html) · [제품 검토와 SDK 배포 실험](sdk-product-review.md) · [연결·예외 상황 체험](sdk-workflow.html) · [로드맵](../ROADMAP.md) · [이전 검토안](sdk-migration-plan.md)
+2026-12-15 · v2.2 제안 · 관리자 우선 · [채팅 체험](../old/docs/chat-flow.html) · [제품 검토와 SDK 배포 실험](../old/docs/sdk-product-review.md) · [연결·예외 상황 체험](../old/docs/sdk-workflow.html) · [로드맵](../ROADMAP.md) · [이전 검토안](../old/docs/sdk-migration-plan.md)
 
 **사용자는 사이드바에서 업무를 설명하고, 바뀌는 조건과 단계를 검토한 뒤 비활성 초안 저장을 승인한다.** Floky가 기본 Global에 같은 Flow ID로 반영하고, 서버에 실제로 저장된 결과를 보여 준다. SDK 경로에서 Studio의 입력란, Data Pill 선택기, 마우스, 키보드를 조작하지 않는다.
 
@@ -18,7 +18,7 @@
 
 ## 1. 관리자가 경험하는 흐름
 
-첫 버전의 SDK 저장 대상은 **개발 인스턴스에 본인의 `admin` 역할로 연결한 사용자**다. [회사 개발자용](sdk-company-developer.md)은 별도 제품으로 기획한다. 이 기능의 역할 제한은 기존 확장의 다이어그램이나 탐색 기능에 적용하지 않는다.
+첫 버전의 SDK 저장 대상은 **개발 인스턴스에 본인의 `admin` 역할로 연결한 사용자**다. [회사 개발자용](../old/docs/sdk-company-developer.md)은 별도 제품으로 기획한다. 이 기능의 역할 제한은 기존 확장의 다이어그램이나 탐색 기능에 적용하지 않는다.
 
 | 연결 상태 | SDK 저장 동작 |
 |---|---|
@@ -93,7 +93,7 @@ Update Set  장애 알림 QA        상세 정보 펼치기
 
 검증 환경은 Brazil Patch 2와 SDK 4.15.0이다. 두 초안의 최종 `sys_scope`와 `sys_package`는 global, Flow별 `sys_claim`과 실행 컨텍스트는 0건이었다. 새 초안은 `version_record`가 비어 있었고 기존 Studio 초안에는 값이 있었다. 새 초안 재변환 후 빌드에서 비교한 7개 레코드의 정규화 필드값이 일치했다. 실험에서는 별도 세트를 SDK 커넥터의 Table API로 준비했다. 제품의 세트 선택과 SDK 설치는 이를 구분한다.
 
-작업 PC의 `dist/Floky-Global-NoMove-2026-12-14/`와 `dist/Floky-Global-SDK-2-7-2026-12-14/`가 근거다. 실데이터는 Git에 넣지 않는다. 이번 시험에는 Workflow Studio 화면 검증, 실제 실행, 라이선스 판정, 운영 배포가 포함되지 않았다.
+작업 PC의 `old/dist/Floky-Global-NoMove-2026-12-14/`와 `old/dist/Floky-Global-SDK-2-7-2026-12-14/`가 근거다. 실데이터는 Git에 넣지 않는다. 이번 시험에는 Workflow Studio 화면 검증, 실제 실행, 라이선스 판정, 운영 배포가 포함되지 않았다.
 
 ## 3. 내부 구조와 책임
 

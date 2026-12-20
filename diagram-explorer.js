@@ -1,6 +1,6 @@
 // Read the same branch layout that the map displays, including saved call instances.
 // Lists never infer hierarchy from step numbers or query Studio for a second copy.
-globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution,readIncidents,interpretGoal,openConnections,updateReviewButton,trace})=>{
+globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution,readIncidents,codex,readConditions,interpretGoal,openConnections,updateReviewButton,trace})=>{
   const msg=(key,arg)=>chrome.i18n.getMessage(key,arg);
   const element=(tag,text)=>{
     const el=document.createElement(tag);
@@ -37,7 +37,7 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution
   legend.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M4.5 12h.1m7.4 0h.1m7.4 0h.1"/></svg>';
   legend.className='fk-key-toggle';legend.setAttribute('aria-expanded','false');
   legend.title=msg('diagramGuide');legend.setAttribute('aria-label',legend.title);legend.setAttribute('aria-controls',help.id);
-  const review=globalThis.flokyDiagramReview(ui,{msg,element,button,navigate,readSaved,readExecution,readIncidents,interpretGoal,trace,
+  const review=globalThis.flokyDiagramReview(ui,{msg,element,button,navigate,readSaved,readExecution,readIncidents,codex,readConditions,interpretGoal,trace,
     switchView:checking=>{
       if(checking) {help.hidden=true;legend.setAttribute('aria-expanded','false');search.value='';change('map');}
       controls.hidden=tools.hidden=checking;

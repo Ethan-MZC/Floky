@@ -24,10 +24,9 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   const audience=select('goalAudience',['any','assigned','fallback'].map(k=>[k,translate(k)]));
   const common=element('input');common.type='checkbox';
   const commonLabel=element('label');commonLabel.append(common,document.createTextNode(msg('goalCommon')));
-  const text=element('textarea');text.rows=3;text.placeholder=msg('goalExample');
-  text.maxLength=400;text.autocomplete='off';
+  let chatQuestion='';
   const goalInfo=notice(),runInfo=notice(),summary=element('span');
-  const options=element('div'),question=element('label'),caseBar=element('div');
+  const options=element('div'),caseBar=element('div');
   const cases=select('goalBrief',[]);
   cases.className='fk-case-picker';
   cases.onchange=()=>selectCase(cases.selectedIndex);
@@ -40,13 +39,12 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   const allCases=button('',()=>{expanded=!expanded;presentCases();refresh('goal',true);});
   let simulated=[],live=[],expanded=false,showSim=false;
   caseBar.className='fk-case-bar';caseBar.append(cases,origin,allCases);
-  question.className='fk-goal-question';question.append(element('b',msg('goalQuestion')),text);
+  settings.className='fk-manual-rule';
   function setOptions(on) {
     options.hidden=!on;settings.setAttribute('aria-expanded',String(on));
     mapping.hidden=!on || !mapping.textContent || draft.hidden;
   }
   const draft=element('div'),collapse=element('div'),mapping=element('small');
-  const ai=button(msg('goalAi'),askAI);
   const provider=globalThis.flokyContract.provider(interpretGoal);
   const reviewTable=()=>report?.trigger?.table || (report?.trigger?.incident?'incident':null);
   const custom=()=>globalThis.flokyWorkflow?.supports(report);
@@ -57,8 +55,6 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
       rule=null;clearSamples();draft.hidden=true;collapse.hidden=false;setOptions(false);
       invalidateRun();calculateGoal();refresh('goal',true);
     }});
-  ai.title=msg('goalAiHint');ai.setAttribute('aria-keyshortcuts','Control+Enter');
-  ai.className='fk-goal-ai';
   const number=element('input'),lookup=button(msg('goalSamples'),loadSamples),sampleInfo=notice();
   number.type='text';number.maxLength=19;number.autocomplete='off';
   number.placeholder=msg('goalNumber');number.setAttribute('aria-label',number.placeholder);
@@ -81,21 +77,21 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     cancelAI();verification.reset();
     draft.hidden=false;collapse.hidden=true;setOptions(!!rule);
     clearSamples();calculateGoal();refresh('goal');goalInfo.textContent=msg('goalHelp');
-    text.focus();
+    settings.focus();
   }
   function cancelAI() {
     workflow?.reset();
-    aiRequest?.abort();aiRequest=null;ai.textContent=msg('goalAi');
+    aiRequest?.abort();aiRequest=null;
     accept.disabled=false;
   }
   async function askAI() {
     if(aiRequest) {cancelAI();goalInfo.textContent=msg('goalHelp');return;}
-    const question=text.value.trim();
-    if(!question) {text.focus();return;}
+    const question=chatQuestion.trim();
+    if(!question)return;
     if(!supportedTable()) {goalInfo.textContent=msg('verifyTable');return;}
     workflow?.reset();verification.reset();setOptions(false);
     const request=aiRequest=new AbortController();
-    ai.textContent=msg('goalAiStop');accept.disabled=true;goalInfo.textContent=msg('goalAiWorking');
+    accept.disabled=true;goalInfo.textContent=msg('goalAiWorking');
     try {
       if(custom()) {
         const raw=await interpretGoal(globalThis.flokyContract.prompt(question),request.signal,'workflow');
@@ -112,18 +108,18 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
         goalInfo.textContent=msg(known?e.message:'goalAiFailed');
       }
     } finally {
-      if(aiRequest===request) {aiRequest=null;ai.textContent=msg('goalAi');}
+      if(aiRequest===request)aiRequest=null;
     }
   }
   async function fromChat(question,useAI) {
     const current=report;
     clearGoal.click();
-    text.value=question;
+    chatQuestion=question;
     accept.disabled=true;
     if(!supportedTable()) return goalInfo.textContent=msg('verifyTable');
     if(useAI) await askAI();
     else goalInfo.textContent=msg('goalAiConnect');
-    if(current!==report || text.value!==question || draft.hidden) return;
+    if(current!==report || chatQuestion!==question || draft.hidden) return;
     if(custom() && !workflow.el.hidden)
       return [msg('workflowPreview'),...Array.from(workflow.el.querySelectorAll('p'),p=>p.textContent)].join('\n');
     return [goalInfo.textContent,...Array.from(verification.preview.querySelectorAll('p'),p=>p.textContent)].join('\n');
@@ -267,23 +263,17 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   target.onchange=priority.onchange=audience.onchange=common.onchange=()=>{
     cancelAI();choose();goalInfo.textContent=msg('verifyManual');
   };
-  text.oninput=()=>{cancelAI();verification.reset();setOptions(false);goalInfo.textContent=msg('goalHelp');};
   number.oninput=()=>{sampleEpoch++;lookup.disabled=false;calculateGoal();refresh('goal');};
   number.onkeydown=e=>{if(e.key==='Enter' && !e.isComposing) {e.preventDefault();loadSamples();}};
-  text.onkeydown=e=>{
-    if(e.key==='Enter' && e.ctrlKey && !e.shiftKey && !e.isComposing && e.keyCode!==229) {
-      e.preventDefault();if(!e.repeat) askAI();
-    }
-  };
   const accept=button(msg('goalApply'),apply);accept.className='fk-review-apply';
   const clearGoal=button(msg('goalReset'),()=>{
-    rule=null;text.value='';priority.value='0';audience.value='any';common.checked=false;target.value='mail';choose();
+    rule=null;chatQuestion='';priority.value='0';audience.value='any';common.checked=false;target.value='mail';choose();
     invalidateRun();edit();
   });
   collapse.append(element('small',msg('goalEditHelp')),line(summary,button(msg('goalEdit'),edit),clearGoal),samples);
   caseBar.prepend(element('b',msg('goalCasesHelp')));
   options.append(line(target,priority),line(audience,commonLabel,accept));
-  draft.append(question,line(ai,settings),verification.preview,options);
+  draft.append(settings,verification.preview,options);
   if(workflow)draft.append(workflow.el);
   options.className='fk-goal-options';summary.className='fk-goal-summary';
   goalInfo.className='fk-goal-info';
@@ -368,7 +358,7 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
   let flowId;
   function reset() {
     cancelAI();clearSamples();verification.reset();
-    rule=owner=null;text.value='';priority.value='0';audience.value='any';common.checked=false;
+    rule=owner=null;chatQuestion='';priority.value='0';audience.value='any';common.checked=false;
     target.value='mail';draft.hidden=false;collapse.hidden=true;setOptions(false);
     while(target.length>types.length) target.remove(types.length);
     invalidateRun();report=null;
@@ -399,6 +389,6 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     contexts.replaceChildren();runInfo.textContent='';
   }
   return {bind,show,clear,reset,fromChat,syncCase:i=>{if(!cases.hidden) cases.selectedIndex=i;},
-    first:()=>active==='goal' && !draft.hidden?text:
+    first:()=>active==='goal' && !draft.hidden?settings:
     active==='run'?(picked.hidden?fetchList:contexts):null};
 };

@@ -317,6 +317,32 @@ test('unreadable fields, malformed references and scripts limit the review witho
   assert.doesNotMatch(json(saved),/privateValue|malformed|password|token|function|scriptActive/);
 });
 
+test('map can review matched steps without a saved trigger, but cannot certify the trigger or compare runs',async()=>{
+  const {tree,read,tables}=fixture();
+  const {analyzeMap}=globalThis.flokyFlowReview;
+  tree[0].name='Service Catalog';
+  tables.sys_hub_trigger_instance_v2=[];
+  const saved=await read();
+  assert.equal(saved.trigger,null);
+  assert.throws(()=>analyze(tree,saved),/reviewMismatch/);
+  const report=analyzeMap(tree,saved);
+  assert.equal(saved.trigger,null);
+  assert.equal(report.rows.size,4);
+  assert.ok(report.partial && report.trigger.screenOnly && report.trigger.partial);
+  assert.equal(report.paths.filter,null);
+  assert.equal(report.trigger.table,undefined);
+  assert.equal(report.identifiable,false);
+  assert.equal(compare(report,report),null);
+  assert.ok(report.issues.some(i=>i.code==='reviewGuardUnknown' && i.step===tree[0].id));
+  for(const change of [{instance:'other'},{parent:'unknown'},{kind:'subflow'},{number:7},{error:true}])
+    assert.throws(()=>analyzeMap(tree.map((n,i)=>i===2?{...n,...change}:n),saved),/reviewMismatch/);
+  assert.throws(()=>analyzeMap(tree.concat({...tree[0],id:'extra'}),saved),/reviewMismatch/);
+  assert.throws(()=>analyzeMap(tree,{...saved,trigger:undefined}),/reviewMismatch/);
+  assert.throws(()=>analyzeMap(tree.slice(0,1),{...saved,steps:[]}),/reviewMismatch/);
+  saved.steps[0].record=undefined;
+  assert.throws(()=>analyzeMap(tree,saved),/reviewMismatch/);
+});
+
 test('rejects mismatched identity, order, type, ancestry, duplicate records, errors and partial trees',async()=>{
   const {tree,read}=fixture(),saved=await read();
   for(const change of [{instance:'other'},{parent:'unknown'},{kind:'subflow'},{number:7},{error:true}])
@@ -581,6 +607,20 @@ test('L4 snapshot IDs require a unique mapped UI identity, never a similar label
   assert.ok((await f.fetchRun()).error);
 });
 
+test('Only a matching immutable snapshot can map approval output conditions to their source',async()=>{
+  const f=await runFixture(),snapshot='e'.repeat(32),producer='8'.repeat(32);
+  const condition={name:'condition',value:'{{'+producer+'.approval_state}}=approved'};
+  const report=f.result.flowReport;
+  report.flowId=snapshot;
+  delete report.flowLogicOperationsReports;
+  f.result.flow={id:snapshot,actionInstances:[{id:producer,uiUniqueIdentifier:'ask'}],
+    flowLogicInstances:[{id:f.records[1].sys_id,uiUniqueIdentifier:'if',inputs:[condition]}]};
+  const read=async()=> (await f.fetchRun()).execution.steps.find(step=>step.ui==='if')?.conditions;
+  assert.deepEqual(await read(),[{source:'ask',field:'approval_state',op:'=',value:'approved'}]);
+  f.result.flow.id='f'.repeat(32);
+  assert.ok((await f.fetchRun()).error);
+});
+
 const routingGoal=manualMail(1,'fallback',true);
 
 test('PDI Studio joins mixed operations to immutable UI identifiers and retains proof boundaries',async()=>{
@@ -790,4 +830,54 @@ test('Independent manager and assignee branches expose unintended dual delivery 
   assert(rows.some(r=>r.status==='mismatch' && r.step==='node-second' && r.facts.priority===1 &&
     r.facts.assigned_to && r.facts['assignment_group.manager']));
   assert(!rows.some(r=>!r.facts.assignment_group && r.facts['assignment_group.manager']));
+});
+
+test('Only isolated numeric dot walks yield local map comparisons',async()=>{
+  for(const [condition,op] of [['{{first.task.state}}!=3','!='],['{{first.task.state}}=3^EQ','='],
+    ['{{first.task.state}}!=3^OR{{first.task.state}}=4',undefined],['{{first.other.level}}!=42','!=']]){
+    const f=fixture();f.records[1].condition=condition;
+    const result=await f.read();
+    const test=result.steps[1].inputs[0]?.mapTests?.[0];
+    assert.equal(test?.op,op,condition);
+    if(test)assert.equal(test.value,condition.includes('42')?42:3);
+  }
+});
+
+
+test('Read-only review parses compound ordinals only for the actual child of a parallel lane',async()=>{
+  const f=fixture();
+  const [outer,lane,child,last]=f.records;
+  const logicDefinition=lane.logic_definition;
+  for(const row of [outer,lane]){
+    row.sys_class_name=logic;
+    row.logic_definition=logicDefinition;
+    delete row.action_type;
+  }
+  f.tables[logic]=[outer,lane];
+  f.tables[action]=[child,last];
+  lane.parent_ui_id=outer.ui_id;
+  child.order='2➛3';
+  f.tree[2].kind='parallel';
+  f.tree[3].kind='logic';
+  f.tree[3].parent=f.tree[2].id;
+  const saved=await f.read(),{analyzeMap}=globalThis.flokyFlowReview;
+  assert.deepEqual(saved.steps.map(s=>s.order),[1,2,3,4]);
+  assert.equal(saved.steps[2].laneOrder,2);
+  assert.equal(analyzeMap(f.tree,saved).rows.get(child.ui_id).step.number,3);
+  // Earlier renderers showed the leading number on both cards.
+  f.tree[4].number=2;
+  assert.equal(analyzeMap(f.tree,saved).rows.get(child.ui_id).step.number,3);
+  assert.equal(f.tree[4].number,2);
+  assert.throws(()=>analyze(f.tree,saved),/reviewMismatch/);
+  for(const patch of [{laneOrder:1},{parent:outer.ui_id},{id:'different'},{order:7}]){
+    const copy=structuredClone(saved);
+    Object.assign(copy.steps[2],patch);
+    assert.throws(()=>analyzeMap(f.tree,copy),/reviewMismatch/);
+  }
+  f.tree[2].kind='if';
+  assert.throws(()=>analyzeMap(f.tree,saved),/reviewMismatch/);
+  child.order='2➛3 extra';
+  assert.equal((await f.read()).reason,'reviewUnsupported');
+  f.location.href+='?changed=1';
+  assert.equal((await f.read()).reason,'reviewChangedDocument');
 });

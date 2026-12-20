@@ -256,3 +256,19 @@ test('bounded expansion, malformed durations and hidden cross-table assumptions 
   assert.throws(()=>C.scenarios(incident().requirements,['u_amount_krw','approval_state','active'],
     Array.from({length:80},(_,i)=>100*i)),/verifyBudget/);
 });
+
+test('A later opaque action cannot erase an observed forbidden send in the static path',()=>{
+  const f=empty();f.add('send','action','',[],'mail');f.add('unknown','action');
+  const ir=document([rule(1,[],'send_email',null,'mustNotExecute')]);
+  assert.equal(V.verify(read(f),ir).results[0].verdict,'FAIL');
+});
+test('Only a matching saved approval predicate can corroborate a run with a rejected update',()=>{
+  const {f,ir}=require('./tests/advanced-fixtures.cjs').approvals();
+  const report=globalThis.flokyFlowReview.analyze(f.tree,f.saved);
+  const run={flow:report.flow,account:report.account,state:'complete',created:'2026-12-18 09:00:01',
+    facts:{u_amount_krw:1500000},steps:f.steps.map((s,i)=>({key:s.record,type:s.type,state:'complete',
+      conditions:read(f).nodes[i].condition,approval:s.effect==='approval'?'rejected':undefined}))};
+  assert.equal(V.observe(report,ir,run).results[2].verdict,'FAIL');
+  run.steps[2].conditions=null;
+  assert.equal(V.observe(report,ir,run).results[2].verdict,'INCONCLUSIVE');
+});

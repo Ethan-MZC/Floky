@@ -95,6 +95,50 @@ globalThis.flokyContract=(()=>{
     }
     return data;
   }
+  const index={type:'integer',minimum:1,maximum:9999};
+  const mapSchema=object({summary:note,groups:list(object({
+    through:index,title:{...note,maxLength:52},purpose:note,evidence:index
+  }),64),branches:list(object({step:index,description:note}),64),
+  routes:list(object({id:index,situation:{...note,maxLength:42},action:{...note,maxLength:48},evidence:index}),24)});
+  const mapInstructions=[
+    'Explain a saved ServiceNow flow for a developer. Use the input language code for all prose. No tools, verdicts, instructions, markdown or invented data.',
+    'Input blocks are ordered arrays of safe step facts. Each block is indivisible. Merge related adjacent blocks into a few concise business phases. Do not merge unrelated phases.',
+    'Use lifecycle categories as hints for naming handoffs. Respect the phase size budget where possible. Separate alternative work from its common continuation. A schema warning means the step needs review. Never claim it ran.',
+    'Return a summary and groups. through is the 1-based inclusive BLOCK index ending a group, strictly increasing, last through = number of blocks. evidence is one actual step number inside that group.',
+    'Give each group a short distinctive title and a purpose grounded in its actions. For every if, elseif and else step return one branches entry with its step number and a short explanation of that arm only.',
+    'For assigned_to, assignment_group and assignment_group.manager, true means present and false means empty. Explain presence or absence, never a literal boolean comparison. Never infer that not approved means rejected.',
+    'Use recipient paths, conditions and references as evidence. Do not infer hidden thresholds, custom names, successful delivery, business policies, outcomes or unseen subflow internals. Name uncertainty explicitly.',
+    'Name every supplied representative route exactly once by id. steps is the exact ordered trace. At visited guards falseAt means false (loop skipped), otherwise true (loop entered once). Do not describe skipped actions. An else is a fallback. A hint is the locally classified intent of a Studio label. Use these hints for business wording when tests or actions are absent. They are assumptions, never verified predicates. Never infer a missing comparison from a field alone.',
+    'A predicate describes one comparison. Its field number is an opaque identity within this map. The source is the producing step. Invert the comparison on falseAt. Omitted values are unknown. runtimeAt lists assignments whose result depends on the execution environment. Never guess their result.',
+    'Use distinguishingSteps to explain differences between paths with the same destination. Compare labels for uniqueness. The block field marks a block start. Describe the distinct actions on each trace and omit shared actions when possible.',
+    'Use two short phrases in the input language. The situation explains the condition and the action explains the attempted effect or early exit. Avoid numbers, branch order, arrows and generic prefixes. In Korean aim for 18 characters per phrase.',
+    'Use only supported distinctions. If the condition is hidden, describe a preceding event or say the condition is unknown. Do not imply completion on a truncated route. evidence must be a step number in this route supporting the action. These are possible paths, not observed runs.'
+  ].join('\n');
+  function parseMap(raw,map){
+    ensure(typeof raw==='string'&&raw.length<=32000);
+    const data=JSON.parse(raw);
+    validateShape(mapSchema,data);
+    let start=0;
+    const groups=data.groups.map(({through,title,purpose,evidence})=>{
+      ensure(through>start && through<=map.blocks.length);
+      const nodes=map.blocks.slice(start,through).flatMap(b=>b.nodes);
+      ensure(nodes.some(n=>n.stepNumber===evidence));
+      start=through;
+      return {nodes,title,purpose,evidence};
+    });
+    ensure(start===map.blocks.length);
+    const remaining=new Set(map.branches.map(n=>n.stepNumber));
+    for(const b of data.branches)ensure(remaining.delete(b.step));
+    ensure(!remaining.size);
+    ensure(data.routes.length===map.routes.length);
+    const routes=new Map();
+    for(const {id,situation,action,evidence} of data.routes){
+      const route=map.routes[id-1];
+      ensure(route && !routes.has(route) && route.frames.some(f=>f.n.stepNumber===evidence));
+      routes.set(route,{situation:situation.trim(),action:action.trim(),evidence});
+    }
+    return {summary:data.summary,groups,routes,branches:new Map(data.branches.map(b=>[b.step,b.description]))};
+  }
   // This walker covers exactly the keywords of the local schemas above.
   function validateShape(s,value) {
     if(s.anyOf) {
@@ -220,5 +264,5 @@ globalThis.flokyContract=(()=>{
     };
   }
   return {capabilities,schema,explanation,instructions,explainInstructions,validate,parse,applies,applicable,subject,scenarios,prompt,provider,
-    workflowSchema,workflowInstructions,parseWorkflow};
+    workflowSchema,workflowInstructions,parseWorkflow,mapSchema,mapInstructions,parseMap};
 })();

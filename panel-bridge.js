@@ -102,7 +102,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       const view={tag,attrs:{},children:[]};
       if(node.flokyPng && node.classList.contains('fk-step-icon')) view.icon=node.flokyPng;
       for(const attr of node.attributes) {
-        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(attr.name))
+        if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|fill|stroke|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card|data-card-action|data-command)$/.test(attr.name))
           view.attrs[attr.name]=attr.value;
       }
       if(tag==='strong') delete view.attrs.title;

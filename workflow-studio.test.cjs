@@ -159,22 +159,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await mountCanvas(nextUrl);
     await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
     await waitForFlow(nextUrl);
-    assert(await inSidePanel(`${flowPanel}.querySelector('header #appearance + #fk-chat svg')!==null && ${flowPanel}.querySelector('header').getBoundingClientRect().top===0`));
-    await inSidePanel(flowPanel+".getElementById('fk-chat').click()");
-    assert.deepEqual(await inSidePanel(`(()=>{const panel=${flowPanel},log=panel.querySelector('.chat-log');
-      return [!!log.querySelector('.chat-brand')?.naturalWidth,panel.querySelector('.chat-quick').hidden,
-        !!panel.querySelector('.chat-send[aria-label] svg'),getComputedStyle(panel.getElementById('fk-chat')).borderTopWidth];})()`),[true,true,true,'0px']);
-    assert.deepEqual(await inSidePanel(`(async()=>{const p=${flowPanel},q=s=>p.querySelector(s);
-      const icons=p.querySelectorAll('.ai-shortcuts img');
-      await Promise.all([...icons].map(i=>i.decode()));
-      const before=[q('.flow-heading').hidden,!!q('.chat-compose .chat-flow').innerText,icons.length];
-      q('.ai-shortcuts [data-provider=claude]').click();
-      const profile=q('.ai-service').value;
-      q('.mcp-stop').click();q('.chat-more').click();
-      const count=p.querySelectorAll('.chat-prompts button').length;
-      p.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-      return [...before,profile,count,q('.chat-quick').hidden,p.activeElement===q('.chat-more')];})()`),[true,true,5,'claude',3,true,true]);
-    console.log('PASS compact chat, offline provider logos, direct profile selection and quick action Escape');
+    assert.deepEqual(await inSidePanel("Array.from("+flowPanel+".querySelectorAll('header button'),b=>b.id)"),
+      ['appearance','layout','diagram','fk-flow-review','off']);
+    assert(await inSidePanel("!"+flowPanel+".querySelector('#fk-chat,.chat-compose,.chat-log,.chat-view') && "+
+      flowPanel+".querySelectorAll('.fk-field-tools [data-tool]').length===2"));
+    console.log('PASS persistent field and step controls, five navigation actions and no chat surface');
     for(const service of ['gemini','claude']) {
       const check=await inSidePanel(`(async()=>{
         const root=${flowPanel},q=s=>root.querySelector(s),id=${JSON.stringify(service)};
@@ -192,7 +181,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
             if(!calls++) return Response.json({error:{message:'sensitive-error'}},{status:404});
             return Response.json(id==='gemini'?{candidates:[{content:{parts:[{text:'OK'}]}}]}:{content:[{type:'text',text:'OK'}]});
           };
-          q('.ai-shortcuts [data-provider='+id+']').click();
+          q('.fk-quick-ai').click();
+          q('.ai-profiles [data-provider='+id+']').click();
           const picker=q('.ai-model-options'),key=q('.ai-secret'),ok=q('.mcp-box .chat-fill');
           const defaults=picker.options.length>=3;
           key.value='test-key';q('.ai-load').click();await wait();
@@ -200,24 +190,17 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           ok.click();await wait();
           const retry=key.value==='test-key' && q('.mcp-box').innerText.includes('404') && !q('.mcp-box').innerText.includes('sensitive-error');
           ok.click();await wait();
-          const connected=q('.agent-preferences').classList.contains('connected') && key.value==='';
-          window.setTimeout=(fn,ms,...args)=>timer(fn,ms===60000?1:ms,...args);
-          window.fetch=(_,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted'))));
-          const draft=q('textarea');
-          draft.value='Tell me about triggers';draft.dispatchEvent(new Event('input'));q('.chat-send').click();
-          const timeout=chrome.i18n.getMessage('aiTimeout');
-          await wait(()=>!q('.chat-log').textContent.includes(timeout));
-          const timedOut=q('.chat-log').textContent.includes(timeout);
-          q('.agent-preferences').click();q('.mcp-stop').click();
-          return [defaults,listed,retry,connected,calls,timedOut];
+          const connected=q('.agent-preferences').classList.contains('connected') && key.value==='' &&
+            !!q('.ai-switch').getClientRects().length && !!q('.mcp-stop').getClientRects().length;
+          q('.mcp-stop').click();
+          return [defaults,listed,retry,connected,calls];
         } finally {window.fetch=before;window.setTimeout=timer;chrome.permissions.request=permission;}
       })()`);
-      assert.deepEqual(check,[true,true,true,true,2,true],service);
+      assert.deepEqual(check,[true,true,true,true,2],service);
     }
-    console.log('PASS Gemini and Claude model pickers, mocked discovery, retry after 404, secret clearing and chat timeout');
+    console.log('PASS Gemini and Claude model pickers, mocked discovery, retry and secret clearing');
     await inSidePanel(`(()=>{const panel=${flowPanel};
-      panel.querySelector('.chat-prompts button').click();
-      const draft=panel.querySelector('textarea');draft.value='Follow up';draft.dispatchEvent(new Event('input'));
+      panel.querySelector('.fk-quick-ai').click();
       window.qaBinding={closed:false,request:chrome.permissions.request,connect:chrome.runtime.connectNative};
       chrome.permissions.request=async()=>true;
       chrome.runtime.connectNative=()=>({disconnect(){qaBinding.closed=true},onMessage:{addListener(){}},onDisconnect:{addListener(){}}});
@@ -232,14 +215,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       return closed && ${flowPanel}.querySelector('.mcp-box').hidden;
     })()`));
     console.log('PASS replacing a Studio document closes the old native port before another Flow can be read');
-    assert.deepEqual(await inSidePanel(`[${flowPanel}.querySelectorAll('.chat-message').length,${flowPanel}.querySelector('textarea').value]`),[0,'']);
+
     await mountCanvas(nextUrl);
     await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
     await waitForFlow(nextUrl);
-    assert.deepEqual(await inSidePanel(`[${flowPanel}.querySelectorAll('.chat-message').length,${flowPanel}.querySelector('textarea').value,
-      !!${flowPanel}.querySelector('.chat-message.reply .chat-markdown p')]`),[2,'Follow up',true]);
-    await inSidePanel(flowPanel+".getElementById('diagram').click()");
-    assert(await inSidePanel(`${flowPanel}.querySelector('#fk-chat-view').hidden && ${flowPanel}.querySelector('#fk-flow-review').getBoundingClientRect().height>0`));
+    assert(await inSidePanel(flowPanel+".querySelector('#fk-flow-review').getBoundingClientRect().height>0"));
     await inSidePanel(flowPanel+".querySelector('#layout').click()");
     await child.locator('[data-native-panel]').waitFor({state:'detached'});
     await child.getByRole('button',{name:ui('Turn off','끄기')}).click();
@@ -247,7 +227,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await mountCanvas(editorUrl);
     await page.waitForTimeout(650);
     assert.equal(await child.locator('[data-flowkeys-panel]').count(),0);
-    console.log('PASS native diagram reconnects across Flow switches, per-flow chat and draft restore, execution return and explicit off');
+    console.log('PASS native diagram reconnects across Flow switches, execution return and explicit off');
     const rootFlow='a'.repeat(32);
     await page.goto(fixture+'?sysId='+rootFlow);
     await page.evaluate(()=>{
@@ -333,16 +313,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         .map(el=>!!el.getClientRects().length);
       const first=state();menu.click();const more=state();menu.click();return [first,more,state()];
     })()`),[[true,false,false],[true,true,true],[true,false,false]]);
-    assert.deepEqual(await inSidePanel(`(()=>{
-      const g=${nativeGraph},panel=g.getRootNode(),header=panel.querySelector('header');
-      const scan=panel.getElementById('fk-flow-review'),left=scan.getBoundingClientRect().left;
-      panel.getElementById('fk-chat').click();
-      const chatVisible=!!header.clientHeight && !!panel.getElementById('fk-chat-view').clientHeight;
-      const same=scan.getBoundingClientRect().left===left && scan.querySelector('svg') &&
-        !panel.querySelector('.chat-scan,.fk-review-toggle,.fk-quick-chat') && !header.querySelector('[aria-pressed=true]:not(#fk-chat)');
-      panel.getElementById('diagram').click();
-      return [chatVisible,same,header.clientHeight,scan.getBoundingClientRect().left===left,g.querySelector('.fk-diagram-scroll').clientHeight>0];
-    })()`),[true,true,38,true,true]);
+    assert.equal(await inSidePanel(nativeUi+".querySelectorAll('header [data-lucide]').length"),5);
+    assert(await inSidePanel(nativeUi+".querySelector('.fk-field-tools').clientHeight>0"));
     assert.deepEqual(await whenDiagram(g=>Array.from(g.querySelectorAll('.fk-node>.fk-step-icon'),n=>n.classList[1])),
       ['fk-icon-servicenow','fk-icon-stage','fk-icon-servicenow','fk-icon-if','fk-icon-servicenow','fk-icon-else','fk-icon-action','fk-icon-action']);
     await page.evaluate(()=>{
@@ -417,8 +389,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         const lanes=g.querySelectorAll('.fk-split > .fk-lane'),pane=g.querySelector('.fk-diagram-scroll');
         const tools=g.querySelector('.fk-view-controls'),header=g.getRootNode().querySelector('header');
         return [lanes[0].offsetTop===lanes[1].offsetTop,lanes[1].offsetLeft>lanes[0].offsetLeft,
-          tools.scrollWidth<=tools.clientWidth+1,innerHeight-pane.clientHeight<=40,
-          header.scrollWidth<=header.clientWidth+1 && header.clientHeight===38,
+          tools.scrollWidth<=tools.clientWidth+1,
+          innerHeight-pane.clientHeight<=header.clientHeight+g.getRootNode().querySelector('.fk-field-tools').offsetHeight+2,
+          header.scrollWidth<=header.clientWidth+1 && header.clientHeight===42,
           tools.getBoundingClientRect().left>g.querySelector('.fk-overview').getBoundingClientRect().right];
       },width);
       assert.deepEqual(layout,[true,true,true,true,true,true],String(width));
@@ -554,14 +527,14 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         const target=g.getRootNode().activeElement;
         return target && !target.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
       },key);
-      const reviewReady=()=>whenDiagram(g=>g.querySelector('.fk-review-bar button:last-child:not(:disabled)') &&
+      const reviewReady=()=>whenDiagram(g=>g.querySelector('.fm-refresh:not(:disabled)') &&
         !g.querySelector('.fk-review').hidden && g.querySelector('.fk-review').innerText);
       await inSidePanel(nativeUi+".getElementById('fk-flow-review').focus()");
       await reviewKey('v');
-      assert.match(await reviewReady(),/업무 목표|business rule/);
+      assert.match(await reviewReady(),/흐름 지도|Flow map/);
       assert.deepEqual(await inSidePanel(`(()=>{
         const g=${nativeGraph},panel=g.querySelector('.fk-review');
-        return [panel.querySelectorAll('[data-task] small').length,panel.scrollWidth<=panel.clientWidth,
+        return [panel.querySelectorAll('.fk-review-menu [data-task]').length,panel.scrollWidth<=panel.clientWidth,
           g.querySelector('.fk-diagram-scroll').clientHeight,g.querySelector('.fk-map-controls').hidden];
       })()`),[5,true,0,true]);
       const task=key=>inSidePanel(nativeGraph+".querySelector('[data-task="+key+"]').click()");
@@ -619,144 +592,89 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         assert.equal(args.get('sysparm_fields'),'number,priority');
         return route.fulfill({json:{result:[{number:'INC0000001',priority:'1',short_description:'do not display'}]}});
       });
-      await inSidePanel(reviewForm+".querySelector('textarea').value='P1만 메일, 항상 로그'");
-      await inSidePanel(reviewForm+".querySelector('.fk-goal-ai').click()");
-      await whenDiagram(g=>g.querySelector('.fk-review-form')?.innerText.includes(chrome.i18n.getMessage('goalAiConnect')));
-      const goalText='P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.';
+      assert.equal(await inSidePanel(reviewForm+".querySelectorAll('textarea').length"),0);
+      await reviewKey('Escape');
+      await inSidePanel(nativeGraph+".querySelector('.fm-codex').click()");
+      await whenDiagram(g=>g.querySelector('.fm-ai').innerText===chrome.i18n.getMessage('agentConnect'));
+
       await inSidePanel("(()=>{const panel="+nativeUi+";window.qaReview={request:chrome.permissions.request,connect:chrome.runtime.connectNative,"+
         "disconnect(){},postMessage(msg){this.msg=msg},onMessage:{addListener(fn){qaReview.receive=fn}},onDisconnect:{addListener(){}}};"+
         "chrome.permissions.request=async()=>true;chrome.runtime.connectNative=()=>qaReview;"+
-        "panel.querySelector('.agent-start').click();panel.querySelector('.mcp-box .chat-fill').click()})()");
-      await inSidePanel("qaReview.receive({type:'agentReady',chatgpt:true,models:[],goalReview:true,requirementIR:'1.0'})");
-      assert(await inSidePanel(nativeUi+".querySelector('.mcp-box').hidden && !"+nativeUi+".querySelector('.agent-preferences').getClientRects().length"));
-      const goalFrame=await inSidePanel("(()=>{const input="+reviewForm+".querySelector('textarea');input.value="+JSON.stringify(goalText)+
-        ";input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true,cancelable:true}));return qaReview.msg})()");
-      assert.deepEqual(goalFrame,{type:'agentGoal',request:goalFrame.request,text:goalText});
-      const proposal=JSON.stringify(require('./tests/verification-fixtures.cjs').incident(false));
-      await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'one',text:"+JSON.stringify(proposal)+"});"+
+        "panel.querySelector('.agent-quick').click()})()");
+      await inSidePanel("qaReview.receive({type:'agentReady',chatgpt:true,models:[{model:'qa',label:'QA',efforts:['medium','high']}],mapIR:'1.1',goalReview:true,requirementIR:'1.0'})");
+      assert(await inSidePanel("(()=>{const q=s=>"+nativeUi+".querySelector(s);"+
+        "if(!q('.agent-model').getClientRects().length || q('.catalog-allow').checked || qaReview.msg)return false;"+
+        "q('.agent-model').value='qa';q('.agent-model').onchange();q('.agent-effort').value='high';return true})()"));
+      await whenDiagram(g=>g.querySelector('.fm-ai').innerText===chrome.i18n.getMessage('mapAsk'));
+      await inSidePanel(nativeGraph+".querySelector('.fm-ai').click()");
+      const frame=await whenDiagram(()=>qaReview.msg?.map && qaReview.msg);
+      assert.equal(frame.type,'agentGoal');
+      assert.equal(frame.model,'qa');assert.equal(frame.effort,'high');
+      assert.doesNotMatch(frame.text,/Log rejection|Finish review|Created_1|dev-test/);
+      const {blocks,routes}=JSON.parse(frame.text);
+      assert(routes.length>0);
+      const grouped=JSON.stringify({summary:'Grouped safely',groups:[{through:blocks.length,title:'Route',purpose:'Test',evidence:1}],
+        routes:routes.map(r=>({id:r.id,situation:'Sample case',action:'Review '+r.id,evidence:r.steps.at(-1)})),
+        branches:blocks.flat().filter(n=>['if','elseif','else'].includes(n.kind)).map(n=>({step:n.step,description:'Path'}))});
+      await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'one',text:"+JSON.stringify(grouped)+"});"+
         "qaReview.receive({type:'agentEnd',request:qaReview.msg.request,state:'done'})");
-      await whenDiagram(g=>g.querySelectorAll('.fk-verification p').length===4);
-      assert.equal(await inSidePanel(nativeGraph+".querySelectorAll('.fk-review-row').length"),0);
-      assert(await inSidePanel(reviewForm+".innerText.includes('REQ-004')"));
-      await inSidePanel("(()=>{const p="+nativeUi+";p.getElementById('fk-chat').click();"+
-        "const input=p.querySelector('.chat-compose textarea');input.value="+JSON.stringify(goalText+' 이렇게 되는지 검증해볼래?')+
-        ";qaReview.msg=null;input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));})()");
-      const chatFrame=await whenDiagram(()=>qaReview.msg);
-      assert.equal(chatFrame.type,'agentGoal');
-      assert.equal(chatFrame.text,goalText+' 이렇게 되는지');
-      await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'two',text:"+JSON.stringify(proposal)+"});"+
-        "qaReview.receive({type:'agentEnd',request:qaReview.msg.request,state:'done'})");
-      await whenDiagram(g=>g.getRootNode().querySelector('.chat-result')?.getClientRects().length);
-      assert(await inSidePanel(nativeUi+".querySelector('.chat-log').innerText.includes(chrome.i18n.getMessage('verifyPreview'))"));
-      await inSidePanel(nativeUi+".querySelector('.chat-result').click()");
-      assert(await inSidePanel(reviewForm+".innerText.includes('P1')"));
-      await inSidePanel(reviewForm+".querySelector('.fk-verify-confirm').click()");
-      await whenDiagram(g=>g.querySelectorAll('.fk-review-row').length===4);
-      assert(await inSidePanel(nativeGraph+".querySelector('.fk-review-list').innerText.includes('INCONCLUSIVE')"));
-      await inSidePanel(reviewForm+".querySelector('.fk-verify-explain').click()");
-      const explanation=await whenDiagram(()=>qaReview.msg?.explain && qaReview.msg);
-      assert.equal(explanation.type,'agentGoal');
-      assert.doesNotMatch(explanation.text,/INC0000001|Log rejection|Created_1|P1 장애/);
-      await inSidePanel("qaReview.receive({type:'agentDelta',request:qaReview.msg.request,item:'three',text:'{}'});"+
-        "qaReview.receive({type:'agentEnd',request:qaReview.msg.request,state:'done'})");
-      await whenDiagram(g=>g.querySelector('.fk-review-form').innerText.includes(chrome.i18n.getMessage('verifyFailed')));
-      await reviewKey('r');
-      await whenDiagram(g=>g.querySelector('.fk-review-list')?.innerText.includes(chrome.i18n.getMessage('verify_same')));
-      assert.equal(await inSidePanel('qaReview.msg.request'),explanation.request);
-      await inSidePanel(reviewForm+".querySelector('.fk-goal-summary').nextElementSibling.click()");
+      await whenDiagram(g=>g.querySelector('.fm-summary').textContent.includes('Grouped safely'));
+      assert(await inSidePanel(nativeGraph+".querySelector('.fm-choice').textContent.includes('Sample case → Review')"));
+      assert(await inSidePanel(nativeUi+".querySelector('.fk-field-tools').clientHeight>0"));
       assert.equal(runReads,0);
       assert.equal(examples,0);
-      console.log('PASS chat to isolated goal preview, no run or incident reads, open matched review');
+
+      await inSidePanel(nativeUi+".querySelector('.mcp-box .mcp-stop').click();qaReview.msg=qaReview.receive=null");
+      await inSidePanel(nativeGraph+".querySelector('.fm-codex').click()");
+      await whenDiagram(g=>g.querySelector('.fm-ai').innerText===chrome.i18n.getMessage('agentConnect'));
+      await inSidePanel(nativeGraph+".querySelector('.fm-ai').click()");
+      await whenDiagram(()=>!!qaReview.receive);
+      await inSidePanel("qaReview.receive({type:'agentReady',models:[{model:'qa',label:'QA',efforts:['low']}],mapIR:'1.1'})");
+      await whenDiagram(g=>g.querySelector('.fm-ai').innerText===chrome.i18n.getMessage('mapAsk'));
+      assert(await inSidePanel("!qaReview.msg && "+nativeUi+".querySelector('.agent-model').getClientRects().length>0"));
+      assert(await inSidePanel(`(()=>{
+        const q=s=>${nativeUi}.querySelector(s),sw=q('.ai-switch');
+        if(!sw.getClientRects().length || q('.fm-summary').textContent)return false;
+        qaReview.fetch=window.fetch;qaReview.requests=[];
+        window.fetch=async(url,opts)=>{
+          qaReview.requests.push([url,JSON.parse(opts.body),opts.headers['x-api-key']]);
+          const text=qaReview.requests.length===1?'OK':${JSON.stringify(grouped)};
+          if(qaReview.requests.length===3)await new Promise(resolve=>{qaReview.finish=resolve;qaReview.signal=opts.signal});
+          return Response.json({content:[{type:'text',text}]});
+        };
+        sw.click();q('.ai-profiles [data-provider=claude]').click();
+        q('.ai-secret').value='test-claude';q('.mcp-box .chat-fill').click();return true;
+      })()`));
+      await whenDiagram(g=>g.querySelector('.fm-privacy').textContent.includes('Claude'));
+      assert.equal(await inSidePanel('qaReview.requests.length'),1);
+      await inSidePanel(nativeGraph+".querySelector('.fm-ai').click()");
+      await whenDiagram(g=>g.querySelector('.fm-summary').textContent.includes('Claude'));
+      const [url,payload,secret]=await inSidePanel('qaReview.requests[1]');
+      assert.equal(url,'https://api.anthropic.com/v1/messages');assert.equal(secret,'test-claude');
+      assert.deepEqual(payload.messages,[{role:'user',content:frame.text}]);
+      assert.match(payload.system,/distinguishingSteps/);
+      await inSidePanel(nativeGraph+".querySelector('.fm-codex').click();"+nativeGraph+".querySelector('.fm-ai').click()");
+      await whenDiagram(()=>!!qaReview.finish);
+      assert(await inSidePanel(`(()=>{
+        const q=s=>${nativeUi}.querySelector(s);
+        q('.ai-switch').click();qaReview.finish();qaReview.receive=null;
+        window.fetch=qaReview.fetch;
+        return qaReview.signal.aborted && !q('.ai-secret').value && !q('.fm-summary').textContent;
+      })()`));
+      await inSidePanel(nativeUi+".querySelector('.agent-start').click()");
+      await whenDiagram(()=>!!qaReview.receive);
+      await inSidePanel("qaReview.receive({type:'agentReady',models:[],mapIR:'1.1'})");
+      await whenDiagram(g=>g.querySelector('.fm-privacy').textContent.includes('Codex'));
+      assert(await inSidePanel("!qaReview.msg && !"+nativeGraph+".querySelector('.fm-summary').textContent && qaReview.requests.length===3"));
+      await inSidePanel(nativeGraph+".querySelector('.fm-codex').click()");
       await inSidePanel(nativeUi+".querySelector('.mcp-box .mcp-stop').click();chrome.permissions.request=qaReview.request;"+
         "chrome.runtime.connectNative=qaReview.connect;delete window.qaReview");
-      console.log('PASS isolated Codex goal turn, Ctrl+Enter, recipient mapping and explicit incident read boundary');
-      await inSidePanel(`(()=>{
-        const p=${nativeUi};window.qaAI={fetch,permissions:chrome.permissions.request,requests:[]};
-        chrome.permissions.request=async opts=>{qaAI.permission=opts;return true;};
-        window.fetch=async(url,opts)=>{
-          const body=JSON.parse(opts.body);
-          qaAI.requests.push({url,body});
-          return Response.json({choices:[{message:{content:body.messages[0].content.includes('Compile the ServiceNow requirement')?
-            (qaAI.override || ${JSON.stringify(proposal)}):body.messages[0].content.includes('STATIC results')?
-            JSON.stringify({explanations:JSON.parse(body.messages[1].content).results.map(r=>({id:r.id,text:'Review saved inputs.'}))}):
-            qaAI.requests.length===1?'OK':'Provider reply'}}]});
-        };
-        p.querySelector('.fk-quick-ai').click();
-        p.querySelector('.ai-other').click();
-        const service=p.querySelector('.ai-service');
-        service.value='ollama';service.dispatchEvent(new Event('change'));
-        const models=p.querySelector('.ai-model-options');
-        models.value='';models.dispatchEvent(new Event('change'));
-        p.querySelector('.ai-model').value='test-model';
-        p.querySelector('.mcp-box .chat-fill').click();
-      })()`);
-      await whenDiagram(g=>g.getRootNode().querySelector('.chat-local').textContent==='Ollama');
-      assert.deepEqual(await inSidePanel('qaAI.permission'),{origins:['http://localhost/*']});
-      const sendChat=text=>inSidePanel(`(()=>{
-        const p=${nativeUi},q=p.querySelector('.chat-compose textarea');
-        q.value=${JSON.stringify(text)};q.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-      })()`);
-      await sendChat('지금 열려있는 Flow가 뭐야?');
-      assert(await inSidePanel(nativeUi+".querySelector('.chat-log').innerText.includes("+nativeUi+".querySelector('.flow-name').textContent)"));
-      await sendChat('지금 FLOW 전부 검증해줘');
-      await whenDiagram(g=>g.getRootNode().querySelector('.chat-result')?.getClientRects().length);
-      assert.equal(await inSidePanel('qaAI.requests.length'),1);
-      await inSidePanel(`(()=>{
-        const p=${nativeUi},g=${nativeGraph};
-        p.querySelector('.chat-result').click();
-        p.host.style.setProperty('--fk-world-height','0px');
-        [...g.querySelectorAll('.fk-review-row')].find(r=>r.innerText.includes('Finish review')).click();
-      })()`);
-      await whenDiagram(g=>{
-        const a=g.querySelector('.fk-diagram-scroll').getBoundingClientRect();
-        const b=g.querySelector('[data-review-mark=target]')?.getBoundingClientRect();
-        return b && b.top>=a.top && b.bottom<=a.bottom && b.left>=a.left && b.right<=a.right;
-      });
-      await inSidePanel(nativeUi+".getElementById('fk-chat').click()");
-      await sendChat('Design discussion only');
-      await whenDiagram(g=>g.getRootNode().querySelector('.chat-log').innerText.includes('Provider reply'));
-      await sendChat('/check '+goalText);
-      await whenDiagram(g=>g.getRootNode().querySelector('.chat-result')?.getClientRects().length);
-      const frames=await inSidePanel('qaAI.requests');
-      assert.equal(frames.length,3);
-      assert.equal(frames[2].url,'http://localhost:11434/v1/chat/completions');
-      assert.deepEqual(frames[2].body.messages.slice(1),[{role:'user',content:goalText}]);
-      await inSidePanel(nativeUi+".querySelector('.chat-result').click()");
-      await inSidePanel(reviewForm+".querySelector('.fk-verify-confirm').click()");
-      await whenDiagram(g=>g.querySelectorAll('.fk-review-row').length===4);
-      await inSidePanel(reviewForm+".querySelector('.fk-verify-explain').click()");
-      await whenDiagram(g=>g.querySelector('.fk-verification [role=status]')?.innerText.includes('Review saved inputs.'));
-      const sent=await inSidePanel("qaAI.requests.at(-1).body.messages");
-      assert.equal(sent.length,2);
-      assert.doesNotMatch(sent[1].content,/INC0000001|Design discussion|Created_1|Log rejection/);
-      assert.ok(JSON.parse(sent[1].content).references.some(ref=>ref.release==='Zurich'));
-      await inSidePanel(reviewForm+".querySelector('.fk-goal-summary').nextElementSibling.click()");
-      await inSidePanel(`(()=>{
-        qaAI.override=JSON.stringify({status:'needs_clarification',schemaVersion:'1.0',context:{table:'incident'},
-          requirements:[],clarifications:['Which priority?'],unsupported:[]});
-        const form=${reviewForm};
-        form.querySelector('textarea').value='Urgent incidents';form.querySelector('.fk-goal-ai').click();
-      })()`);
-      await whenDiagram(g=>g.querySelector('.fk-goal-info')?.innerText.includes('Which priority?'));
-      assert.equal(await inSidePanel(reviewForm+".querySelectorAll('.fk-verify-confirm').length"),0);
-      await inSidePanel(nativeUi+".getElementById('fk-chat').click()");
-      console.log('PASS direct explanation uses only evidence, clarification cannot run a rule');
-      assert.equal(examples,0);assert.equal(runReads,0);
-      await inSidePanel(`(()=>{
-        const p=${nativeUi};
-        p.querySelector('.agent-preferences').click();p.querySelector('.ai-switch').click();
-        if(!p.querySelector('.agent-start').getClientRects().length || p.querySelector('.chat-log').innerText.includes('Provider reply'))
-          throw Error('Switch should end direct chat and reopen provider selection');
-        p.querySelector('.agent-preferences').click();
-        window.fetch=qaAI.fetch;chrome.permissions.request=qaAI.permissions;delete window.qaAI;
-        p.getElementById('fk-chat').click();
-        p.querySelector('.fk-goal-summary').nextElementSibling.click();
-      })()`);
-      console.log('PASS direct provider selection, test, chat and isolated P1 verification without Codex');
-      await inSidePanel(reviewForm+".querySelector('textarea').value='P1만 메일, 항상 로그'");
+      console.log('PASS Codex to Claude and back, explicit map transfer, cancellation, no stale labels or fallback');
+      console.log('PASS one-click Codex connection from header and map, model selection, explicit grouping, no automatic reads');
+      await task('goal');
       await inSidePanel(`(()=>{
         const form=${reviewForm};
-        form.querySelector('.fk-goal-ai').nextElementSibling.click();
+        form.querySelector('.fk-manual-rule').click();
         const p=form.querySelectorAll('select')[1];p.value='1';p.dispatchEvent(new Event('change'));
         form.querySelector('input[type=checkbox]').checked=true;
         form.querySelector('.fk-goal-options .fk-review-apply').click();
@@ -811,9 +729,38 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await reviewKey('ArrowRight');
       const delta=await inSidePanel(nativeGraph+".querySelector('.fk-review-list').innerText");
       assert.match(delta,/message/);assert.doesNotMatch(delta,/private change/);
+      await reviewKey('Escape');
+      const editorUrl=page.url();
+      await page.locator('#flow_action_2_expand_form').evaluate(header=>header.setAttribute('href','#'));
+      await inSidePanel(nativeGraph+".querySelector('.fm-play').click()");
+      await page.waitForFunction(()=>document.querySelector('[data-flowkeys-card]')?.dataset.stepId==='approval');
+      await page.waitForFunction(()=>document.querySelector('[data-flowkeys-card]')?.dataset.stepId==='decision');
+      await inSidePanel(nativeGraph+".querySelector('.fm-play').click()");
+      assert.equal(page.url(),editorUrl);
+      await page.locator('#flow_action_2_expand_form').evaluate(header=>header.removeAttribute('href'));
+      assert.equal(await inSidePanel(nativeGraph+".querySelector('.fm-caption .fm-num').textContent"),'#2');
+      await inSidePanel(`(()=>{
+        const number=${nativeGraph}.querySelectorAll('.fm-step-row>.fm-num')[2];
+        number.closest('details').open=true;
+        number.click();
+      })()`);
+      await page.locator('#log-message').waitFor();
+      assert(await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num')[2].getClientRects().length>0"));
+      // Read-only Studio can announce collapse by changing only the header label.
+      await page.evaluate(()=>{
+        const log=document.querySelector('[data-step-id=log]'),header=log.querySelector('a');
+        header.removeAttribute('aria-expanded');
+        header.setAttribute('aria-label','Expand Action 3 - Log rejection');
+        log.querySelector('form').remove();
+      });
+      await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num')[2].click()");
+      await page.locator('#log-message').waitFor({timeout:4000});
+      assert.equal(await page.locator('[data-step-id=log]').getAttribute('data-opens'),'2');
+      console.log('PASS playback follows Studio and a repeated number reopens a collapsed form without leaving the map');
+      await task('changes');
       await reviewKey('Enter');
       await page.locator('#log-message').waitFor();
-      assert.equal(await page.locator('[data-step-id=log]').getAttribute('data-opens'),'1');
+      assert.equal(await page.locator('[data-step-id=log]').getAttribute('data-opens'),'2');
       await reviewKey('Escape');
       assert.match(await inSidePanel(nativeUi+".activeElement.textContent"),/message/);
       await reviewKey('Escape');
@@ -821,15 +768,40 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await reviewKey('Escape');
       assert(await inSidePanel(nativeGraph+".querySelector('.fk-review').hidden"));
       assert.equal(await inSidePanel(nativeGraph+".querySelector('.fk-data-wire').hasAttribute('d')"),false);
+      // Two visually identical stage decorations can surround different
+      // branches. Neither may invalidate the review on subsequent redraws.
+      await page.evaluate(()=>{
+        const original=document.querySelector('.stage-container');
+        for(const id of ['log','notify']){
+          const stage=original.cloneNode(true);
+          stage.setAttribute('data-duplicate','');
+          document.querySelector('[data-step-id='+id+']').before(stage);
+        }
+      });
+      await whenDiagram(g=>g.querySelectorAll('.fk-node').length===10);
+      await inSidePanel(nativeUi+".getElementById('fk-flow-review').click()");
+      assert.match(await reviewReady(),/흐름 지도|Flow map/);
+      await page.evaluate(()=>document.querySelectorAll('[data-duplicate]').forEach(el=>el.remove()));
+      await whenDiagram(g=>g.querySelectorAll('.fk-node').length===8);
+      assert.equal(await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num').length"),6);
+      await reviewKey('Escape');
+      console.log('PASS duplicate stage IDs on different arms do not invalidate the saved review');
       records.push({...records[1],sys_id:'7'.repeat(32),ui_id:'repeat',order:7,values:'[]'});
       await page.evaluate(()=>{
         document.querySelector('.actionContainer').insertAdjacentHTML('beforeend',
           '<article class="componentInstance sandwich-top" data-step-id="repeat" id="repeat" data-flow-logic-type="DOUNTIL"><a id="flow_action_7_expand_form" aria-label="Expand Action 7 - Do the following until">Do the following</a></article>'+
-          '<article class="componentInstance sandwich-bottom" data-step-id="repeat" id="repeat"><a id="flow_action_8_expand_form" aria-label="Expand Action 7 - Do the following until">until</a></article>');
+          '<article class="componentInstance sandwich-bottom" data-step-id="repeat" id="repeat"><a href="#" id="flow_action_8_expand_form" aria-label="Expand Action 7 - Do the following until">until</a></article>');
+        document.querySelector('#flow_action_8_expand_form').onclick=event=>event.currentTarget.setAttribute('aria-expanded','true');
       });
       await whenDiagram(g=>g.querySelectorAll('.fk-node').length===10);
       await inSidePanel(nativeUi+".getElementById('fk-flow-review').click()");
-      assert.match(await reviewReady(),/업무 목표|business rule/);
+      assert.match(await reviewReady(),/흐름 지도|Flow map/);
+      await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num')[6].click()");
+      await page.locator('#flow_action_8_expand_form[aria-expanded=true]').waitFor({timeout:4000});
+      assert.equal(page.url(),editorUrl);
+      // Restore the selection used by the following outline keyboard test.
+      await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num')[2].click()");
+      await page.waitForFunction(()=>document.querySelector('[data-flowkeys-card]')?.dataset.stepId==='log');
       await reviewKey('Escape');
       await page.evaluate(()=>document.querySelectorAll('.sandwich-top,.sandwich-bottom').forEach(el=>el.remove()));
       await whenDiagram(g=>g.querySelectorAll('.fk-node').length===8);
@@ -839,6 +811,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         delete window.g_user;
         const log=document.querySelector('[data-step-id=log]');
         log.querySelector('form').remove();delete log.dataset.opens;
+        log.querySelector('a').removeAttribute('aria-label');
         log.querySelector('a').setAttribute('aria-expanded','false');
       });
       console.log('PASS saved flow review, keyboard navigation, branch/trigger sources, private input diff and close');
@@ -1443,103 +1416,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.waitForFunction(()=>document.querySelector('[data-step-id="branch-test-5"] form'));
     assert.equal(await page.locator('#instancegroup_false0').count(),1);
     assert(await whenDiagram(g=>g.querySelector('.fk-properties')?.textContent.includes('Message 5')));
-    const messages=await inSidePanel(`(()=>{
-      const root=${nativeUi};root.getElementById('fk-chat').click();
-      root.querySelector('.chat-prompts button:first-child').click();
-      const input=root.querySelector('.chat-compose textarea');input.value='#5';
-      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-      input.value='Send notification';
-      input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-      const replies=[...root.querySelectorAll('.chat-message.reply')].map(el=>el.textContent);
-      root.getElementById('fk-chat').click();return replies;
-    })()`);
-    assert.match(messages[0],/Action/);assert.match(messages[1],/false/);assert.match(messages[1],/Branch note 5/);
-    assert.match(messages[1],/#4 · Else/);
-    assert.match(messages[2],/#3 · Send notification/);assert.match(messages[2],/#5 · Send notification/);
-    assert.doesNotMatch(messages[2],/Branch note/);
-    console.log('PASS initially unmounted branches, immediate card click and Enter during reveal, exact properties and local chat lookup');
+    console.log('PASS initially unmounted branches and immediate Studio navigation');
     await checkMcp(inSidePanel,nativeUi);
-    const chat=code=>inSidePanel("(()=>{const root="+nativeUi+",form=root.querySelector('.chat-review'),"+
-      "draft=root.querySelector('textarea'),after=form.querySelector('input'),fill=form.querySelector('.chat-fill');"+code+"})()");
-    const propose=text=>chat("draft.value="+JSON.stringify(text)+";draft.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"+
-      "return [!form.hidden,form.querySelector('strong').textContent,form.querySelector('.chat-before').textContent,after.value,fill.disabled];");
-    const result=key=>whenDiagram((g,key)=>{
-      const root=g.getRootNode();
-      return root.querySelector('.chat-review').hidden &&
-        root.querySelector('.chat-message:last-child > div')?.textContent===chrome.i18n.getMessage(key);
-    },key);
-    const note5=page.locator('[data-step-id="branch-test-5"] textarea');
-    await chat("root.getElementById('fk-chat').click();root.querySelector('.chat-prompts button:last-child').click()");
-    assert.equal(await chat("return draft.value.trim()"),ui('Annotation:','주석:'));
-    const preview5=await propose('주석: P1 #3 <owner>');
-    assert.match(preview5[1],/#5 · Send notification.*false/);
-    assert.deepEqual(preview5.slice(2),['Branch note 5','P1 #3 <owner>',false]);
-    assert(await chat("root.host.style.width='320px'; const fits=form.clientWidth>0 && form.scrollWidth<=form.clientWidth && form.contains(root.activeElement);"+
-      "root.host.style.removeProperty('width');after.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"+
-      "return fits && root.activeElement===fill && !form.hidden"));
-    assert.equal(await note5.inputValue(),'Branch note 5');
-    assert(await chat("after.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return form.hidden && root.activeElement===draft && draft.value.endsWith('P1 #3 <owner>')"));
-    assert.equal(await note5.inputValue(),'Branch note 5');
-    assert.equal((await propose('Annotation: Branch note 5'))[4],true);
-    await note5.evaluate(field=>{field.value='Manual edit';field.dispatchEvent(new Event('input',{bubbles:true,composed:true}));});
-    await result('chatExpired');
-    assert.equal(await note5.inputValue(),'Manual edit');
-    assert(await chat("return draft.value.endsWith('Branch note 5')"));
-    await note5.evaluate(field=>{field.readOnly=true;});
-    assert.equal((await propose('/note Read only'))[2],'Manual edit');
-    await chat("fill.click()");
-    await result('chatUnavailable');
-    assert.equal(await note5.inputValue(),'Manual edit');
-    await note5.evaluate(field=>{field.readOnly=false;});
-    assert.equal((await propose('선택한 단계에 “야간 온콜 확인”이라고 주석 달아 줘'))[3],'야간 온콜 확인');
-    await note5.evaluate(field=>{field.value='Unannounced edit';});
-    await chat("fill.click()");
-    await result('chatExpired');
-    assert.equal(await note5.inputValue(),'Unannounced edit');
-    await whenDiagram(g=>g.querySelector('[aria-current=step] .fk-node-annotation')?.textContent==='Unannounced edit');
-    await note5.evaluate(field=>{
-      field.dataset.events='0';
-      field.oninput=()=>field.dataset.events=String(Number(field.dataset.events)+1);
-    });
-    assert.equal((await propose('Annotation: P2'))[0],true);
-    await chat("after.value='P1 <owner>';after.dispatchEvent(new Event('input'));fill.click();fill.click()");
-    await result('chatFilled');
-    assert.deepEqual(await note5.evaluate(field=>[field.value,field.dataset.events,document.activeElement===field]),['P1 <owner>','1',true]);
-    await whenDiagram(g=>g.querySelector('[aria-current=step] .fk-node-annotation')?.textContent==='P1 <owner>' &&
-      g.querySelector('.fk-true .fk-true .fk-node-annotation')?.textContent==='Branch note 3');
-    assert.equal((await propose('/note Stale selection'))[0],true);
-    await chat("root.getElementById('fk-chat').click()");
-    await nativeStep(3);
-    await result('chatExpired');
-    const third=page.locator('[data-step-id="branch-test-3"]');
-    assert.equal(await third.locator('textarea').inputValue(),'Branch note 3');
-    await third.evaluate(row=>{
-      row.querySelector('textarea').remove();
-      const button=document.createElement('button');
-      button.id='flow_action_2_add_comments_icon_2';button.textContent='Annotation';
-      button.onmousedown=()=>button.dataset.primary='yes';
-      button.onclick=()=>{
-        if(!row.hasAttribute('data-expanded')) {
-          row.querySelector('[id$="_expand_form"]').setAttribute('aria-expanded','true');
-          row.dataset.expanded='true';return;
-        }
-        if(button.dataset.primary) setTimeout(()=>{
-          const field=document.createElement('input');field.setAttribute('aria-label','Action annotation text field');
-          row.append(field);
-        },70);
-      };
-      row.append(button);
-    });
-    await whenDiagram(g=>g.querySelector('[aria-current=step] .fk-step-number')?.textContent==='3' &&
-      !g.querySelector('[aria-current=step] .fk-node-annotation'));
-    await chat("root.getElementById('fk-chat').click()");
-    assert.equal((await propose('주석: 첫 메모'))[0],true);
-    assert.equal(await third.locator('input').count(),0);
-    await chat("fill.click()");
-    await result('chatFilled');
-    assert.equal(await third.locator('input').inputValue(),'첫 메모');
-    await chat("root.getElementById('fk-chat').click()");
-    console.log('PASS local annotation preview, cancel, read-only, stale value and selection, same-name steps and single input');
+
     await inSidePanel(nativeUi+".querySelector('#diagram').click()");
     await whenDiagram(g=>g.hidden);
     await page.evaluate(()=>{
@@ -1789,7 +1668,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await command('f');await lookup.fill('nothing found');assert.equal(await page.locator('#fk-results [role=option]').count(),1);
     const dockedPanel=page.locator('[data-flowkeys-panel][data-native-panel]');
     const toSidebar=panel.getByRole('button',{name:ui('Switch to right sidebar','오른쪽 사이드바로 전환')});
-    const floatingLabel=ui('Switch to floating window','플로팅 창으로 전환');
+    const floatingLabel=ui('Switch to floating window','모달로 전환');
     async function checkMcp(evaluate,root,empty=false) {
       // No changes to Chrome's registered native hosts. Optionally run the
       // packaged launcher and SDK while forwarding the port frames here.
@@ -1813,7 +1692,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
       try {
         assert.deepEqual(await run(`
-          panel.querySelector('#fk-chat').click();
+          panel.querySelector('.fk-quick-ai').click();
           window.qaPort={request:chrome.permissions.request,connect:chrome.runtime.connectNative,
             onMessage:{addListener(f){qaPort.read=f}},onDisconnect:{addListener(){}},
             disconnect(){qaPort.closed=true}};
@@ -2003,7 +1882,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
           console.log('PASS instance search, explicit scope, custom action insert, four typed inputs, approval and V2 readback');
           await run("box.querySelector('.mcp-stop').click()");
           console.log('PASS MCP approved empty draft → trigger → Priority If → nested Log once, redacted readback');
-          await checkSidebarAgent(run);
+          await checkConnection(run);
           return;
         }
         assert.equal(view.step.number,'5');assert.match(view.step.branch,/false/);
@@ -2102,55 +1981,15 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       } finally {
         await run(`if(window.qaPort) {
           chrome.permissions.request=qaPort.request;chrome.runtime.connectNative=qaPort.connect;delete window.qaPort;
-          panel.querySelector('#fk-chat').click();
+
         }`);
         await host?.close();
       }
     }
-    async function checkChatMarkdown(run,prompt,inject) {
-      const {request}=await prompt('**literal prompt**');
-      const delta=text=>inject({type:'agentDelta',request,item:'md',text});
-      await delta('## 확인\n\n**우선');
-      await delta('순위**와 `Priority`를 확인하세요.\n\n');
-      assert(await run(`return new Promise(resolve=>{
-        const poll=()=>panel.querySelector('.chat-message:last-child h2')?.textContent==='확인' &&
-          panel.querySelector('.chat-message:last-child strong')?.textContent==='우선순위'
-          ?resolve(true):requestAnimationFrame(poll);
-        poll();
-      })`));
-      const source='  const a = "<b>&"; // '+ 'long'.repeat(100)+'\n';
-      await delta('3. Review\n   - *nested*\n\n> note\n\n| Field | Value |\n| :--- | ---: |\n');
-      await delta('| Priority | ~~Low~~ |\n\n```javascript\n'+source+'``');
-      await delta('`\n\n[Docs](https://example.org/guide) ![alt](https://example.org/hidden.png)\n'+
-        '<b>literal</b> <img src=x onerror=alert(1)>\n[bad](javascript:alert(1)) [file](file:///test) [bad](data:text/html,hello)');
-      await inject({type:'agentEnd',request,state:'done'});
-      assert.deepEqual(await run(`const log=panel.querySelector('.chat-log'),body=log.lastElementChild.lastElementChild;
-        const question=log.lastElementChild.previousElementSibling.lastElementChild;
-        const a=body.querySelector('a'),pre=body.querySelector('pre');
-        return [question.textContent,question.childElementCount,body.querySelector('p code')?.textContent,
-          body.querySelector('ol')?.start,body.querySelector('ol ul em')?.textContent,body.querySelector('blockquote')?.textContent,
-          body.querySelector('table th')?.textContent,body.querySelector('td s')?.textContent,
-          body.querySelector('figcaption span')?.textContent,pre?.textContent,
-          a?.href,a?.target,a?.rel,body.querySelectorAll('a').length,
-          body.querySelectorAll('img,script,b,iframe,svg,[onerror]').length,body.textContent.includes('<b>literal</b>'),
-          body.textContent.includes('alt'),log.scrollWidth<=log.clientWidth,pre.scrollWidth>pre.clientWidth]`),
-        ['**literal prompt**',0,'Priority',3,'nested','note','Field','Low','javascript',source,
-          'https://example.org/guide','_blank','noopener noreferrer',1,0,true,true,true,true]);
-      assert.equal(await run(`let copied;
-        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{copied=t;}}});
-        try {panel.querySelector('.chat-message:last-child figure button').click();return copied;}
-        finally {delete navigator.clipboard;}`),source);
-      console.log('PASS streamed Markdown, table, nested list, code copy, literal prompts, safe links and inert HTML');
-    }
-    async function checkSidebarAgent(run) {
-      // Only the synthetic draft is ever sent to the opt-in live Codex test.
-      assert.equal(new URL(page.url()).hostname,'dev-test.service-now.com');
-      await page.evaluate(require('./studio-builder.test.cjs').mount,{batch:true,incident:true});
-      await whenDiagram(g=>g.querySelectorAll('.fk-graph button.fk-node').length===1 && g.textContent.includes('Incident Created'));
+    async function checkConnection(run) {
       const native=process.env.FK_CODEX_QA ? (await import('./mcp/test/native-codex.mjs')).nativeCodex() : null;
       const inject=msg=>run('qaPort.read('+JSON.stringify(msg)+')');
-      const prompt=text=>run("const input=panel.querySelector('textarea');input.value="+JSON.stringify(text)+
-        ";input.dispatchEvent(new Event('input'));panel.querySelector('.chat-send').click();return qaPort.frame");
+
       try {
         assert(await run(`panel.querySelector('.agent-preferences').click();
           const b=panel.querySelector('.agent-signin');
@@ -2169,233 +2008,13 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
             await inject({type:'agentLoginUrl',url:'https://auth.openai.com/authorize?state=test'});
             assert(await run("return qaPort.popup.type==='popup' && qaPort.popup.url==='https://auth.openai.com/authorize?state=test'"));
             await inject({type:'agentReady',models:[],canSignIn:true,chatgpt:true});
-            assert(await run("return box.querySelector('small').textContent===chrome.i18n.getMessage('agentChatGPT')"));
+            assert(await run("return box.querySelector('[role=status]').textContent===chrome.i18n.getMessage('agentChatGPT') && !!box.querySelector('.ai-update-notice').getClientRects().length"));
           } finally {
             await run("chrome.windows.create=qaPort.open;box.querySelector('.mcp-stop').click();qaPort.frame=null");
           }
           console.log('PASS visible ChatGPT sign-in, setup ID, explicit reauthentication and separate browser window');
         }
-        assert.deepEqual(await run("qaPort.name=null;qaPort.closed=false;qaPort.postMessage=f=>qaPort.frame=f;"+
-          "const input=panel.querySelector('textarea');input.value='Private local draft';input.dispatchEvent(new Event('input'));"+
-          "panel.querySelector('.agent-start').click();return [box.hidden,qaPort.name]"),[false,null]);
-        await run("box.querySelector('.chat-fill').click()");
-        assert.equal(await run('return qaPort.name'),'com.floky.codex');
-        if(!native) {
-          await inject({type:'agentLoginRequired'});
-          assert(await run("return box.querySelector('.chat-fill').textContent===chrome.i18n.getMessage('agentSignIn')"));
-          assert(await run("box.querySelector('.chat-fill').click();return qaPort.frame.type==='agentLogin'"));
-          await run("qaPort.open=chrome.windows.create;chrome.windows.create=async ()=>{}");
-          try {await inject({type:'agentLoginUrl',url:'https://chatgpt.com/authorize?state=test'});}
-          finally {await run("chrome.windows.create=qaPort.open");}
-          await run("qaPort.frame=null");
-        }
-        const boot=native?await native.next():{type:'agentReady',chatgpt:true,discovery:true,model:'demo',effort:'medium',models:[
-          {model:'demo',label:'Demo',efforts:['medium'],defaultEffort:'medium'},
-          {model:'other',label:'Long display name for another model',efforts:['high','low'],defaultEffort:'high'}]};
-        assert.equal(boot.type,'agentReady');await inject(boot);
-        assert(boot.models.length>0);
-        assert.deepEqual(await run(`const prefs=panel.querySelector('.agent-preferences');
-          const idle=box.hidden && !!prefs.getClientRects().length;
-          prefs.click();const expanded=!!box.querySelector('.agent-settings').getClientRects().length;
-          prefs.click();return [idle,expanded,box.hidden,qaPort.closed]`),[true,true,true,false]);
-        const chosen=await run("const m=box.querySelector('.agent-model'),e=box.querySelector('.agent-effort');"+
-          (native?"":"m.value='other';m.dispatchEvent(new Event('change'));if(e.value!=='high')return null;e.value='low';")+
-          "return [m.value,e.value,m.options.length]");
-        assert.deepEqual(chosen,native?[boot.model,boot.effort,boot.models.length]:['other','low',2]);
-        assert.deepEqual(await run("return [box.querySelector('input').hidden,panel.querySelector('textarea').value,qaPort.frame || null]"),[true,'',null]);
-        if(!native) {
-          assert(await run("return !panel.querySelector('.catalog-open') && box.querySelector('.catalog-allow').checked"));
-          const ask=await prompt('텍스트 형식을 변환하는 단계를 추가해 줘.');
-          const request=crypto.randomUUID();
-          await inject({type:'read',request,scope:'outline'});
-          const response=await run("return new Promise(resolve=>{const poll=()=>qaPort.frame?.request==="+JSON.stringify(request)+
-            "?resolve(qaPort.frame):requestAnimationFrame(poll);poll()})");
-          const candidate=response.flow.discovery?.candidates[0];
-          assert.equal(candidate?.name,'QA Format Text',JSON.stringify(response));
-          assert.equal(candidate.fields.length,4);assert.equal(candidate.outputs[0].name,'summary');
-          assert(!JSON.stringify(response).includes('Private local draft'));
-          await inject({type:'agentDelta',request:ask.request,item:'candidate',text:'QA Format Text'});
-          await inject({type:'agentEnd',request:ask.request,state:'done'});
-          console.log('PASS natural Korean request automatically discovers an unseen matching action and schema on the first read');
-        }
-        const responseFor=request=>run("return new Promise(resolve=>{const poll=()=>qaPort.frame?.request==="+JSON.stringify(request)+
-          "?resolve(qaPort.frame):requestAnimationFrame(poll);poll()})");
-        async function readOutline() {
-          const request=crypto.randomUUID();
-          await inject({type:'read',request,scope:'outline'});
-          return (await responseFor(request)).flow;
-        }
-        const answer=async(ask,text)=>{
-          await inject({type:'agentDelta',request:ask.request,item:'reply',text});
-          await inject({type:'agentEnd',request:ask.request,state:'done'});
-        };
-        if(!native) {
-          const ask=await prompt('기존 장애 티켓을 찾아줘');
-          const flow=await readOutline();
-          assert.equal(flow.discovery.decision,'record_count');
-          assert(await run("return !panel.querySelector('.chat-choice').hidden && panel.querySelector('.chat-choice button').disabled"));
-          await answer(ask,'How many?');
-          const choice=await run("const b=panel.querySelector('.chat-choice button:last-child');b.click();return qaPort.frame");
-          assert.equal(choice.type,'agentAsk');assert.match(choice.text,/모두|all/);
-          assert(await run("return panel.querySelector('.chat-choice').hidden && panel.querySelector('.chat-review').hidden"));
-          await answer(choice,'All matches');
-          assert.deepEqual(await page.evaluate(()=>window.events),[]);
-          console.log('PASS conversational business choices require no action name and cannot approve a write');
-        }
-        let lastFlow;
-        for(const state of ['canceled','created']) {
-          const ask=await prompt('현재 Flow를 새로 조회하고 맨 끝에 Test log 라는 문구로 Global Log 하나를 추가하도록 append_log를 제안해 줘. 결과를 한국어로 한 문장으로 알려줘.');
-          assert.equal(ask.type,'agentAsk');assert(!ask.text.includes('Private local draft'));
-          assert.deepEqual([ask.model,ask.effort],chosen.slice(0,2));
-          assert(await run("return box.querySelector('.ai-provider').hidden && box.querySelector('.agent-model').disabled && box.querySelector('.agent-effort').disabled"));
-          if(native) native.send(ask);
-          let flow,reviewed=false,done=false;
-          const answers=[];
-          const queue=[{type:'read',request:crypto.randomUUID(),scope:'outline'}];
-          for(let count=0;count<1500 && !done;count++) {
-            const frame=native?await native.next():queue.shift();
-            if(frame.type==='agentDelta') {
-              if(answers.at(-1)?.item!==frame.item) answers.push({item:frame.item,text:''});
-              answers.at(-1).text+=frame.text;await inject(frame);continue;
-            }
-            if(frame.type==='agentEnd') {
-              assert.equal(frame.state,'done');await inject(frame);done=true;break;
-            }
-            assert(['read','plan','result'].includes(frame.type),frame.type);
-            if(frame.type==='plan') {
-              assert.equal(frame.operation,'append_log');assert.equal(frame.message,'Test log');
-              assert(!reviewed);reviewed=true;
-              await inject(frame);
-              await whenDiagram(g=>!g.getRootNode().querySelector('.chat-review').hidden);
-              assert.deepEqual(await page.evaluate(()=>window.events),[]);
-              assert.notEqual(await run('return qaPort.frame.request'),frame.request);
-              const selector=state==='created'?'.chat-fill':'.chat-actions button';
-              await run("panel.querySelector('.chat-review "+selector+"').click()");
-            } else await inject(frame);
-            const result=await run("return new Promise(resolve=>{const poll=()=>qaPort.frame?.request==="+JSON.stringify(frame.request)+
-              "?resolve(qaPort.frame):requestAnimationFrame(poll);poll()})");
-            assert(!result.error,result.error);
-            if(frame.type==='read') {
-              flow=result.flow;lastFlow=flow;assert.equal(flow.name,'Source');
-              assert(!JSON.stringify(flow).includes('Private local draft'));
-              if(!native) queue.push({type:'plan',request:crypto.randomUUID(),session:flow.session,revision:flow.revision,
-                request_id:'test_'+state,operation:'append_log',message:'Test log'});
-            }
-            if(frame.type==='plan') {
-              assert.equal(result.edit.state,state);
-              if(!native) queue.push({type:'agentDelta',request:ask.request,item:'test',text:'<b>literal</b> '},
-                {type:'agentDelta',request:ask.request,item:'test',text:state},{type:'agentEnd',request:ask.request,state:'done'});
-            }
-            if(native) native.send(result);
-          }
-          assert(done && reviewed && answers.some(a=>a.text.length));
-          assert(await run("return !box.querySelector('.agent-model').disabled"));
-          assert(await run(`const expected=${JSON.stringify(answers.map(a=>a.text))};
-            const bodies=[...panel.querySelectorAll('.chat-message.agent > .chat-markdown')].slice(-expected.length);
-            return expected.every((text,i)=>{
-              const body=document.createElement('div');flokyRenderMarkdown(body,text);
-              return body.isEqualNode(bodies[i]);
-            })`));
-          assert.deepEqual(await page.evaluate(()=>window.events),state==='created'?[['root','Test log']]:[]);
-          console.log('PASS sidebar → Codex → MCP → review → '+state+' → sidebar'+(native?' with live App Server and native host':' with synthetic transport'));
-        }
-        if(!native) {
-          const follow=await prompt('방금 추가한 단계가 있어?');
-          const current=await readOutline();
-          assert.equal(current.session,lastFlow.session);
-          assert(current.revision>lastFlow.revision && current.steps.some(s=>s.title.includes('Log')));
-          assert.equal(current.discovery,undefined);
-          await answer(follow,'One log');
-          // Force the same editor's Studio port to be rebound while the Codex port stays open.
-          const count=await run("return panel.querySelectorAll('.chat-message.agent').length");
-          assert(await run(`return (async()=>{
-            const key='floky.editor.'+new URLSearchParams(location.search).get('tab');
-            const saved=await chrome.storage.session.get(key);
-            await chrome.storage.session.remove(key);
-            await new Promise(resolve=>setTimeout(resolve,100));
-            const retained=!qaPort.closed && panel.querySelector('textarea').disabled;
-            await chrome.storage.session.set(saved);
-            return retained;
-          })()`));
-          await whenDiagram(g=>!!g.querySelector('.fk-graph') && !g.getRootNode().querySelector('textarea').disabled);
-          assert.equal(await run("return panel.querySelectorAll('.chat-message.agent').length"),count);
-          const askAgain=await prompt('방금 만든 단계 뒤에 두 번째 기록을 남겨줘');
-          assert.equal(askAgain.type,'agentAsk');
-          const fresh=await readOutline();
-          assert.equal(fresh.session,lastFlow.session);
-          assert(fresh.revision>current.revision && fresh.steps.some(s=>s.title.includes('Log')),JSON.stringify(fresh));
-          const second=crypto.randomUUID();
-          await inject({type:'plan',request:second,session:fresh.session,revision:fresh.revision,
-            request_id:'second',operation:'append_log',message:'Second log'});
-          await whenDiagram(g=>!g.getRootNode().querySelector('.chat-review').hidden);
-          assert.deepEqual(await page.evaluate(()=>window.events),[['root','Test log']]);
-          await run("panel.querySelector('.chat-review .chat-fill').click()");
-          assert.equal((await responseFor(second)).edit.state,'created');
-          await answer(askAgain,'Second step ready');
-          assert.deepEqual(await page.evaluate(()=>window.events),[['root','Test log'],['root','Second log']]);
-          assert(await run("return !qaPort.closed && panel.activeElement===panel.querySelector('textarea')"));
-          console.log('PASS first approval → same editor reconnect → fresh outline → second approval in one conversation');
-          const third=await prompt('이제 텍스트 형식을 변환하는 단계도 추가해 줘.');
-          const outline=await readOutline();
-          const {toolReply}=await import('./mcp/tools.mjs');
-          const candidate=toolReply('read','outline',{flow:outline}).structuredContent.discovery.candidates[0];
-          assert.equal(candidate.name,'QA Format Text');
-          assert.equal(outline.session,fresh.session);
-          assert.equal(outline.steps.filter(s=>s.title.includes('Log')).length,2);
-          const change={session:outline.session,revision:outline.revision,comparison:{mode:'priority',priority:1},operations:[
-            {type:'insert',kind:'action',name:candidate.name,action_ref:candidate.ref,ref:'format',
-             inputs:[{field:'subject',value:'Third'},{field:'enabled',value:true},{field:'count',value:3},{field:'table',value:'incident'}]}]};
-          const validation=crypto.randomUUID();
-          await inject({type:'validate',request:validation,...change});
-          const result=await responseFor(validation);
-          assert(result.data?.executable,JSON.stringify(result));
-          assert.equal(result.data.routes.length,2);
-          const request=crypto.randomUUID();
-          await inject({type:'changes',request,request_id:'third',...change});
-          await whenDiagram(g=>!g.getRootNode().querySelector('.chat-review').hidden);
-          assert.equal(await page.evaluate(()=>events.length),2);
-          assert(await run(`const apply=panel.querySelector('.chat-review .chat-fill');
-            const buttons=panel.querySelectorAll('.chat-route');
-            if(!apply.disabled || buttons.length!==2) return false;
-            buttons[1].click();
-            const preview=panel.querySelector('.chat-tree:last-child');
-            if(apply.disabled || !preview.textContent.includes('priority = 1')) return false;
-            buttons[0].click();
-            return buttons[0].getAttribute('aria-pressed')==='true' &&
-              !panel.querySelector('.chat-tree:last-child').textContent.includes('priority = 1') &&
-              panel.querySelector('.chat-tree:last-child .changed').textContent.includes('Third')`));
-          assert.equal(await page.evaluate(()=>events.length),2);
-          await run("panel.querySelector('.chat-review .chat-fill').click()");
-          // Wait for the four-field action to save before timing the panel transition.
-          await page.waitForFunction(()=>events.length===3,null,{timeout:18000});
-          await whenDiagram(g=>g.getRootNode().querySelector('.chat-review').hidden);
-          assert.deepEqual(await page.evaluate(()=>events.slice(2)),[['incident','Third','true','3']]);
-          const saved=toolReply('changes',null,await responseFor(request)).structuredContent;
-          assert.equal(saved.state,'completed',JSON.stringify(saved));
-          assert.equal(saved.selected_option,1);
-          await answer(third,'Saved');
-          const check=await prompt('전체 흐름을 요약해줘');
-          const updated=await readOutline();
-          assert.equal(updated.session,outline.session);
-          assert(updated.steps.some(s=>s.title.includes(candidate.name)));
-          assert(!updated.discovery);
-          await answer(check,'Three actions');
-          console.log('PASS same conversation finds a new action, validates, previews, verifies saved inputs and answers a follow-up');
-          await checkChatMarkdown(run,prompt,inject);
-          const ask=await prompt('Stop test');const stop=await run("panel.querySelector('.agent-halt').click();return qaPort.frame");
-          assert.deepEqual(stop,{type:'agentStop',request:ask.request});
-          await inject({type:'read',request:crypto.randomUUID(),scope:'outline'});
-          await inject({type:'agentEnd',request:ask.request,state:'stopped'});
-          const resumed=await prompt('현재 상태를 알려줘');
-          assert.equal(resumed.type,'agentAsk');
-          assert.equal((await readOutline()).session,fresh.session);
-          await answer(resumed,'OK');
-          assert.equal(await run("return panel.querySelectorAll('.chat-message.agent b').length"),0);
-        }
-        assert.deepEqual(await run("box.querySelector('.mcp-stop').click();return [qaPort.closed,panel.querySelector('textarea').value,"+
-          "panel.querySelectorAll('.chat-message.agent').length,JSON.stringify(sessionStorage).includes('append_log')]"),
-          [true,'Private local draft',0,false]);
-        console.log('PASS isolated local draft, streaming, session cleanup and agent response privacy');
+
       } finally {await native?.close();}
     }
     async function inSidePanel(expression,platform) {
@@ -2449,17 +2068,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         assert.equal(await inSidePanel(nativeRoot+".querySelector('[role=combobox]').value"),'nothing found');
         const fullHeightSearch=()=>whenDiagram(g=>{
           const root=g.getRootNode();
-          return root.querySelector('#help').hidden && root.querySelector('#fk-results').clientHeight>242 &&
+          return !root.querySelector('#help').offsetHeight && root.querySelector('#fk-results').clientHeight>242 &&
             root.querySelector('.fk-finder-label').control===root.querySelector('[role=combobox]');
         });
         assert.equal(await inSidePanel(nativeRoot+".activeElement?.getAttribute('role')"),'combobox');
         assert.deepEqual(await inSidePanel("Array.of('selectionStart','selectionEnd','selectionDirection').map(k=>"+nativeRoot+".activeElement[k])"),[2,5,'backward']);
-        const helpWasOpen=(await panel.locator('#guide').getAttribute('aria-expanded'))==='true';
-        if(!helpWasOpen) await fullHeightSearch();
-        await inSidePanel(nativeRoot+".querySelector('#guide').click()");
-        await panel.locator('#guide[aria-expanded="'+!helpWasOpen+'"]').waitFor({state:'attached'});
-        if(helpWasOpen) await fullHeightSearch();
-        await inSidePanel(nativeRoot+".querySelector('#guide').click()");
+        await fullHeightSearch();
         await inSidePanel("(()=>{const field="+nativeRoot+".querySelector('[role=combobox]');field.value='order';field.dispatchEvent(new Event('input',{bubbles:true}));})()");
         await page.waitForFunction(()=>document.querySelector('[data-flowkeys-panel]').shadowRoot.querySelector('[role=combobox]').value==='order');
         await lookup.fill('nothing found');
@@ -3682,7 +3296,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     for(const source of ['studio','sidebar','browser']) {
       await page.waitForFunction(width=>innerWidth<width,fullWidth);
       if(source==='studio') await page.keyboard.press(chord);
-      if(source==='sidebar') await inSidePanel(nativeRoot+".querySelector('#guide').dispatchEvent(new KeyboardEvent('keydown',"+
+      if(source==='sidebar') await inSidePanel(nativeRoot+".querySelector('#appearance').dispatchEvent(new KeyboardEvent('keydown',"+
         "{code:'KeyK',shiftKey:true,bubbles:true,composed:true,"+(mac?'metaKey':'ctrlKey')+":true}))",mac?'MacIntel':'Win32');
       if(source==='browser') await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
       await panel.waitFor({state:'detached'});

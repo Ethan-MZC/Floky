@@ -1,0 +1,147 @@
+{
+  "versions": {
+    "sketch": "cb54efdc1563551b1d456f7a5ffbb0879815dd52",
+    "miwg": "4d7d9ffd33387613bf865d791c84c0c67ced03a3"
+  },
+  "train": {
+    "rows": 19674,
+    "empty": 1111,
+    "steps": 65792,
+    "maxSteps": 16,
+    "contained": 28874,
+    "dataLinks": 12333,
+    "unresolvedTokens": 16542,
+    "unknownRoles": 126,
+    "opaqueDefinitions": 6,
+    "origins": {
+      "synthetic": 12376,
+      "flowdesigner": 409,
+      "digital": 2997,
+      "manual": 3391,
+      "whiteboard": 501
+    },
+    "uniqueNonempty": 334
+  },
+  "val": {
+    "rows": 1596,
+    "empty": 119,
+    "steps": 5019,
+    "maxSteps": 15,
+    "contained": 2143,
+    "dataLinks": 931,
+    "unresolvedTokens": 1263,
+    "unknownRoles": 4,
+    "opaqueDefinitions": 0,
+    "origins": {
+      "synthetic": 1000,
+      "flowdesigner": 80,
+      "digital": 221,
+      "manual": 263,
+      "whiteboard": 32
+    },
+    "uniqueNonempty": 86
+  },
+  "validation": {
+    "shapes": 9,
+    "withRelations": 8,
+    "relations": 42,
+    "coverage": [
+      {
+        "minShapes": 1,
+        "any": 8,
+        "all": 7,
+        "matchedRelations": 41
+      },
+      {
+        "minShapes": 5,
+        "any": 8,
+        "all": 7,
+        "matchedRelations": 41
+      },
+      {
+        "minShapes": 10,
+        "any": 8,
+        "all": 6,
+        "matchedRelations": 40
+      }
+    ]
+  },
+  "leaveOneShapeOut": {
+    "shapes": 334,
+    "withRelations": 320,
+    "relations": 1417,
+    "coverage": [
+      {
+        "minShapes": 1,
+        "any": 320,
+        "all": 315,
+        "matchedRelations": 1410
+      },
+      {
+        "minShapes": 5,
+        "any": 313,
+        "all": 291,
+        "matchedRelations": 1382
+      },
+      {
+        "minShapes": 10,
+        "any": 310,
+        "all": 239,
+        "matchedRelations": 1322
+      }
+    ]
+  },
+  "syntheticStudio": [
+    {
+      "steps": 10,
+      "relations": 4,
+      "matched": 3
+    },
+    {
+      "steps": 40,
+      "relations": 14,
+      "matched": 3
+    }
+  ],
+  "bpmn": {
+    "files": 22,
+    "nodes": 501,
+    "sequencePairs": 454,
+    "forks": 51,
+    "merges": 41,
+    "unresolved": 0
+  },
+  "patterns": {
+    "contains branch [if]": 155,
+    "contains parallel [branch,branch,branch]": 127,
+    "contains branch [action,end]": 92,
+    "contains if [action,end]": 91,
+    "contains parallel [branch,branch]": 75,
+    "contains if [action,action,end]": 70,
+    "contains if [action]": 68,
+    "contains branch [action,action,end]": 57,
+    "contains if [end]": 52,
+    "contains branch [end]": 48,
+    "data action > action same": 48,
+    "data action > action cross": 43,
+    "contains branch [action,if]": 35,
+    "data action > foreach same": 34,
+    "contains else [action]": 33,
+    "contains foreach [if,else]": 14,
+    "data action > if same": 14,
+    "contains dountil [if,else]": 13,
+    "data foreach > action cross": 13,
+    "contains if [subflow]": 12,
+    "data action > if cross": 12,
+    "data foreach > if cross": 12,
+    "contains branch [action]": 11,
+    "data action > dountil same": 10,
+    "contains branch [action,action]": 9,
+    "contains else [subflow]": 9,
+    "contains foreach [if]": 9,
+    "contains if [action,action]": 8,
+    "contains dountil [if]": 7,
+    "contains branch [action,action,action,end]": 6,
+    "contains dountil [action]": 5
+  }
+}

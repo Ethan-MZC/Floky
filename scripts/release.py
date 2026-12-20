@@ -112,7 +112,7 @@ def package(root, admin=False, *, preview=False):
     # Only ship runtime resources and their licenses. New entry points must be explicit.
     files = {"manifest.json", "LICENSE", "sidepanel.html", manifest["background"]["service_worker"],
              *manifest["icons"].values(), "_locales/en/messages.json", "_locales/ko/messages.json",
-             "vendor/markdown-it/markdown-it.umd.min.js", "vendor/markdown-it/LICENSE"}
+             "lucide-icons.js"}
     for group in manifest["web_accessible_resources"]:
         files.update(group["resources"])
     for name in ("codex-color", "claude-color", "gemini-color", "openai", "ollama", "lmstudio", "mcp"):

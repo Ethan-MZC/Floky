@@ -59,6 +59,32 @@ for(const [id,url] of Object.entries({
   const answer=await send(config,'check',prompt);
   assert.deepEqual(globalThis.flokyContract.parse(answer),goal);
 });
+for(const id of Object.keys(globalThis.flokyProvider.capabilities)) test(id+' uses the map contract, never a chat turn',async t=>{
+  const config=configure(id,'https://maps.example.org/v1','test','test-key');
+  const node={stepNumber:1},map={blocks:[{nodes:[node]}],branches:[],routes:[{frames:[{n:node}]}]};
+  const input=JSON.stringify({blocks:[[{step:1}]],routes:[{id:1,steps:[1]}]});
+  const contract=globalThis.flokyContract;
+  const reply=JSON.stringify({summary:'QA',groups:[{through:1,title:'Group',purpose:'Review',evidence:1}],branches:[],
+    routes:[{id:1,situation:'New',action:'Review',evidence:1}]});
+  t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    assert.equal(url,config.url);
+    const b=JSON.parse(opts.body);
+    const system=b.system || b.systemInstruction?.parts[0].text || b.messages[0].content;
+    assert.ok(system.startsWith(contract.mapInstructions));
+    assert.ok(system.endsWith(JSON.stringify(contract.mapSchema)));
+    assert.equal(b.contents?.[0].parts[0].text || b.messages.at(-1).content,input);
+    if(id==='openai') assert.deepEqual(b.response_format.json_schema.schema,contract.mapSchema);
+    if(id==='gemini'){
+      assert.equal(b.generationConfig.responseMimeType,'application/json');
+      return Response.json({candidates:[{content:{parts:[{text:reply}]}}]});
+    }
+    if(id==='claude')return Response.json({content:[{type:'text',text:'```json\n'+reply+'\n```'}]});
+    return Response.json({choices:[{message:{content:reply}}]});
+  });
+  const raw=await send(config,'map',[{role:'user',content:input}]);
+  assert.equal(contract.parseMap(raw,map).routes.get(map.routes[0]).action,'Review');
+  assert.throws(()=>contract.parseMap(raw.replace('"evidence":1','"evidence":9'),map));
+});
 test('direct endpoints refuse insecure connections, embedded keys and unsupported protocols',()=>{
   for(const base of ['http://host.test','http://localhost.example.org','https://user:pass@host.test','https://host.test?key=123','file:///localhost','javascript:void(0)'])
     assert.throws(()=>configure('other',base,'test','example'));

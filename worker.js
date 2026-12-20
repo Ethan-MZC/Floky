@@ -129,11 +129,24 @@ chrome.action.onClicked.addListener(tab=>{
   let panels,settings;
   function invokeAction() {
     if(!panels || !settings) return;
-    if(panels.some(panel=>panel.documentUrl===chrome.runtime.getURL(panelPath(tab.id)))) {
+    const supported=/^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url || '');
+    const isOpen=panels.some(panel=>panel.documentUrl===chrome.runtime.getURL(panelPath(tab.id)));
+    if(!supported){
+      // The empty state lives in Chrome. Never inject an editor on an unrelated site.
+      if(isOpen) closePanel(tab.id).finally(()=>busy.delete(tab.id));
+      else{
+        chrome.storage.session.remove(editorKey(tab.id)).catch(()=>{});
+        chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id),enabled:true}).catch(()=>{});
+        chrome.sidePanel.open({tabId:tab.id}).then(()=>indicator(tab.id,'',idleTitle),
+          ()=>indicator(tab.id,'!',chrome.i18n.getMessage('panelOpenFailed'))).finally(()=>busy.delete(tab.id));
+      }
+      return;
+    }
+    if(isOpen) {
       activate(tab,true);
       return;
     }
-    if(settings[keys.panelLayout]==='sidebar' && /^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url || '')) {
+    if(settings[keys.panelLayout]==='sidebar' || !/workflow[-_]studio|flow[-_]designer/i.test(tab.url) || /\/home(?:[/?#]|$)/i.test(tab.url)) {
       chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id),enabled:true}).catch(()=>{});
       chrome.sidePanel.open({tabId:tab.id}).catch(()=>{});
     }
@@ -144,10 +157,6 @@ chrome.action.onClicked.addListener(tab=>{
 });
 async function activate(tab,toggleSidebar) {
   try {
-    if (!tab.url || !/^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url)) {
-      await indicator(tab.id, "PDI", chrome.i18n.getMessage("needPdi"));
-      return;
-    }
     await migrateSettings();
     const results = await chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true }, files: editorFiles
@@ -156,8 +165,13 @@ async function activate(tab,toggleSidebar) {
     const frame = active || results.filter(f => f.result?.score > 0)
       .sort((a, b) => b.result.score - a.result.score)[0];
     if (!frame) {
-      await chrome.sidePanel.setOptions({tabId:tab.id,enabled:false});
-      await indicator(tab.id, "FLOW", chrome.i18n.getMessage("needFlow"));
+      await chrome.storage.session.remove(editorKey(tab.id));
+      if(toggleSidebar)await closePanel(tab.id);
+      else{
+        await chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id),enabled:true});
+        await chrome.sidePanel.open({tabId:tab.id}).catch(()=>{});
+      }
+      await indicator(tab.id, "", idleTitle);
       return;
     }
     if(active) await chrome.sidePanel.setOptions({tabId:tab.id,path:panelPath(tab.id),enabled:true});
@@ -245,6 +259,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     chrome.storage.session.remove(editorKey(sender.tab.id)).catch(()=>{});
     chrome.sidePanel.setOptions({tabId:sender.tab.id,enabled:false}).catch(()=>{});
     indicator(sender.tab.id, "", idleTitle).catch(() => {});
+  }
+  if(message?.type==='floky-close-empty' && Number.isInteger(message.tabId) &&
+      sender.url===chrome.runtime.getURL(panelPath(message.tabId))){
+    closePanel(message.tabId).then(()=>respond(true),()=>respond(false));
+    return true;
   }
   if(message?.type==='floky-reconnect' && sender.url===chrome.runtime.getURL(panelPath(message.tabId))) {
     reconnectPanel(message.tabId).then(respond,()=>respond(false));

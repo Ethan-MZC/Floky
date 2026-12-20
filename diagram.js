@@ -226,6 +226,15 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const models=new Map(),byId=new Map(),forest=[],errors=[];
     const depths=new Map(),loopHeaders=new Map();
     targets=new Map();
+    // A reusable stage may occur on several arms with the same DOM id.
+    // Tie each occurrence to the next actual card, never to its caption.
+    const stageTargets=new Map();
+    let following;
+    for(let i=candidates.length-1;i>=0;i--){
+      const candidate=candidates[i];
+      if(candidate.matches(stageButton))stageTargets.set(candidate,following);
+      else following=candidate;
+    }
     let number=0;
     for(const el of candidates) {
       const stage=el.matches(stageButton);
@@ -273,7 +282,9 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const instance=el.dataset.stepId || el.dataset.actionInstanceId ||
         (drag && ownerOf(drag)===el && drag.id.match(/^flow_action_\d+_([\w-]+)ActionDragSource$/)?.[1]) ||
         el.id.replace(/_actionUiUId$/i,'');
-      const identity=instance || (header?.id && header.id+' '+label);
+      const nextCard=stageTargets.get(el);
+      const stageAnchor=nextCard?.dataset.stepId || nextCard?.dataset.actionInstanceId || nextCard?.id;
+      const identity=stage && stageAnchor ? instance+'|before|'+stageAnchor : instance || (header?.id && header.id+' '+label);
       const stable=identity && kind+'|'+identity+'|'+el.matches('.sandwich-bottom');
       // Studio can recycle rows. Never inherit a ref from a different instance.
       if(!keys.has(el) || instance && stableIds.get(stable)!==keys.get(el)) {
@@ -304,9 +315,11 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       }
       let stepNumber=null;
       if(!stage && kind!=='trigger') {
-        const count=Array.from(el.querySelectorAll('.sect-count,.order')).find(n=>ownerOf(n)===el && /^\s*\d+[.)]?\s*$/.test(n.textContent));
-        const spoken=header?.getAttribute('aria-label')?.match(/^(?:expand|collapse)\s+(?:action|flow logic|subflow)\s+(\d+)\b/i);
-        number=Number(spoken?.[1] || count?.textContent.match(/\d+/)?.[0]) || number+1;
+        const count=Array.from(el.querySelectorAll('.sect-count,.order')).find(n=>ownerOf(n)===el &&
+          /^\s*\d+(?:\s*➛\s*\d+)?[.)]?\s*$/.test(n.textContent));
+        const spoken=header?.getAttribute('aria-label')?.match(/^(?:expand|collapse)\s+(?:action|flow logic|subflow)\s+(\d+(?:\s*➛\s*\d+)?)\b/i);
+        const ordinal=spoken?.[1] || count?.textContent;
+        number=Number(ordinal?.match(/\d+/g)?.at(-1)) || number+1;
         stepNumber=number;
       }
       const spoke=el.dataset.spokeName || el.dataset.spoke || header?.dataset.spokeName || gutter?.dataset.spokeName ||
@@ -326,8 +339,11 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     for(const [el,node] of models) {
       const track=ancestor(el,n=>n.matches('.error-handler-section,.errorHandlerContainer,[data-error-handler]'))?errors:forest;
       if(!levels.has(track)) levels.set(track,new Map());
-      const hierarchy=levels.get(track),level=depths.get(el);
-      for(const depth of hierarchy.keys()) if(depth>=level) hierarchy.delete(depth);
+      // Stage markers are presentation only. In Studio they often have no
+      // gutter, so popping the parent stack here would orphan the next action.
+      const hierarchy=levels.get(track),stage=node.kind==='stage';
+      const level=stage ? depths.get(stageTargets.get(el)) ?? depths.get(el) : depths.get(el);
+      if(!stage)for(const depth of hierarchy.keys()) if(depth>=level) hierarchy.delete(depth);
       const explicit=byId.get(el.dataset.parentStepId || el.dataset.parentActionInstanceId);
       // Studio also wraps a step and its child container as siblings.
       const loopHeader=el.matches('.sandwich-bottom') && loopHeaders.get(el.id);
@@ -819,8 +835,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     previewCaller=fromPreview?id:null;
     jump?.abort();
     jump=null;
-    if(open && detailTarget && detailTarget.el===target.el) {
-      if(!openOnly) {detailTarget=null;refresh();}
+    // An explicit Studio jump must recheck the live header. The user may have
+    // collapsed the form or scrolled away since we rendered its details.
+    if(open && !openOnly && detailTarget?.el===target.el) {
+      detailTarget=null;refresh();
       return;
     }
     if(detailTarget?.el!==target.el) detailTarget=null;
@@ -1020,7 +1038,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   return {refresh,input,selection,close,follow,stepAt,inputsFor,toggleSubflow,
     // Review uses the structural snapshot sent with this exact graph. It
     // doesn't need to rescan mounted output menus on each redraw.
-    get reviewStructure(){return failedFolds.size ? null : structure?.filter(n=>!n.loopFooter);},
+    get reviewStructure(){return failedFolds.size ? null : structure?.filter(n=>!n.loopFooter && n.kind!=='stage');},
     get structure(){
       if(!this.ready || failedFolds.size) return null;
       // The Data panel only mounts expanded outputs. Return observed labels
@@ -1043,6 +1061,13 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     },
     get dependencies(){return [...previews.values()].flatMap(level=>level.dependencies || []);},
     get subflowChange(){return {revision:subflowRevision,anchor,open:!!expanded(anchor),animate:animatePreview,caller:previewCaller};},
-    openStep:id=>pick(id,true,true),get graph(){return space.firstElementChild;},
+    openStep(id){
+      // A paired Do Until exposes its editable condition on the closing row.
+      // Only use a footer matched to this exact loop during the Studio scan.
+      const node=history.get(id)?.node;
+      const condition=node?.kind==='loop' && node.children.find(n=>n.loopFooter && n.canOpen);
+      return pick(condition?.id || id,true,true);
+    },
+    get graph(){return space.firstElementChild;},
     get selectedId(){return selected?.id;},get revision(){return followRevision;}};
 };

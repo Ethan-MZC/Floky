@@ -201,6 +201,16 @@ async function readSubflow(flow,part,expected) {
       // identifiers and log text in the Studio document.
       if(name==='max_results' && /^\d{1,7}$/.test(String(raw)))input.limit=Number(raw);
       if(typeof raw==='string' && raw.length<2048) {
+        // Keep only field identifiers from static, direct column mappings.
+        // Exclude scripts, dot-walks, opaque expressions and protected fields.
+        if(context==='action' && ['table','table_name'].includes(name) &&
+           /^[a-z][a-z0-9_]{0,79}$/.test(raw) && !sysId.test(raw))input.schemaTable=raw;
+        if(context==='action' && ['conditions','condition','filter','values'].includes(name) &&
+           !/javascript:|\^\^/i.test(raw)){
+          const names=raw.replace(/\^EQ$/,'').split('^').map(part=>
+            /^(?:OR|NQ)?([a-z][a-z0-9_]{0,79})(?:!=|=|>=?|<=?|ISEMPTY|ISNOTEMPTY|IN|STARTSWITH|LIKE)/.exec(part)?.[1]);
+          if(names.length<=32 && names.every(f=>f&&!sysId.test(f)&&!sensitive.test(f)))input.schemaFields=[...new Set(names)];
+        }
         if(/^(?:x_[a-z0-9_]{2,78}|u_[a-z0-9_]{2,78})$/.test(raw) && ['table','table_name'].includes(name))
           input.table=raw;
         if(/^(?:operation|log_level|gate_type|loop_failed)$/.test(name) &&
@@ -227,6 +237,13 @@ async function readSubflow(flow,part,expected) {
       if(name==='condition') {
         input.clauses=predicates(raw);
         if(context==='logic' && !input.clauses) input.tests=outputTests(raw);
+        // A single numeric dot-walk is useful to the map, but does not
+        // establish an output schema or a verified scalar type.
+        if(context==='logic' && refs.length===1 && typeof raw==='string'){
+          const dot=/^\{\{([\w-]+)\.([\w-]+(?:\.[\w-]+){1,5})\}\}(!=|=)(-?\d{1,8})(?:\^EQ)?$/.exec(raw.trim());
+          if(dot && dot[1]===refs[0].source && dot[2]===refs[0].output)
+            input.mapTests=[{...refs[0],op:dot[3],value:Number(dot[4]),join:'^NQ'}];
+        }
       }
       if(context==='assignment' && p.type==='boolean' && /^(true|false|1|0)$/.test(String(raw)))
         input.boolean=/^(true|1)$/.test(String(raw));
@@ -243,7 +260,7 @@ async function readSubflow(flow,part,expected) {
       if(!condition) await inspect({name:'condition',value:expression});
       else if(condition.value!==expression) {
         partial=true;
-        for(const input of inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;delete input.comparisons;}
+        for(const input of inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;delete input.comparisons;delete input.mapTests;}
       }
     }
     return {inputs,partial,...(protectedRefs?{protectedRefs}:{})};
@@ -467,7 +484,22 @@ async function readSubflow(flow,part,expected) {
         input.transform || input.variable || input.children?.length || typeof input.value!=='string') return null;
       return input.value;
     }
-    const snapshotGuard=def=>predicates(snapshotInput(def,'condition'));
+    function executionGuard(raw) {
+      const basic=predicates(raw);
+      if(basic || !frozen || typeof raw!=='string' || raw.length>2048)return basic;
+      const terms=raw.replace(/\^EQ$/,'').split('^');
+      if(terms.length>12)return null;
+      const result=[];
+      for(const term of terms){
+        const match=/^\{\{([\w-]{1,128})\.approval_state\}\}(!?=)(approved|rejected|not requested|not_required|requested|cancelled|skipped)$/.exec(term);
+        if(!match)return null;
+        const source=definitions.get(match[1])?.ui || match[1];
+        if(!uiId.test(source))return null;
+        result.push({source,field:'approval_state',op:match[2],value:match[3]});
+      }
+      return result;
+    }
+    const snapshotGuard=def=>executionGuard(snapshotInput(def,'condition'));
     // Some Studio versions expose only the evaluated predicate. Keep this
     // evidence distinct from trigger record fields and never return its text.
     function guardFact(condition,tests) {
@@ -531,7 +563,7 @@ async function readSubflow(flow,part,expected) {
           // A runtime value like "4 - Low=4" is not the configured expression.
           const input=data?.condition;
           const configured=input?.configurationValue ?? input?.configuredValue ?? input?.configValue;
-          step.conditions=predicates(configured);
+          step.conditions=executionGuard(configured);
           if(!step.conditions && typeof configured==='string' && configured.length<2048) {
             const plain=configured.replace(/&#(?:x3d|61);/gi,'=');
             const m=/^(?:Trigger - Record Created➛(?:Incident Record|\.\.\.)➛|Incident Record > )Priority(!?=)([1-5])$/.exec(plain);
@@ -588,7 +620,7 @@ async function readSubflow(flow,part,expected) {
       const response=await fetch(location.origin+'/api/now/table/'+table+'?'+params,
         {headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal});
       if(optional && response.status===404) return [];
-      if(!response.ok) throw new Error('lookup');
+      if(!response.ok) throw new Error([401,403].includes(response.status)?'denied':'lookup');
       const body=await response.json();
       if(!Array.isArray(body?.result)) throw new Error('lookup');
       result.push(...body.result);
@@ -696,11 +728,19 @@ async function readSubflow(flow,part,expected) {
         const type=table.includes('_sub_flow_')?'subflow':table.includes('_logic')?'logic':'action';
         const label=display(row.subflow) || display(row.logic_definition) ||
           display(row.action_type_parent) || display(row.action_type) || value(row.display_text);
-        const id=value(row.ui_id),order=Number(value(row.order));
-        if(value(row.flow)!==flow || !uiId.test(id) || !Number.isFinite(order) || !label) throw new Error('incomplete');
+        const id=value(row.ui_id),rawOrder=value(row.order);
+        // A parallel lane and its first action share a composite gutter.
+        // The last number identifies the action, the prefix its owner.
+        const pair=review && /^([1-9]\d{0,5})\s*➛\s*([1-9]\d{0,5})$/.exec(rawOrder);
+        const order=Number(pair?pair[2]:rawOrder);
+        if(value(row.flow)!==flow)throw Error('flow');
+        if(!uiId.test(id))throw Error(id?'format':'empty');
+        if(!Number.isFinite(order))throw Error('order');
+        if(!label) throw new Error('label');
         const step={id,parent:value(row.parent_ui_id),order,type,label,note:value(row.comment)};
         if(type==='subflow' && sysId.test(value(row.subflow))) step.target=value(row.subflow);
         if(review) {
+          if(pair)step.laneOrder=Number(pair[1]);
           if(sysId.test(value(row.sys_id))) step.record=value(row.sys_id);
           step.updated=value(row.sys_updated_on);
           if(type==='action') step.effect=effectOf(row);
@@ -726,7 +766,7 @@ async function readSubflow(flow,part,expected) {
             Object.assign(step,await reviewInputs(list,expression,step.assignment?'assignment':type));
             if(type==='subflow' && column==='subflow_inputs' && step.target) step.callInputs=true;
             if(type==='logic' && list.filter(i=>(i?.name || i?.parameter?.name)==='condition').length>1)
-              for(const input of step.inputs) if(input.name==='condition') {input.clauses=null;delete input.comparisons;}
+              for(const input of step.inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;delete input.comparisons;delete input.mapTests;}
             if(!step.record || !table.endsWith('_v2') || !('parent_ui_id' in row) || !(column in row) ||
                 !raw && !expression) step.partial=true;
             step.digest=await fingerprint([value(row.action_type),value(row.action_type_parent),
@@ -953,5 +993,12 @@ async function readSubflow(flow,part,expected) {
       return {flow,steps,trigger,account:account && await fingerprint([location.origin,account])};
     }
     return {flow,steps};
-  } catch {return {error:'subflowFailed'};}
+  } catch(e) {
+    if(!review)return {error:'subflowFailed'};
+    const reasons=new Map([
+      ['stale','reviewChangedDocument'],['changed','reviewChangedDocument'],['denied','reviewDenied'],
+      ...['unknown component','trigger','order','format','empty','label','flow','limit'].map(k=>[k,'reviewUnsupported'])
+    ]);
+    return {error:'subflowFailed',reason:reasons.get(e?.message)};
+  }
 }

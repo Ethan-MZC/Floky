@@ -10,7 +10,14 @@
         "catch",
         "action"
       ],
-      "links": 0
+      "links": 0,
+      "parents": [
+        null,
+        1,
+        1,
+        null,
+        4
+      ]
     },
     "Sketch2Flow_synthetic_train_1": {
       "type": "subflow",
@@ -20,7 +27,13 @@
         "if",
         "action"
       ],
-      "links": 0
+      "links": 0,
+      "parents": [
+        null,
+        null,
+        2,
+        3
+      ]
     },
     "Sketch2Flow_synthetic_train_2": {
       "type": "flow",
@@ -28,7 +41,11 @@
         "action",
         "action"
       ],
-      "links": 2
+      "links": 2,
+      "parents": [
+        null,
+        null
+      ]
     },
     "Sketch2Flow_synthetic_train_3": {
       "type": "flow",
@@ -46,14 +63,31 @@
         "action",
         "end"
       ],
-      "links": 0
+      "links": 0,
+      "parents": [
+        null,
+        1,
+        2,
+        3,
+        3,
+        1,
+        6,
+        6,
+        6,
+        1,
+        10,
+        10
+      ]
     },
     "Sketch2Flow_synthetic_train_4": {
       "type": "flow",
       "types": [
         "action"
       ],
-      "links": 1
+      "links": 1,
+      "parents": [
+        null
+      ]
     }
   }
 }

@@ -257,5 +257,5 @@ globalThis.flokyReviewPaths=(()=>{
     }
     return results;
   }
-  return {build,evaluate,reviewIntent,checkFields,assess,scenarios,expected,verdict,targetRows,NO,YES,MAY};
+  return {build,evaluate,matches,reviewIntent,checkFields,assess,scenarios,expected,verdict,targetRows,NO,YES,MAY};
 })();

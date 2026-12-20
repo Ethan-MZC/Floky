@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path');
 const root=process.env.FK_EXTENSION || __dirname;
 const source=name=>fs.readFileSync(path.join(root,name),'utf8');
 (async()=>{
-  const browser=await chromium.launch({headless:true});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.FK_BROWSER});
   try{
     const page=await browser.newPage({viewport:{width:375,height:740},offline:true});
     const errors=[];
@@ -26,7 +26,7 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
       };
       Object.assign(window.chrome??={},{
         i18n:{getMessage:key=>messages[key]?.message||''},
-        tabs:{create:m=>opened.push(m.url),connect:(tab,options)=>({
+        tabs:{get:async()=>({url:'https://dev123456.service-now.com/now/workflow-studio/'}),create:m=>opened.push(m.url),connect:(tab,options)=>({
           onMessage:{addListener(fn){window.editorMessage=fn;}},
           onDisconnect:{addListener(fn){window.editorGone=fn;}},
           postMessage(m){if(m.type==='read-flow')setTimeout(()=>workspace.readResult(m.request,true),5);},
@@ -62,7 +62,14 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
       });
     },JSON.parse(source('_locales/ko/messages.json')));
     for(const [,file] of source('sidepanel.html').matchAll(/<script src="([^"]+)"/g))
-      await page.addScriptTag({path:path.join(root,file)});
+      {
+        // Exercise the native protocol directly. The sidebar has no composer.
+        if(file==='sidepanel.js')await page.evaluate(()=>{
+          const create=globalThis.flokyMcpPanel;
+          globalThis.flokyMcpPanel=opts=>window.testClient=create(opts);
+        });
+        await page.addScriptTag({path:path.join(root,file)});
+      }
     await page.evaluate(css=>{
       clearTimeout(retry);
       const style=document.createElement('style');style.textContent=css;ui.append(style);
@@ -71,7 +78,6 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
       port={postMessage(m){if(m.type==='read-flow')setTimeout(()=>workspace.readResult(m.request,true),5);else writes.push(m.type);}};
       content.innerHTML='<div id="fk-diagram"><div class="fk-graph"><div class="fk-empty"></div></div></div>';
       ui.getElementById('fk-diagram').flokyStructure=[];
-      toolbar.innerHTML='<button id="fk-chat">Chat</button>';
       workspace.bind(flowUrl,sdkTitle);
       access=async()=>({permission:false});
       definition=async(doc,url,x,part)=>({flow:'b'.repeat(32),steps:[],trigger:part==='trigger' && window.changed?{}:null});
@@ -89,23 +95,13 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
           field('__snc_dont_fail_on_error','boolean')]}:{name:'Send Email',spoke:'Global',key:'2'.repeat(32),complete:true,
         outputs:[],fields:[field('ah_subject','string'),field('ah_to','string')]};
     },source('sidebar-workspace.css'));
-    await page.locator('#fk-chat').click();
-    await page.locator('.agent-preferences').click();
+    await page.evaluate(()=>testClient.toggleConnections());
     await page.locator('.agent-start').click();
-    await page.locator('.mcp-box .chat-fill').click();
-    const settings=page.locator('.agent-preferences'),connection=page.locator('.mcp-box.is-connected');
-    await settings.waitFor();
-    assert.equal(await connection.isVisible(),false);
-    await settings.click();
-    await connection.waitFor();
-    await connection.locator('.mcp-stop').press('Escape');
-    assert.equal(await connection.isVisible(),false);
-    assert(await settings.evaluate(el=>el.getRootNode().activeElement===el));
-    const submit=async()=>{
-      const input=page.locator('.chat-compose textarea');
-      await input.fill('새 장애가 들어오면 같은 신고자의 가장 최근 다른 활성 장애의 담당자에게 이메일이 있을 때만 제목 QA 1214로 메일 보내는 Flow 만들어 줘.');
-      await input.press('Enter');
-    };
+    await page.locator('.agent-advanced summary').click();
+    await page.locator('.catalog-allow').check();
+    await page.waitForSelector('.mcp-box.is-connected',{state:'attached'});
+    assert.equal(await page.locator('.chat-compose,#fk-chat').count(),0);
+    const submit=async()=>assert(await page.evaluate(()=>testClient.ask('QA 1214')));
     const invoke=async(type,extra={},wait=true)=>{
       const id=crypto.randomUUID();
       await page.evaluate(({type,id,extra})=>{
@@ -123,7 +119,7 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
     assert.equal((await invoke('validate')).error,'incomplete');
     await page.evaluate(()=>window.changed=false);
     const valid=await invoke('validate');assert.equal(valid.data?.steps,4,JSON.stringify(valid));
-    const box=page.locator('.chat-view .fk-inline[open]');
+    const box=page.locator('.fk-connections .fk-inline[open]');
     for(const action of ['cancel','mismatch','override','stale','approve']){
       const current={sysId:'d'.repeat(32),name:'QA set [Global]'};
       await page.evaluate(value=>window.picker=value,action==='cancel'?null:
@@ -173,8 +169,6 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
     await page.waitForFunction(()=>reloads.length===1);
     assert.deepEqual(await page.evaluate(()=>reloads),[{tabId:17,documentIds:['doc']}]);
     assert.deepEqual(await page.evaluate(()=>opened),[]);
-    const messages=await page.locator('.chat-log').innerText();
-    assert.match(messages,/비활성 초안과 Update Set에 저장했습니다/);
     await page.evaluate(async()=>{
       const url=flowUrl;
       window.rebind=async(doc,href=url)=>{
@@ -186,14 +180,8 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
       };
       await rebind('fresh-doc');
     });
-    assert.equal(await page.locator('.chat-log').innerText(),messages);
-    assert.equal(await page.locator('.mcp-box.is-connected').count(),1);
-    await page.evaluate(()=>agent({type:'agentEnd',request:results.find(x=>x.type==='agentAsk').request,state:'done'}));
-    await page.locator('.chat-send').waitFor();
-    await submit();
-    const after=await invoke('read',{scope:'outline'});
-    assert.equal(after.flow.steps[0].title,'Incident Created');
-    assert(after.flow.revision>read.flow.revision);
+    assert.equal(await page.locator('.mcp-box.is-connected').count(),0);
+    assert.equal(await page.locator('.fk-node-title').textContent(),'Incident Created');
     await page.evaluate(async()=>{
       window.dirty=true;
       await refreshSaved({doc:boundDocument,tabId,url:flowUrl,name:sdkTitle},'a'.repeat(32));
@@ -207,11 +195,11 @@ const source=name=>fs.readFileSync(path.join(root,name),'utf8');
       await rebind('other-user');
     });
     assert.equal(await page.locator('.mcp-box.is-connected').count(),0);
-    assert.doesNotMatch(await page.locator('.chat-log').innerText(),/비활성 초안과 Update Set에 저장했습니다/);
+    assert.equal(await page.locator('.fk-operation-status').innerText(),'');
     assert.deepEqual(ops[0].draft,{kind:'notify_existing',subject:'QA 1214'});
     assert.equal(ops.at(-1).request,'approved-id');
     assert.deepEqual(await page.evaluate(()=>writes),[]);
-    assert.deepEqual(errors,[]);console.log('PASS verified save → same-tab refresh → live chat and fresh outline, blocked dirty editor and account switch');
+    assert.deepEqual(errors,[]);console.log('PASS verified save → same-tab refresh → session cleared and fresh outline, blocked dirty editor and account switch');
   }catch(e){console.error(await browser.contexts()[0].pages()[0]?.locator('main').innerText({timeout:1500}).catch(()=>''));throw e;}
   finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

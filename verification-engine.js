@@ -248,7 +248,10 @@ globalThis.flokyVerification=(()=>{
             finding.verdict='INCONCLUSIVE';finding.reason='approval';
           }
         }
-        if(model.limitations.length) {finding.verdict='INCONCLUSIVE';finding.reason=model.limitations[0];}
+        const provenForbidden=finding.reason==='forbidden' && finding.verdict==='FAIL' &&
+          model.limitations.every(x=>x==='opaque') && !model.items.slice(0,finding.row.index)
+            .some(n=>n.type==='action'&&!n.action || !supported.has(n.type));
+        if(model.limitations.length && !provenForbidden) {finding.verdict='INCONCLUSIVE';finding.reason=model.limitations[0];}
         const item={caseIndex:i,verdict:finding.verdict,reason:finding.reason,step:finding.row?.stepNumber ?? null};
         observations.push(item);
         if(!worst || rank.indexOf(finding.verdict)>rank.indexOf(worst.verdict)) worst={...finding,i};
@@ -332,5 +335,5 @@ globalThis.flokyVerification=(()=>{
       reason:r.evidence.reason,step:r.evidence.problemStep,facts:safeFacts(report.cases[r.evidence.caseIndex])
     }))});
   }
-  return {flowIR,verify,observe,compare,summary};
+  return {flowIR,verify,observe,compare,summary,condition};
 })();

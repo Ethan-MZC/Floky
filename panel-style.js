@@ -2,7 +2,7 @@ globalThis.flokyPanelStyle = `:host{all:initial;--fk-ui-font:"Floky UI",system-u
           position:fixed;right:12px;bottom:12px;z-index:2147483646;color-scheme:light;
           font:14px/1.45 var(--fk-ui-font,system-ui,sans-serif);color:var(--ink)}
         :host([data-scheme=dark]){color-scheme:dark;--ink:#edf1f6;--line:#647182;--muted:#29323d;--blue:#315f9d}
-        :host([data-scheme=dark]) :is(section,button,input){background:#202833}
+        :host([data-scheme=dark]) :is(section,button,input):not(:where(.fk-review *)){background:#202833}
         :host([data-scheme=dark]){--subtle:#bac5d2}
         :host([data-scheme=dark]) #fk-results [aria-selected=true]{background:var(--blue);color:white}
         :host([data-position=dragged]){inset:var(--fk-y) auto auto var(--fk-x);margin:0;translate:calc(0% - var(--fk-x)) calc(0% - var(--fk-y))}
@@ -70,11 +70,11 @@ globalThis.flokyPanelStyle = `:host{all:initial;--fk-ui-font:"Floky UI",system-u
         :host([data-design]) > section{background:var(--fk-body);border-radius:var(--fk-radius);box-shadow:0 8px 24px #00000014}
         :host([data-design=Anthropic]) > section{box-shadow:none}
         :host([data-design]) header{background:var(--fk-header);color:var(--fk-headerText);border-bottom:1px solid var(--line)}
-        :host([data-design]) header strong,:host([data-design]) .chat-empty h2,:host([data-design]) .fk-diagram-heading{
+        :host([data-design]) header strong,:host([data-design]) .fk-diagram-heading{
           font-family:var(--fk-heading);font-weight:var(--fk-headingWeight);letter-spacing:var(--fk-tracking);color:var(--fk-headerText)}
         :host([data-design]) header button{background:transparent;color:var(--ink)}
         :host([data-design]) header button:hover{background:var(--fk-hover)}
-        :host([data-design]) header :is(#guide[aria-expanded=true],#diagram[aria-pressed=true],#fk-chat[aria-pressed=true]){
+        :host([data-design]) header :is(#guide[aria-expanded=true],#diagram[aria-pressed=true]){
           color:var(--blue);background:var(--fk-selected)}
         :host([data-design]) header :focus-visible{outline-color:var(--blue)}
         :host([data-design]) :is(.command-grid,#help) button{border-radius:var(--fk-buttonRadius);font-weight:var(--fk-buttonWeight);background:var(--fk-body)}

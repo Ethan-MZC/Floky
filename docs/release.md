@@ -46,6 +46,8 @@ node --test flow-context.test.cjs
 
 ## Chrome 웹스토어 자동 심사 요청
 
+자동 제출을 켜기 전에 [0.29.0 심사 점검표](webstore-0.29.0.md)의 공개 설명, 개인정보, Helper 및 테스트 안내를 확인한다.
+
 기본값은 꺼짐이다. GitHub Release만 게시하면 기존 웹스토어 설치본은 업데이트되지 않는다. [Chrome 웹스토어 업데이트 안내](https://developer.chrome.com/docs/webstore/update)
 
 1. 기존 웹스토어 항목에 대해 [Chrome Web Store API v2와 서비스 계정](https://developer.chrome.com/docs/webstore/service-accounts)을 설정한다. 게시자 대시보드에 연결한 서비스 계정은 그 게시자의 항목을 관리할 수 있다.

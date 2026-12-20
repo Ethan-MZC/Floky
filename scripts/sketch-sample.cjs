@@ -15,6 +15,7 @@ for(const item of batch.rows) {
   assert.equal(flow.type,gold.type);
   assert.deepEqual(flow.nodes.map(n=>n.type),gold.types);
   assert.equal(flow.edges.length,gold.links);
+  assert.deepEqual(flow.nodes.map(n=>n.parentId),gold.parents.map(i=>i==null?null:'sketch-'+i));
   digest.update(JSON.stringify(flow));
   count++;
 }

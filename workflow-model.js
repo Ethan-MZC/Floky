@@ -55,10 +55,10 @@ globalThis.flokyWorkflowModel=(()=>{
       const op=value(s,'operation'),gate=value(s,'gate_type'),ref=direct(s,'record');
       if(s.effect==='lookup')s.role=requests.has(s.n)?'lookupSame':s===list?'listWork':'lookup';
       else if(s.effect==='update'){
-        if(request(s)&&linked(ref))s.role='requestUpdate';
+        if(request(s)&&(linked(ref)||is(ref,'trigger','current','current.sys_id')))s.role='requestUpdate';
         else if(boundList && s.inside && value(s,'table_name')===value(list,'table') &&
             is(ref,loop.n,'item','item.sys_id') && ['state=completed','state=complete'].includes(value(s,'values')))s.role='completeNode';
-        else limits.add('update #'+s.n);
+        else {s.unknownUpdate=request(s)||!value(s,'table_name')&&!value(s,'table');limits.add('update #'+s.n);}
       } else if(s.effect==='approval'&&linked(ref)&&request(s))s.role='approval';
       else if(s.effect==='log')s.role='log';
       else if(['acquire','release'].includes(op)&&field(s,'lock_sys_id')&&s.def&&s.kind==='action')s.role=op;
@@ -82,6 +82,8 @@ globalThis.flokyWorkflowModel=(()=>{
     if(!Number.isInteger(maxItems)||maxItems<1||maxItems>3)throw Error('verifyBudget');
     const {root,by,nodes,loop,list,matching,boundList,limits,bindings}=bind(p);
     const traces=[],queue=[[]];
+    const maxResults=field(list,'max_results')?.limit??null;
+    const bound=maxResults>0?Math.min(maxResults,maxItems):maxItems;
     let visits=0,unknown=0;
     function run(seed){
       const facts=new Set(),items=[],out=new Map(),events=[],path=[],locks=new Map(),lockOps=[],uncertain=new Set();
@@ -142,6 +144,7 @@ globalThis.flokyWorkflowModel=(()=>{
             continue;
           }
           if(code||!['action','subflow'].includes(s.kind))throw Error('unknown');
+          if(s.unknownUpdate)uncertain.add('state');
           if(s.badRequest)uncertain.add('request');
           if((s.partial&&role!=='approval')||s.inputs.some(i=>i.missing))uncertain.add('partial');
           for(const [name,type] of s.outputs){
@@ -152,7 +155,7 @@ globalThis.flokyWorkflowModel=(()=>{
           const output=name=>out.get(key(n,name));
           if(role)add(role,n);
           if(role==='listWork'){
-            count=choose(maxItems+1);facts.add(count?'nonempty':'empty');
+            count=choose(bound+1);facts.add(count?'nonempty':'empty');
             if(matching)add('listMatching',n);
           }
           if(role==='compatibility'){
@@ -230,7 +233,7 @@ globalThis.flokyWorkflowModel=(()=>{
     }
     const unresolved=nodes.filter(s=>s.unbound).map(s=>s.n);
     return {traces,unknown,limits:[...limits],bindings,unresolved,maxItems,partial:p.partial,
-      maxResults:field(list,'max_results')?.limit??null,table:p.table};
+      maxResults,table:p.table};
   }
   function evaluate(model,proposal){
     const ir=globalThis.flokyContract.parseWorkflow(JSON.stringify(proposal));
@@ -239,7 +242,6 @@ globalThis.flokyWorkflowModel=(()=>{
     const results=ir.rules.map(rule=>{
       const {ordered,when,never,once,atMostOnce,scope}=rule;
       const targets=[...ordered,...never,...once,...atMostOnce];
-      const collection=targets.some(x=>['eachOnce','listMatching','serial'].includes(x));
       const isLocal=scope!=='flow'||when.some(x=>localFacts.has(x)||model.traces.some(t=>t.items.some(set=>set.has(x))));
       const reasons=new Set();
       if([...never,...atMostOnce].some(x=>/^step\d+$/.test(x)&&!seen.has(x)))reasons.add('noWitness');
@@ -248,7 +250,6 @@ globalThis.flokyWorkflowModel=(()=>{
         reasons.add('nodeBinding');
       let checked=0,failures=0,example,proof;
       for(const t of model.traces){
-        if(collection&&t.count===undefined)continue;
         const anchors=isLocal?t.items:[new Set()];
         for(const [j,item] of anchors.entries()){
           if(!when.every(x=>item.has(x)||t.facts.has(x)))continue;
@@ -262,11 +263,17 @@ globalThis.flokyWorkflowModel=(()=>{
           }
           if(t.uncertain.has('request')||t.uncertain.has('partial'))reasons.add('incomplete');
           if(t.uncertain.has('lock')&&targets.some(x=>['release','acquire','executeNode'].includes(x)))reasons.add('lock');
-          if(t.uncertain.has('state')&&targets.includes('close'))reasons.add('state');
+          if(t.uncertain.has('state')&&targets.some(x=>['close','requestUpdate'].includes(x)))reasons.add('state');
+          if(model.maxResults>0 && targets.includes('listMatching') && t.count!==undefined)reasons.add('truncated');
           checked++;
+          // A preceding log cannot respond to a subsequent failure.
+          const cause=when.includes('verifyFailed')?'verify':when.includes('lockFailed')?'acquire':
+            when.includes('incompatible')?'compatibility':when.includes('notApproved')?'approval':null;
+          const after=cause?events.findLastIndex(e=>e.name===cause)+1:0;
+          const relevant=(e,i,name)=>e.name===name && (!['log','error','warn'].includes(name)||i>=after);
           let offset=0,why='';
           for(const name of ordered){
-            const hit=events.findIndex((e,i)=>i>=offset&&e.name===name);
+            const hit=events.findIndex((e,i)=>i>=offset&&relevant(e,i,name));
             if(hit<0){why='missing/order '+name;break;}
             if(['close','acquire'].includes(name)&&events.slice(0,offset).some(e=>e.name===name)){
               why='forbidden '+name;break;
@@ -274,7 +281,7 @@ globalThis.flokyWorkflowModel=(()=>{
             offset=hit+1;
           }
           for(const name of never)if(events.some(e=>e.name===name))why='forbidden '+name;
-          for(const name of once)if(events.filter(e=>e.name===name).length!==1)why='count '+name;
+          for(const name of once)if(events.filter((e,i)=>relevant(e,i,name)).length!==1)why='count '+name;
           for(const name of atMostOnce){
             const matches=events.filter(e=>e.name===name);
             if(name==='release'?new Set(matches.map(e=>e.lock)).size<matches.length:matches.length>1)why='duplicate '+name;

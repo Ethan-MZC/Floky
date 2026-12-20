@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const {createHash}=require('node:crypto');
 
 (async()=>{
-  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+  const ctx=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,executablePath:process.env.FK_BROWSER,
     args:['--enable-unsafe-extension-debugging'],ignoreDefaultArgs:['--disable-extensions']});
   try{
     const cdp=await ctx.browser().newBrowserCDPSession();

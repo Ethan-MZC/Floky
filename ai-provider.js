@@ -1,4 +1,4 @@
-// Direct providers only receive text. No Studio tools, page data or other provider's messages.
+// Direct providers receive a single request at a time. Maps use only the local projection, never chat history or Studio tools.
 globalThis.flokyProvider=(()=>{
   const providers={
     gemini:['Gemini','https://generativelanguage.googleapis.com/v1beta','gemini-3.5-flash-lite'],
@@ -95,14 +95,15 @@ globalThis.flokyProvider=(()=>{
     return [...found];
   }
   async function send(config,kind,messages,signal,onUsage) {
-    const structured=kind==='check' || kind==='explain',contract=globalThis.flokyContract;
-    const schema=structured && (kind==='check'?contract.schema:contract.explanation);
-    const system=structured?(kind==='check'?contract.instructions:contract.explainInstructions)+
+    const contract=globalThis.flokyContract;
+    const schema=kind==='map'?contract.mapSchema:kind==='check'?contract.schema:kind==='explain'?contract.explanation:null;
+    const structured=!!schema;
+    const system=structured?(kind==='map'?contract.mapInstructions:kind==='check'?contract.instructions:contract.explainInstructions)+
       '\nJSON Schema: '+JSON.stringify(schema):kind==='test'?'Reply with OK only.':conversation;
     const claude=config.id==='claude',google=config.id==='gemini';
     let body={model:config.model,messages};
     if(claude) {
-      body.system=system;body.max_tokens=structured?4096:kind==='chat'?2048:512;
+      body.system=system;body.max_tokens=kind==='map'?8192:structured?4096:kind==='chat'?2048:512;
     } else if(google) {
       body={systemInstruction:{parts:[{text:system}]},contents:messages.map(m=>({
         role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
@@ -118,7 +119,7 @@ globalThis.flokyProvider=(()=>{
     const text=google?result.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text).join(''):
       claude?result?.content?.filter(item=>item.type==='text').map(item=>item.text).join(''):result?.choices?.[0]?.message?.content;
     if(!text?.trim?.() && !result.error) throw Error('aiEmpty');
-    if(typeof text!=='string' || !text.trim() || text.length>(structured?12000:32000)) throw Error('aiUnavailable');
+    if(typeof text!=='string' || !text.trim() || text.length>(structured && kind!=='map'?12000:32000)) throw Error('aiUnavailable');
     return structured?text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1'):text;
   }
   function create({make,msg,agentEvent}) {
@@ -131,13 +132,13 @@ globalThis.flokyProvider=(()=>{
       const el=make('label','',msg(title));el.append(field);return el;
     }
     const urlLabel=label('aiBase',base);
-    const note=make('small','',msg('aiPrivacy'));
+    const note=make('small','',msg('aiPrivacy')),care=make('small','ai-care',msg('aiDataCare'));
     const picker=make('select','ai-model-options'),models=make('div','ai-models');
     const load=make('button','ai-load',msg('aiFetchModels')),hint=make('small','ai-model-hint');
     load.type='button';load.title=msg('aiFetchHint');
     hint.setAttribute('role','status');model.setAttribute('aria-label',msg('aiManual'));
     models.append(label('agentModel',picker),load);
-    form.append(label('aiService',select),urlLabel,label('aiKey',key),models,model,hint,note);
+    form.append(label('aiService',select),urlLabel,label('aiKey',key),models,model,hint,note,care);
     function options(ids,live=false) {
       const selected=model.value;
       picker.replaceChildren(...ids.map(id=>new Option(id,id)),new Option(msg('aiManual'),''));
@@ -159,6 +160,7 @@ globalThis.flokyProvider=(()=>{
     select.onchange=()=>{
       const [,address]=providers[select.value];
       urlLabel.hidden=!!address;
+      care.hidden=select.value!=='gemini';
       base.value=address;key.value='';delete hint.dataset.live;defaults();
       model.placeholder=msg('aiModelHint');
     };
@@ -171,6 +173,7 @@ globalThis.flokyProvider=(()=>{
       interrupt();operation=current=null;history=[];key.value='';delete hint.dataset.live;defaults();
     }
     async function run(config,kind,input,signal) {
+      if(signal?.aborted) throw Error('agentStopped');
       if(operation) throw Error('goalAiBusy');
       const request=operation=new AbortController();
       const stop=()=>request.abort();
@@ -221,9 +224,9 @@ globalThis.flokyProvider=(()=>{
       return true;
     }
     return {form,select,load,picker,connect,reset,ask,interrupt,
-      get active(){return !!current;},get name(){return current?.label;},
+      get active(){return !!current;},get name(){return current?.id==='other'?new URL(current.url).host:current?.label;},
       get summary(){return [current?.label,current?.model].join(' · ');},
-      goal:(text,signal,sample=false)=>run(current,sample==='explain'?'explain':sample?'sample':'check',[{role:'user',content:text}],signal)};
+      goal:(text,signal,sample=false)=>run(current,sample==='map'?'map':sample==='explain'?'explain':sample?'sample':'check',[{role:'user',content:text}],signal)};
   }
   return {configure,send,create,listModels,errorCode,capabilities};
 })();

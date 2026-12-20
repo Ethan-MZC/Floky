@@ -10,3 +10,6 @@
 .DS_Store
 
 /mcp/sdk/node_modules/
+
+# Archived local builds and private QA snapshots
+/old/dist/

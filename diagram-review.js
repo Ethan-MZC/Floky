@@ -1,7 +1,7 @@
 // The review surface is owned by the extension, outside the mirrored Studio DOM.
 // Only an explicit review/recheck requests a saved definition.
-globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExecution,readIncidents,interpretGoal,switchView,trace})=>{
-  const {analyze,compare}=globalThis.flokyFlowReview;
+globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExecution,readIncidents,codex,readConditions,interpretGoal,switchView,trace})=>{
+  const {analyzeMap,compare}=globalThis.flokyFlowReview;
   // The persistent header is reconciled by the sidebar, outside the map.
   const reviewButton=()=>ui.getElementById('fk-flow-review');
   const onDiagram=()=>!!ui.querySelector('#panel-content:not([hidden]) #fk-diagram:not([hidden])');
@@ -12,11 +12,12 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
   const status=element('span'),footer=element('details'),keys=element('small');
   footer.className='fk-review-help';footer.append(element('summary',msg('reviewShortcutHelp')),keys);
   status.setAttribute('role','status');
-  const again=button(msg('reviewAgain'),scan);
+  const components=globalThis.flokyMapUI({element,button,msg});
+  const again=components.control('fm-refresh','refresh',msg('reviewAgain')+' (R)',scan);
   again.setAttribute('aria-keyshortcuts','R');
   const resetBase=button(msg('reviewBaseline'),()=>{
     if(!report?.account) return;
-    baseline=report;changes=[];select('changes');back.focus();
+    baseline=report;changes=[];overview.compare(baseline);select('changes');back.focus();
   });
   resetBase.hidden=true;
   bar.append(status,again);
@@ -29,9 +30,23 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     changes:'M5 8h14l-4-4m4 12H5l4 4'
   };
   const home=element('div'),detail=element('div'),heading=element('h2'),description=element('div');
-  const back=button('‹  '+msg('reviewAll'),()=>{const previous=mode;select('home');buttons[previous].focus();});
+  const back=button('‹  '+msg('reviewAll'),()=>{
+    select('home');(tools.open||overview.root.hidden?toolsHead:overview.focusTarget).focus();
+  });
   back.className='fk-review-back';description.className='fk-review-description';
-  home.append(element('h2',msg('reviewQuestion')),element('div',msg('reviewIntro')),menu);
+  const overview=globalThis.flokyFlowMapPanel({components,button,msg,codex,readConditions,interpretGoal,
+    openStudio:step=>{
+      // Keep the review and its playback position mounted while Studio opens the original card.
+      const node=card(step);
+      if(node && report && !panel.hidden)navigate(node,{open:!!card(step+'-open'),keepList:true});
+    },
+    jump:step=>showOnMap({step},false,true),showIssues:()=>{select('issues');focusFirst();}});
+  bar.insertBefore(overview.heading,again);
+  const tools=element('details'),toolsHead=element('summary');
+  tools.className='fm-tools';
+  toolsHead.append(components.icon('tools'),msg('reviewQuestion'),components.icon('chevron'));
+  tools.append(toolsHead,menu);
+  home.append(overview.root,tools);
   bar.prepend(back);detail.append(heading,description,resetBase);
   const buttons={};
   for(const [key,label] of Object.entries(modes)) {
@@ -39,7 +54,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     entry.dataset.task=key;
     entry.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[key]+'"/></svg>';
     const copy=element('span');
-    copy.append(element('b',msg(label)),element('small',msg(label+'Help')));
+    copy.append(element('b',msg(label)));entry.title=msg(label+'Help');
     entry.append(copy,element('span'));buttons[key]=entry;menu.append(entry);
   }
   const host=element('div');host.hidden=true;
@@ -133,6 +148,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     if(node) navigate(node,{locateOnly:true,source:source?null:card(row?.source)});
   }
   function switchTab(checking) {
+    if(!checking)overview.pause();
     panel.hidden=!checking;
     switchView(checking);
   }
@@ -160,6 +176,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     showOnMap(row,false,true);
   }
   function select(next) {
+    if(next!=='home')overview.pause();
     const previous=mode;mode=next;index=-1;list.replaceChildren();preview.hidden=true;
     if(previous!==mode) panel.scrollTop=0;
     status.textContent=msg('reviewSummary',String(report.rows.size))+
@@ -170,7 +187,12 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
       btn.lastElementChild.textContent=group?.length && key!=='goal' && key!=='run'?String(group.length):'';
     }
     home.hidden=mode!=='home';back.hidden=detail.hidden=list.hidden=!home.hidden;
-    status.hidden=home.hidden && !report.partial;
+    overview.heading.hidden=home.hidden||overview.root.hidden;
+    status.hidden=home.hidden?!report.partial:!overview.root.hidden;
+    if(!home.hidden){
+      if(overview.root.hidden)tools.open=true;
+      tools.append(footer);
+    }else panel.append(footer);
     keys.textContent=msg('reviewKeys');
     if(!home.hidden) return;
     heading.textContent=msg(modes[mode]);description.textContent=msg(modes[mode]+'Help');
@@ -201,7 +223,11 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
         [row.source && label(row.source),row.output].filter(Boolean).join(' · ')+(row.output?' → ':'')+(row.input || '');
       if(row.expression) item.append(element('small',row.expression+' · '+msg('reviewBranchCounts',[String(row.yes),String(row.no)])));
       else if(row.detail || details) item.append(element('small',row.detail || details));
-      if(row.source) {
+      if(row.route && mode==='issues'){
+        const follow=button(msg('mapReplay'),()=>{select('home');overview.showIssue(row);});
+        const pair=element('div');pair.className='fk-review-pair';pair.append(item,follow);
+        list.append(pair);
+      } else if(row.source) {
         const go=button(msg('reviewSource'),()=>{focusRow(i);showOnMap(row,true);});
         go.className='fk-review-source';go.setAttribute('aria-keyshortcuts','G');
         const pair=element('div');pair.className='fk-review-pair';pair.append(item,go);
@@ -216,13 +242,13 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
   }
   function focusFirst() {
     const selected=list.querySelector('[aria-current=true]');
-    const target=mode==='home'?buttons.goal:selected?.querySelector('button') || selected || checks.first() || back;
+    const target=mode==='home'?(overview.root.hidden?toolsHead:overview.focusTarget):selected?.querySelector('button') || selected || checks.first() || back;
     target.focus({preventScroll:true});
-    target.scrollIntoView({block:'nearest'});
+    if(mode==='home')panel.scrollTop=0;else target.scrollIntoView({block:'nearest'});
   }
   function clear(message) {
     if(!panel.hidden && panel.contains(ui.activeElement)) reviewButton()?.focus({preventScroll:true});
-    checks.clear();report=null;changes=null;index=-1;unmark();trace();list.replaceChildren();
+    overview.reset();tools.open=false;checks.clear();report=null;changes=null;index=-1;unmark();trace();list.replaceChildren();
     status.hidden=false;status.textContent=message;keys.textContent='';footer.open=false;
     back.hidden=resetBase.hidden=home.hidden=detail.hidden=list.hidden=preview.hidden=footer.hidden=true;
     again.disabled=false;
@@ -239,23 +265,31 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     if(onDiagram()) reviewButton()?.focus({preventScroll:true});
     previewing=false;switchTab(true);
     clear(msg('reviewReading'));again.disabled=true;
+    let failure='reviewFailed';
     try {
       if(!tree) throw Object.assign(Error('reviewMismatch'),{reason:'diagramIncomplete'});
       const saved=await readSaved();
       if(turn!==generation) return;
-      if(!saved?.steps) throw Error('reviewFailed');
-      report=analyze(tree,saved);
+      if(!saved?.steps){
+        if(['reviewChangedDocument','reviewUnsupported','reviewDenied'].includes(saved?.reason))failure=saved.reason;
+        throw Error('reviewFailed');
+      }
+      failure='reviewAnalysisFailed';
+      report=analyzeMap(tree,saved);
+      await overview.bind(report);
+      if(turn!==generation)return;
       report.issues.sort((a,b)=>Number(uncertain(a))-Number(uncertain(b)));
       checks.bind(report,tree);
       changes=compare(baseline,report);
       if(!changes) {baseline=report;changes=compare(baseline,report);}
+      overview.compare(changes?baseline:null);
       again.disabled=false;footer.hidden=false;
       select(mode);
       if(onDiagram() && !panel.hidden && (ui.activeElement===reviewButton() || !ui.activeElement)) focusFirst();
       return turn;
     } catch(e) {
       if(turn===generation) clear(e.message==='reviewMismatch'?
-        (e.reason?msg(e.reason,e.values)+' ':'')+msg('reviewMismatch'):msg('reviewFailed'));
+        (e.reason?msg(e.reason,e.values)+' ':'')+msg('reviewMismatch'):(msg(failure)||msg('reviewFailed')));
     }
   }
   async function reviewChat(question,useAI) {
@@ -294,6 +328,9 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     if(flow!==url) {reset();url=flow;}
     if(panel.parentElement!==tools) tools.append(panel);
     if(structure!==undefined) {
+      // Older content scripts also send decorative stage markers. Their
+      // remounts must not invalidate a pending review of unchanged steps.
+      structure=structure?.filter(n=>n.kind!=='stage') ?? null;
       const next=JSON.stringify(structure?.map(n=>[n.id,n.instance,n.parent,n.number,n.kind,n.error]));
       if((report || !panel.hidden) && signature!==next) {generation++;previewing=false;clear(msg('reviewMismatch'));}
       tree=structure;signature=next;
@@ -330,7 +367,8 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
       if(!e.repeat && !again.disabled) scan();
     } else if(report && mode==='home' && ['arrowdown','arrowup','n','p'].includes(key)) {
       e.preventDefault();
-      const actions=Object.values(buttons),i=actions.indexOf(e.target.closest('button'));
+      const actions=Object.values(buttons),i=Math.max(0,actions.indexOf(e.target.closest('button')));
+      tools.open=true;
       actions[(i+(['n','arrowdown'].includes(key)?1:-1)+actions.length)%actions.length].focus();
     } else if(report && mode!=='home' && (key==='arrowleft' || key==='arrowright')) {
       e.preventDefault();
@@ -347,6 +385,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
       e.preventDefault();
       if(previewing) showReview();
       else if(report && mode!=='home') back.click();
+      else if(report&&overview.dismiss(e.target))return;
       else {toggle.focus();close();}
     } else if(item && ['arrowdown','arrowup','n','p'].includes(key)) {
       e.preventDefault();

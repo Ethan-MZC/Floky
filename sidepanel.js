@@ -11,7 +11,7 @@ style.textContent=globalThis.flokyPanelStyle+`
 `;
 ui.append(style);
 globalThis.flokyVerificationWorker='verification-worker.js';
-for(const href of ['diagram.css','sidebar-workspace.css']) {
+for(const href of ['diagram.css','sidebar-workspace.css','flow-map.css']) {
   const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=href;ui.append(sheet);
 }
 const content=document.createElement('div');
@@ -320,17 +320,31 @@ async function refreshSaved(from,user){
   }catch{
     // Navigation may destroy the injected script before its reply arrives.
     // Only a fresh editor connection can acknowledge the reload. Never retry it.
-    if(!refreshPending && !suspended && matches())buildMessage('refreshSkipped');
+    if(!refreshPending && matches())buildMessage('refreshSkipped');
   }
 }
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
   dispatchEdit,
-  request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel,(...args)=>explorer.reviewChat(...args));
+  request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel);
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
   trace:()=>viewport.trace(),
   readSaved:()=>definition(boundDocument,flowUrl,{url:flowUrl,schema:globalThis.flokyReviewSchema,nested:true},'review'),
-  interpretGoal:workspace.interpretGoal,
+  async readConditions(targets,signal,context,fields){
+    const doc=boundDocument,url=flowUrl;
+    if(signal?.aborted || !doc || !url || !port || build)return [];
+    const [response]=await chrome.scripting.executeScript({target:{tabId,documentIds:[doc]},
+      world:'ISOLATED',func:globalThis.flokyFlowMap.readStudioConditions,args:[url,targets,context]});
+    if(signal?.aborted || boundDocument!==doc || flowUrl!==url)throw Error('stale');
+    const facts=response?.result || [];
+    const checks=await globalThis.flokyFlowMap.checkSchema(fields,facts,dictionary=>{
+      if(signal.aborted || boundDocument!==doc || flowUrl!==url || build)throw Error('stale');
+      return metadata({dictionary});
+    });
+    if(signal.aborted || boundDocument!==doc || flowUrl!==url)throw Error('stale');
+    return {facts,checks};
+  },
+  codex:workspace.codex,interpretGoal:workspace.interpretGoal,
   openConnections:workspace.openConnections,
   updateReviewButton:workspace.updateReviewButton,
   readIncidents:async({account,trigger,paths},number,{priority,audience})=>{
@@ -393,7 +407,7 @@ function render(parent,old,view,acknowledged) {
   if(view.tag==='use') attrs.d='m10 14 4-4m-6 3-2 2a3 3 0 0 0 4 4l3-3m-2-8 3-3a3 3 0 0 1 4 4l-2 2';
   for(const name of node.getAttributeNames()) if(!Object.hasOwn(attrs,name)) node.removeAttribute(name);
   for(const [name,value] of Object.entries(attrs)) {
-    if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card)$/.test(name) ||
+    if(/^(id|class|role|lang|hidden|open|disabled|placeholder|title|type|for|scope|viewBox|d|cx|cy|r|stroke-width|stroke-linejoin|transform|aria-[\w-]+|data-card|data-card-action|data-command)$/.test(name) ||
         (name==='fill' || name==='stroke') && ['none','currentColor'].includes(value)) {
       if(node.getAttribute(name)!==value) node.setAttribute(name,value);
     }
@@ -413,15 +427,6 @@ function render(parent,old,view,acknowledged) {
   view.children.forEach((child,index)=>render(node,node.childNodes[index],child,acknowledged));
   while(node.childNodes.length>view.children.length) node.lastChild.remove();
 }
-// A new document may resume the live chat only during a verified save reload.
-// Never persist model messages or transfer a review into another editor.
-let suspended=null;
-function endSuspension(reset) {
-  if(!suspended) return;
-  const allowHandoff=!suspended.saved;
-  clearTimeout(suspended.timer);suspended=null;
-  if(reset) workspace.bind('', '',allowHandoff);
-}
 async function connect() {
   const turn=++connection;
   clearTimeout(retry);
@@ -431,14 +436,14 @@ async function connect() {
   if(doc && port && boundDocument===doc) return;
   const previous=port;port=null;previous?.disconnect();
   waiting();
-  if(suspended?.saved && doc){
-    if(doc===suspended.doc){recover();return;}
-    const resume=suspended;
-    const account=await globalThis.flokyStudioSession({tabId,documentIds:[doc]}).catch(()=>null);
-    if(turn!==connection || stopped)return;
-    if(suspended===resume && account?.user!==resume.saved.user)endSuspension(true);
-  }else if(suspended && doc && suspended.doc!==doc) endSuspension(true);
-  if(!doc) {recover();return;}
+  const tab=await chrome.tabs.get(tabId).catch(()=>null);
+  if(turn!==connection || stopped)return;
+  const supported=/^https:\/\/[^/]+\.service-now\.com\//i.test(tab?.url||'');
+  if(!doc||!supported) {
+    workspace.empty(supported);
+    if(supported)recover();
+    return;
+  }
   revision=0;
   const channel=chrome.tabs.connect(tabId,{documentId:doc,name:'floky-panel'});
   port=channel;boundDocument=doc;
@@ -464,10 +469,6 @@ async function connect() {
       else ready();
       return;
     }
-    if(suspended){
-      const wrongDocument=suspended.saved?suspended.saved.name!==message.title:suspended.doc!==doc;
-      endSuspension(wrongDocument || suspended.url!==message.flowUrl);
-    }
     flowUrl=message.flowUrl;
     sdkTitle=message.title;
     adminPanel.invalidate();
@@ -487,11 +488,7 @@ async function connect() {
     const header=message.section.children.find(child=>child.tag==='header');
     if(header) {
       message.section.children=message.section.children.filter(child=>child!==header);
-      const settings=header.children.findIndex(child=>child.attrs?.id==='appearance');
-      header.children.splice(settings+1,0,workspace.chatControl);
-      const diagram=header.children.findIndex(child=>child.attrs?.id==='diagram');
-      if(diagram>=0) header.children.splice(diagram+1,0,workspace.reviewControl);
-      render(ui,toolbar,header,message.acknowledged);
+      workspace.toolbar(header);
     }
     render(content,content.firstChild,message.section,message.acknowledged);
     workspace.bind(flowUrl,message.title);
@@ -582,20 +579,14 @@ function waiting() {
   clearTimeout(clickTimer);stopGlide();subflowRevision=0;
   viewport.update(null);
   explorer.update('',null);
-  const saved=refreshPending?.doc===boundDocument && refreshPending?.url===flowUrl?refreshPending:null;
   if(refreshPending){clearTimeout(refreshPending.timer);refreshPending=null;}
-  if(!suspended && boundDocument && flowUrl && workspace.pause()) {
-    suspended={doc:boundDocument,url:flowUrl,saved,timer:setTimeout(()=>endSuspension(true),saved?45000:10000)};
-    if(build) finishBuild(build.request,'unknown');
-  }
+  if(build)finishBuild(build.request,'unknown');
   lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
   adminPanel.invalidate();
-  if(!suspended) workspace.bind('', '');
+  workspace.bind('', '');
   resumeHint.hidden=true;
-  if(content.firstElementChild?.getAttribute('role')==='status') return;
-  const brand=document.createElement('strong');brand.textContent='Floky';toolbar.replaceChildren(brand);
-  const note=document.createElement('p');note.setAttribute('role','status');note.textContent=chrome.i18n.getMessage('panelWaiting');
-  content.replaceChildren(note);
+  workspace.toolbar();
+  if(!content.querySelector('.fk-empty-state'))workspace.empty(true);
 }
 let lastPane,pan,glideFrame=0;
 const viewport=globalThis.flokyDiagramViewport(host,ui);
@@ -738,6 +729,13 @@ ui.addEventListener('input',event=>{
   if(event.target.matches('input[role=combobox]')) port?.postMessage({type:'input',control:event.target.flokyControl,value:event.target.value,revision:++revision});
 });
 ui.addEventListener('keydown',event=>{
+  if(event.target.closest('header,.fk-field-tools') && !event.defaultPrevented && !event.isComposing &&
+      !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey){
+    const key=globalThis.flowKeysShortcuts.eventKey(event);
+    const tool=Array.from(ui.querySelectorAll('.fk-field-tools:not([hidden]) button:enabled'))
+      .find(button=>button.getAttribute('aria-keyshortcuts')===key);
+    if(tool){event.preventDefault();if(!event.repeat)tool.click();return;}
+  }
   const card=event.target.closest('.fk-node');
   if(card && !event.defaultPrevented && !event.isComposing && event.keyCode!==229 &&
       !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&

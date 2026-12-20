@@ -103,3 +103,29 @@ test('Manual-review path retains fallthrough into a closure outside ELSEIF',()=>
   assert.equal(check(p,r).verdict,'PASS');
   assert.equal(check(p,{when:['verifyFailed'],ordered:['error'],never:['close']}).verdict,'PASS');
 });
+test('Direct trigger updates, unknown targets and error logs preceding failure',()=>{
+  const p=typed([read(),sub(2,0,request()),logic(3,0,'IF',condition(2,'verification_passed')),
+    action(4,3,'log',input('log_level','error')),
+    action(5,3,'update',input('table_name',req),ref('record','trigger','current'),input('values','state=closed'))]);
+  const r={when:['verifyFailed'],ordered:['error'],never:['close']};
+  assert.equal(check(p,r).verdict,'FAIL');
+  p.steps.at(-1).inputs[1].refs[0].from='?';
+  assert.equal(check(p,r).verdict,'INCONCLUSIVE');
+  p.steps.pop();
+  p.steps.splice(1,0,action(6,0,'log',input('log_level','error')));
+  p.steps.pop();
+  assert.equal(check(p,r).verdict,'FAIL');
+});
+test('Missing lookup, bounded results and a truncated full-list request',()=>{
+  const p=sample();
+  const list=p.steps[4];
+  p.steps=p.steps.slice(0,6).concat(action(7,6,'log'));
+  const r={when:['lockAcquired'],ordered:['listMatching','eachOnce']};
+  assert.equal(check(p,r).verdict,'PASS');
+  list.inputs.push({key:'max_results',refs:[],limit:1});
+  assert.deepEqual([...new Set(V.simulate(p).traces.map(t=>t.count))],[undefined,0,1]);
+  assert.equal(check(p,r).verdict,'INCONCLUSIVE');
+  list.inputs.pop();
+  p.steps.splice(4,0,sub(20,0),logic(21,0,'IF',condition(20,'skip')),logic(22,21,'END'));
+  assert.equal(check(p,r).verdict,'FAIL');
+});

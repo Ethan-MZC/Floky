@@ -76,6 +76,31 @@ globalThis.flokyFlowReview=(()=>{
     return report;
   }
 
+  // Studio may show a trigger even when the V2 trigger query returns no row.
+  // Only the read-only map may use this start point. Preserve all saved-step
+  // checks and leave the entry condition unknown, including for path sampling.
+  function analyzeMap(tree,saved) {
+    // A still-mounted older Studio renderer may use the lane number for
+    // both cards. Repair only this exact pair, never renumber by position.
+    if(Array.isArray(tree) && saved?.steps?.some(r=>r.laneOrder)){
+      const rows=new Map(saved.steps.map(r=>[r.id,r])),cards=new Map(tree.map(n=>[n.id,n]));
+      tree=tree.map(n=>{
+        const item=rows.get(n.instance);
+        if(!item?.laneOrder)return n;
+        const lane=cards.get(n.parent),outer=cards.get(lane?.parent);
+        check(outer?.kind==='parallel' && lane?.kind==='logic' && lane.instance===item.parent &&
+          lane.number===item.laneOrder && item.order===item.laneOrder+1 && rows.get(lane.instance)?.parent===outer.instance,'reviewNumbers',n.number,item.order);
+        return n.number===item.laneOrder?{...n,number:item.order}:n;
+      });
+    }
+    if(saved?.trigger!==null || !saved.flow || !saved.steps?.length ||
+       !saved.steps.every(row=>row.record) || !Array.isArray(tree) ||
+       tree.filter(n=>n.kind==='trigger').length!==1)return analyze(tree,saved);
+    const report=analyze(tree,{...saved,trigger:{screenOnly:true,partial:true,filter:null}});
+    report.identifiable=false;
+    return report;
+  }
+
   function compare(before,after) {
     if(!sameDocument(before,after) || !before.identifiable || !after.identifiable) return null;
     const changes=[];
@@ -117,5 +142,5 @@ globalThis.flokyFlowReview=(()=>{
     }
     return changes;
   }
-  return {analyze,compare};
+  return {analyze,analyzeMap,compare};
 })();

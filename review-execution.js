@@ -24,13 +24,14 @@ globalThis.flokyReviewExecution=(()=>{
     const unverified=[],facts={...execution.facts};
     let derived=false;
     if(model.filter!==undefined) unverified.push(report.trigger);
-    const key=tests=>JSON.stringify(tests.map(t=>[t.field,t.op,t.value]).sort());
+    const key=tests=>JSON.stringify(tests.map(t=>[t.field,t.op,t.value,t.field==='approval_state'?t.source:null]).sort());
     for(const row of model.items) {
       if(!['if','elseif'].includes(row.step.kind)) continue;
       const seen=observed.get(row.id)?.conditions;
-      if(!row.tests?.length || !seen?.length ||
+      const expected=row.tests || globalThis.flokyVerification?.condition(report,row);
+      if(!expected?.length || !seen?.length ||
          seen.some(t=>t.source==='Created_1' && !report.trigger?.created)) unverified.push(row);
-      else if(key(row.tests)!==key(seen)) throw Error('runConditionChanged');
+      else if(key(expected)!==key(seen)) throw Error('runConditionChanged');
       else if(!row.inLoop) {
         const fact=observed.get(row.id)?.guardFact;
         if(!fact || seen.length!==1 || fact.field!==seen[0].field) continue;

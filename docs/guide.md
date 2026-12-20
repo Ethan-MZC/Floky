@@ -92,19 +92,25 @@ The first expansion reads saved call references and the selected definition thro
 
 ### Review a saved flow
 
-In **Chat**, try “Check that only P1 incidents email the assignee or, if unassigned, the group manager. Always log.” You can also prefix a goal with `/check`. Floky reads the saved definition and uses the connected model to draft rules. Choose **Open review** to confirm the interpretation before checking any case. With AI disconnected, you can select a rule manually. A log on a route only means the step is reachable. Check its message before relying on its contents.
+On a regular web page, Floky opens a panel with PDI instructions. In Workflow Studio, open the Flow and select Floky. **Verify** opens the saved design directly. **Find fields** (F) and **Add step** (N) remain available above the diagram and checks when Studio supports them.
 
 Press `/` on the diagram, type a step number, then press Enter twice to locate and open it. Press F to search fields, select a field and press Enter. If Chrome keeps focus in the sidebar on Windows, press Ctrl+F6 for Studio. Use Tab to reach **Done** and press Enter. Press R on the diagram to recheck and review changes.
 
-Open **Diagram** in Chrome’s side panel. Select the check mark beside it in the header (**Flow review**) or press **V**. The first scan reads the saved definition. Save pending edits in Studio before scanning. Choose a task from the list to see its details. Switch to **Diagram** to return to the canvas.
+Save any pending edits in Studio before checking. You can also press **V** from the diagram.
 
-1. **Check a business rule** accepts a short English or Korean requirement for an Incident, Change Request or Requested Item. **Ask AI** (Ctrl+Enter) sends your text separately from chat and Studio tools. Name the table explicitly for non-Incident requests and omit personal information. If a question appears, add the missing detail and ask again. Check the proposed rules carefully, including any prohibition outside a priority. **Confirm and verify** rechecks the saved definition before local verification. The same confirmation applies to a chat request. Codex requires a Helper with Requirement IR 1.0.
+**Flow map** starts with local groups. Select **Verify** to read the saved structure. On a visible read-only board, Floky briefly opens supported cards to inspect conditions, assignments, loop exits and predicate warnings. It restores the original card and scroll position unless you take over. To retry, use **Check Studio** when offered or **R** to rescan. Editable cards stay untouched.
+
+Expand **Fields** for a step-by-step list. The local reader checks direct columns from supported filters and field mappings against the instance dictionary, including parent tables. A Studio warning comes from the predicate row itself. A missing dictionary entry can reflect visibility restrictions. Access errors, dynamic names, unsupported formats and uninspected columns cannot establish validity. The field counts cover only identified columns. Choose the step number to inspect it.
+
+Choose a route or select a branch. **Play** follows the original cards without executing the Flow. Runtime choices remain conditional. **Show unknown** reveals unresolved samples. A warning icon marks routes that visit flagged fields. Expand the branch evidence for affected step numbers. A loop preview covers at most one iteration. Up to 24 paths are shown. Absence from this list does not establish impossibility.
+
+**Name groups and paths** works with a direct provider or a connected Codex Helper with Map IR 1.1. It sends ordered blocks, standard lifecycle categories, joins, schema warning flags and sampled control paths for group titles, branch explanations and a situation → action name for each representative path. Hover over the path selector to review the original decisions and a supporting step. Rechecking clears the generated labels. Open **Summary** for the overview, then expand a group for its purpose. Check the original steps behind each suggestion. If the Helper is offline, the local map still works. See [privacy details](../PRIVACY.md).
+
+1. **Check a business rule** lets you select conditions and actions locally. Verify recipients and exclusions before confirming a rule.
 
    Select a rule to highlight the corresponding case. A missing recipient reference or unreadable step can leave a rule inconclusive. **Advanced** shows the rule JSON, local graph, cases and evidence. **Explain with AI** sends a limited summary on request. Save your changes and press R in the review to compare results with the last check. Closing the review clears the confirmed rules.
 
    For approval policies, distinguish requesting approval from the approval outcome. A single identified approval can drive follow-up checks. Only an explicit integer `u_amount_krw` field can supply a won threshold. For time limits, specify elapsed minutes from flow start. Business calendars, approval quorums and inferred payment mappings are unsupported. Zurich references in the panel are general guidance. The instance release may differ.
-
-   For a saved custom table (`x_` or `u_`), connect an updated Codex Helper and use `/check`. Identify the numbered step and boolean output, or describe a supported fork-upgrade action. Confirm the proposed rules before checking. The local engine follows saved branches, a single For Each with zero to three items, and lock calls by reference. An unresolved item binding is reported separately from the result under an explicit assumption. The optional evidence JSON contains local table and field names. Keep it private. See the [DVT verification report](verification/dvt-workflow-20261218.md) for boundaries and examples.
 
    **Set manually** works offline with a single rule and an optional common log. Choose **Check rule**. This mode also supports checking a live example or comparing a rule with one test run.
 
@@ -128,22 +134,13 @@ Review only reads from the current instance using the signed-in session. It chec
 
 The reader uses [ServiceNow flow context and reporting data](https://www.servicenow.com/docs/r/build-workflows/workflow-studio/flow-reporting.html). The step reader follows the [ProcessFlow operations response shape](https://github.com/sonisoft-cnanda/now-sdk-ext-core/blob/main/src/sn/flow/FlowModels.ts). Compatibility of that endpoint has been tested with mocked responses only. Permissions, retention, missing report data or incompatible versions can prevent comparison. Report inputs and error strings remain in the Studio document. The panel receives only the identifiers, states, limited trigger facts, recipient category and fingerprints needed to compare.
 
-### Chat and annotation preview
+### Edit a step
 
-Click **Chat** beside **Settings**. Confirm the Flow name in the composer and choose **Flow review** in the header to inspect the saved steps without sending your draft. Open **+** for **Flow summary**, **Selected step**, **Write annotation** or a sample check. Press **Esc** to close the menu. You can also type a step number such as **#37**. Press **Enter** to send or **Shift+Enter** for a new line. Switching Flows switches the local conversation and draft.
-
-Local and Codex replies display Markdown headings, emphasis, lists, quotes, tables, links and code. Scroll sideways inside a wide table or code block. **Copy code** copies just the code, including indentation. Prompts and change previews keep their original text. The [bundled Markdown parser](../vendor/markdown-it/README.md) runs in the sidebar. HTML stays visible as text, images show their alternative text, and HTTP and HTTPS links open in a new tab when clicked.
-
-In the development build, enter the exact step name to see its parent, branch and annotation. For duplicate names, compare the step numbers and branches, then select the intended step on the board or diagram. Steps inside saved Subflow previews are excluded.
-
-1. Select the step, open Chat, choose **+ → Write annotation** and type a single line. You can also send `Annotation: Check the on-call rotation` or `주석: 야간 온콜 확인`.
-2. Compare the current text with the editable draft. **Cancel** or **Esc** returns the draft to the composer. Changing the selection or the original annotation expires the preview.
-3. Choose **Fill in Studio**. If the step needs an annotation field, Floky tries its Add Annotation button. When the field is unavailable or read-only, check the step in Studio and retry from Chat.
-4. Review the text in Studio and press **Enter** there to save. The panel checks the field value immediately after filling it. Verify persistence in Studio after reloading the draft.
+Select a step in Studio. Use **Find fields** (F) to edit inputs, or press **A** to annotate a supported step. **Add step** (N) opens the insertion controls. The header’s window icon switches to the floating view.
 
 ### Choose an AI connection
 
-Select a logo beside **Connect AI** in Chat to open its settings. **Connect AI** or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
+The arrow beside **Connect Codex** (labeled **Connect AI**) or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
 
 1. Choose Gemini, Claude, Ollama, LM Studio, OpenAI API or another OpenAI-compatible server. For a custom server, use a base URL ending in `/v1`. HTTPS is required except on localhost and 127.0.0.1.
 2. Enter the provider’s key in the key field only. Local servers can use an empty key. Choose a suggested model, select **Enter model ID**, or click **Load models** to query the server. Chrome may request access to that host. This lookup sends no chat or Flow data. Availability and generation permissions can differ even for listed models.
@@ -151,27 +148,22 @@ Select a logo beside **Connect AI** in Chat to open its settings. **Connect AI**
 
 Model discovery uses the [Gemini models API](https://ai.google.dev/api/models), [Claude models API](https://platform.claude.com/docs/en/api/models/list) or the server’s [OpenAI-compatible models endpoint](https://platform.openai.com/docs/api-reference/models/list).
 
-A direct connection uses text only. It cannot change Studio. For proposed edits, choose Codex with the Helper or connect an external MCP client. Use **Connection settings → End this chat and choose another AI** to switch. The new model starts with an empty conversation.
+4. Open **Verify**, select the connected provider, read the data notice and choose **Name groups and paths**. A model that passes the short connection test may still be unable to return a valid map. Floky validates the output locally and never retries on another service.
+5. To change providers, click the current provider name or the diagram’s **AI** button, then **Switch AI**. This ends the previous connection, cancels any pending naming request and clears its labels. Choose a provider and model again.
 
-### Chat with Codex in the sidebar
+Claude uses an Anthropic API key in the sidebar. An external MCP client can independently use the Helper to inspect the paired Flow. Pairing does not log the sidebar into that client. Direct connections cannot change Studio. Use only services authorized for your workflow data.
 
-Install the [Floky helper](../mcp/README.md) for your computer. In Windows, use **Chat → Setup guide** to copy your Chrome extension ID for `Install.cmd`.
+### Connect Codex for Flow analysis
 
-Open **Chat → Connect AI → Sign in with ChatGPT**. Review the account notice and finish signing in on the official OpenAI page in a separate window. Keep the Studio tab and sidebar open. Signing in can change the Codex account used on this computer. To keep using an existing sign-in, choose **Connect AI → Connect Codex**.
+Install the [Floky helper](../mcp/README.md) for your computer. In Windows, use **Connect AI → Setup guide** to copy your Chrome extension ID for `Install.cmd`.
 
-Open **Chat → Connection settings** to see sign-in status, select a model and reasoning level, adjust permissions or disconnect. Closing settings keeps the connection open. Try “Summarize this Flow, then propose a Log at the end with the message Test log.” Review the proposed change. Approving or canceling returns the result to Codex in the same conversation. **Stop response** stops the current reply. It cannot reverse an approved edit.
+Open **Connect AI → Sign in with ChatGPT**. Review the account notice and finish signing in on the official OpenAI page in a separate window. Keep the Studio tab and sidebar open. Signing in can change the Codex account used on this computer. To keep using an existing sign-in, click **Connect Codex** beside the Flow name or in **Verify → Codex**. Chrome may prompt for permission to communicate with the local Helper on first use.
 
-Messages and requested Flow details can go to your model provider. Local chat history and the unfinished local draft stay separate. **Disconnect** restores local chat. Switching editors closes the Codex conversation. After creating a Flow, check **Chat → Connection settings** and reconnect if needed to inspect the new draft.
-
-### Describe the result you want
-
-With automatic action discovery enabled, try “When someone reports an incident, find an existing ticket.” Floky checks the installed actions and their inputs. If both lookup options are available, you can specify one match or all matches. Choosing a scope sends a follow-up message. It leaves the draft unchanged.
-
-For a supported batch, review the current and proposed paths, highlighted steps and input values. Approval lets Floky edit the draft and check the saved steps. Continue in the same conversation after the response. A short interruption in the same editor can recover for up to ten seconds. If a review expires or the result is uncertain, inspect Studio before proposing another change.
+Choose a model and reasoning level as soon as the connection opens. Collapse or reopen these controls with the connected provider button. Catalog sharing is off by default and available under **Connection settings**. In **Verify**, use **Codex → Name groups and paths**. A path label such as “Not approved → Email assignee” describes a predicted branch and its action. Playback never runs the Flow.
 
 ### Read the selected step from your agent
 
-The development build for Windows and macOS supports an optional [local MCP server and bridge](../mcp/README.md). After setup, open **Chat → Connect MCP → Connect this Flow**. Ask your agent to call `get_flow`. Enter the code shown by that agent in the sidebar and choose **Allow reads and proposals**. Retry the request with the diagram open.
+The development build for Windows and macOS supports an optional [local MCP server and bridge](../mcp/README.md). After setup, open **Connect AI → Connect MCP → Connect this Flow**. Ask your agent to call `get_flow`. Enter the code shown by that agent in the sidebar and choose **Allow reads and proposals**. Retry the request with the diagram open.
 
 The agent can read the selected step and its parent path, or ask for the diagram outline. Step names and branches can contain sensitive information. Your agent may send these details to its cloud provider. **Disconnect** ends access. Switching to another Flow requires a fresh connection.
 

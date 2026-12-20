@@ -2,25 +2,21 @@
 
 Floky (formerly Flow Keys) is a Chrome extension for reviewing and editing flows in ServiceNow Workflow Studio. Follow the live diagram beside the board, trace data to its source, and use the keyboard to find and edit a step.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.28.1 release notes](docs/releases/0.28.1.md) · [Roadmap](ROADMAP.md) · [MCP architecture proposal](docs/mcp-architecture.md)
+[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.29.0 release notes](docs/releases/0.29.0.md) · [Roadmap](ROADMAP.md) · [Archive](old/README.md) · [MCP architecture proposal](docs/mcp-architecture.md)
 
-## New in 0.28.1
+## New in 0.29.0
 
-Describe an outcome in chat, compare matching options and review highlighted changes. Keep the conversation open across brief interruptions in the same editor.
+Verify now reads supported Studio conditions automatically, checks referenced fields against instance metadata and lets your selected AI provider name business phases and paths. Use **Switch AI** in the connection panel to change providers.
 
-## Review a saved flow · development preview
+## Review a saved flow
 
-Open a saved draft in Studio, including one made by an AI agent. In the sidebar diagram, choose **Flow review** in the header or press **V** with the diagram focused. Follow a data pill from its source to the step using it, inspect warnings, and press **Enter** to open the step in Studio. Save your edits there and press **R** in the review to compare against the first scan.
+Open a saved Flow in Workflow Studio and select **Verify** in the sidebar. On a read-only board, Floky automatically opens supported condition and assignment cards, checks field definitions and restores the previous card. Interacting with the canvas stops card inspection. Use **R** to recheck after saving or switching to the read-only view.
 
-In **Chat**, start a request with `/check` to compare your goal with the saved draft. **Connect AI** supports direct text chat and rule checks with Gemini, Claude, Ollama, LM Studio, the OpenAI API and compatible servers. See [Choose an AI connection](docs/guide.md#choose-an-ai-connection) for permissions, key handling and provider switching.
+- **Flow map** shows local groups, branch conditions, data sources and convergence points. Select a number to locate the original step. **Play** follows a representative path in Studio without executing it. A scripted result may lead to several conditional previews.
+- **Fields** links each checked column to its step. A Studio warning and an empty dictionary lookup are shown separately. Restricted metadata may be unavailable. Warnings on a path require review before relying on that preview.
+- **Verify → your connected provider → Name groups and paths** requests business phase titles and explanations. Floky sends a limited structural description with standard lifecycle categories, warning flags and up to 24 sampled paths. It checks coverage, ordering and step references locally. A model response cannot change branch choices.
 
-In **Goal**, try “Email the assignee only for P1. If unassigned, email the group manager. Always log.” Choose **Ask AI** (Ctrl+Enter), review the separate conditions and recipients, then **Confirm and verify**. Add answers to any clarification questions and ask again. Select a result to inspect its path. Save a change and press **R** to check the same confirmed rules locally. **Explain with AI** sends a short summary of static evidence only when selected.
-
-**Runs** compares confirmed rules with one completed Studio test. The static result stays separate. For an elapsed-time requirement, specify the number of minutes from flow start. Missing timestamps, indirect recipients and unresolved steps can leave a result inconclusive.
-
-Without a model, use **Set manually** for a single rule and optional common log. This mode also supports **Read incidents**. No check launches a Flow. See the [verification design and limits](docs/verification/architecture.md) and the [development instance checks](docs/verification/pdi-checks.md).
-
-[Review guide and limits](docs/guide.md#review-a-saved-flow) · The local checks use the current ServiceNow session. AI interpretation is optional.
+See the [guide](docs/guide.md), [analysis limits](docs/verification/long-flow-engine.md) and [privacy policy](PRIVACY.md). The [local Helper](mcp/README.md) is optional for local checks and required for Codex.
 
 ## Sidebar explorer
 
@@ -40,10 +36,8 @@ Open a card’s corner arrow to inspect its inputs. **Table** shows the display 
 
 Use the view icon in the Floky header to open Chrome’s side panel alongside Workflow Studio. The sidebar follows the active Flow when you switch Studio tabs.
 
-| Inspect a step’s inputs | Ask about the current Flow |
-| --- | --- |
-| <img src="docs/images/sidebar-inputs.png" alt="Step inputs for Ask For Approval in a narrow sidebar, with each field name above its current value" width="260"> | <img src="docs/images/sidebar-chat.png" alt="Floky chat showing the active Flow, summary and selected-step prompts, and a message box" width="260"> |
-| Open a step’s properties in Studio to see **Step inputs** update as you edit. Widen the sidebar to compare names and values in two columns. Press **F** on the step to search by name or value. | Click the **Chat** bubble beside **Settings**. Choose **Flow summary** or **Selected step**, or enter a number such as **#37** to read the step’s branch and annotation. Each Flow keeps its own conversation and draft during the sidebar session. |
+<img src="docs/images/sidebar-inputs.png" alt="Step inputs" width="260">
+Open a step’s properties in Studio to see **Step inputs** update as you edit. Choose **Find fields** (F) or **Add step** (N) at the top of the sidebar. The controls follow Studio’s current selection and shortcut settings.
 
 In **Flow diagram**, select a step inside a folded branch to reveal its path on the board. Press **Enter** to open its properties. Selecting a step on the board also brings its card into view. [Diagram and keyboard guide](docs/guide.md)
 
@@ -67,11 +61,9 @@ For example, in the PDI test flow, step **37** is an approval notification under
 
 Click a diagram card, then press **Enter** to open that step’s Studio properties. The sidebar forwards Enter to the selected step, including while Studio unfolds its path. The corner arrow opens the same properties in one click.
 
-The same header stays visible in Chat and Diagram. The check mark beside Diagram opens **Flow review**. From Chat it checks the saved steps locally and keeps your draft. From Diagram it opens the inspection results. The composer shows the active Flow. Choose **+** for quick actions or a provider logo to select a model. **Load models** requests the list from the selected provider.
+The [Lucide](https://lucide.dev/icons/) toolbar contains settings, floating window, diagram, verification and close. Outside ServiceNow, opening Floky shows how to reach a PDI. In Studio, open a Flow to enable the controls.
 
-**Development build** · Enter an exact step name to find matching steps. Select a step and type `Annotation: Check the on-call rotation` to review a change. **Fill in Studio** places the text in that step’s annotation field. Press Enter there to save. See the [chat guide](docs/guide.md#chat-and-annotation-preview) and [MCP and voice plan](docs/mcp-voice-plan.md).
-
-**Windows and macOS preview** · Open **Chat → Connect AI → Setup guide** to download [one local Helper](mcp/README.md) for Codex, external MCP and the ServiceNow SDK. Check the suggested Windows x64, Apple Silicon or Intel Mac package before downloading. Choose **Chat → Connect AI → Connect Codex** for a Flow-specific conversation in the sidebar, or **Chat → Connect AI → Connect MCP** to work from an external agent. Sign in with ChatGPT if prompted by Codex. Choose a model and reasoning level before sending a message. Try adding a Global Log or building an inactive Incident Created draft with a Priority condition and Log in English Studio. Review each proposal in Floky. Your agent may send messages and shared labels to its model provider.
+**Windows and macOS preview** · Open **Connect AI → Setup guide** for the [local Helper](mcp/README.md). Choose **Codex** for built-in analysis through the Helper or **Connect MCP** for an external agent. Direct AI services work without the Helper. Select **SDK** for the admin preview on an eligible development draft.
 
 <img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
 

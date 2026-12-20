@@ -409,6 +409,16 @@ test('Review wording uses an isolated structured turn and cannot read or change 
   assert.deepEqual(frames.at(-1).params.outputSchema,globalThis.flokyContract.workflowSchema);
   assert.deepEqual(frames.at(-1).params.input,[{type:'text',text:'Check step 3'}]);
   event({method:'turn/completed',params:{threadId:'custom',turn:{id:'turn',status:'completed'}}});
+  assert.equal(seen[0].mapIR,'1.1');
+  replies['thread/start'].thread={id:'map'};
+  const outline=JSON.stringify({blocks:Array(32).fill([{kind:'action',step:2}])});
+  await client.handle({type:'agentGoal',map:true,request:randomUUID(),text:outline});
+  const mapConfig=frames.filter(f=>f.method==='thread/start').at(-1).params;
+  assert.deepEqual(mapConfig.dynamicTools,[]);
+  assert.equal(mapConfig.developerInstructions,globalThis.flokyContract.mapInstructions);
+  assert.deepEqual(frames.at(-1).params.outputSchema,globalThis.flokyContract.mapSchema);
+  assert.deepEqual(frames.at(-1).params.input,[{type:'text',text:outline}]);
+  event({method:'turn/completed',params:{threadId:'map',turn:{id:'turn',status:'completed'}}});
   await client.handle({type:'agentAsk',request:randomUUID(),text:'continue'});
   assert.equal(frames.at(-1).params.threadId,'thread');
   assert.equal(frames.at(-1).params.outputSchema,undefined);

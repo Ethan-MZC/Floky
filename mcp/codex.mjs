@@ -259,6 +259,7 @@ export async function connectCodex({app,post,fail,cwd}) {
     }
     const goal=frame.type==='agentGoal',explain=goal && frame.explain===true;
     const workflow=goal && !explain && frame.workflow===true;
+    const map=goal && !explain && !workflow && frame.map===true;
     if(frame.type!=='agentAsk' && !goal) {
       try {return tools.reply(frame);}
       catch {
@@ -268,7 +269,7 @@ export async function connectCodex({app,post,fail,cwd}) {
       }
     }
     if(turn || !/^[0-9a-f-]{36}$/.test(frame.request) || typeof frame.text!=='string' ||
-        !frame.text.trim() || frame.text.length>(explain?6000:goal?400:2000)) return fatal();
+        !frame.text.trim() || frame.text.length>(map?32000:explain?6000:goal?400:2000)) return fatal();
     const params={threadId:thread,environments:[],input:[{type:'text',text:frame.text}]};
     if(frame.model!==undefined || frame.effort!==undefined) {
       const selected=models.find(item=>item.model===frame.model);
@@ -282,11 +283,11 @@ export async function connectCodex({app,post,fail,cwd}) {
     const active=turn={request:frame.request,goal,thread:goal?null:thread,length:0,items:new Set(),
       timeout:setTimeout(()=>fatal(),goal?90000:540000)};
     if(goal) {
-      const fresh=await openThread(true,explain,workflow);
+      const fresh=await openThread(true,explain,workflow,map);
       if(closed || turn!==active) return;
       if(!fresh.thread.id || fresh.thread.id===thread) return fatal('agentScope');
       active.thread=params.threadId=fresh.thread.id;
-      params.outputSchema=workflow?contract.workflowSchema:explain?contract.explanation:contract.schema;
+      params.outputSchema=map?contract.mapSchema:workflow?contract.workflowSchema:explain?contract.explanation:contract.schema;
       if(active.stopping) {
         clearTimeout(active.timeout);turn=null;
         emit({type:'agentEnd',request:active.request,state:'stopped'});return;
@@ -318,11 +319,11 @@ export async function connectCodex({app,post,fail,cwd}) {
     } while(seen.size<8 && found.size<200);
     return [...found.values()].slice(0,200);
   }
-  async function openThread(goal,explain=false,workflow=false) {
+  async function openThread(goal,explain=false,workflow=false,map=false) {
     const settings=await rpc('config/read',{includeLayers:false});
     const mcpServers=Object.fromEntries(Object.keys(settings.config.mcp_servers || {}).map(k=>[k,{enabled:false}]));
     const started=await rpc('thread/start',{cwd,ephemeral:true,environments:[],sandbox:'read-only',
-      approvalPolicy:'never',developerInstructions:goal?(workflow?contract.workflowInstructions:explain?contract.explainInstructions:contract.instructions):instructions,dynamicTools:goal?[]:tools.definitions.map(sidebarDefinition),
+      approvalPolicy:'never',developerInstructions:goal?(map?contract.mapInstructions:workflow?contract.workflowInstructions:explain?contract.explainInstructions:contract.instructions):instructions,dynamicTools:goal?[]:tools.definitions.map(sidebarDefinition),
       config:{mcp_servers:mcpServers,web_search:'disabled',project_doc_max_bytes:0}});
     const inventory=await rpc('mcpServerStatus/list',{threadId:started.thread.id,detail:'toolsAndAuthOnly'});
     if(inventory.data.some(s=>Object.keys(s.tools || {}).length) || inventory.nextCursor) throw Error('agentScope');
@@ -338,7 +339,7 @@ export async function connectCodex({app,post,fail,cwd}) {
     const preferred=models.find(m=>m.model===started.model) || models.find(m=>m.isDefault);
     const effort=preferred?.model===started.model && preferred?.efforts.includes(started.reasoningEffort)
       ?started.reasoningEffort:preferred?.defaultEffort;
-    emit({type:'agentReady',models,model:preferred?.model,effort,chatgpt,canSignIn:true,discovery:true,goalReview:true,requirementIR:'1.0',workflowIR:'1.0'});
+    emit({type:'agentReady',models,model:preferred?.model,effort,chatgpt,canSignIn:true,discovery:true,goalReview:true,requirementIR:'1.0',workflowIR:'1.0',mapIR:'1.1'});
   }
   try {
     tools=await panelTools(emit);
