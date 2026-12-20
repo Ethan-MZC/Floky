@@ -1,105 +1,98 @@
 # Floky
 
-Floky (formerly Flow Keys) is a Chrome extension for reviewing and editing flows in ServiceNow Workflow Studio. Follow the live diagram beside the board, trace data to its source, and use the keyboard to find and edit a step.
+**Verify saved flows, navigate the live diagram and edit steps from the keyboard in ServiceNow Workflow Studio.** Floky is a Chrome extension, formerly Flow Keys. You can follow a branch without running the flow, jump to the original action and check what changed after you save.
 
-[Download the latest release](https://github.com/Ethan-MZC/Floky/releases/latest) · [Keyboard guide](docs/guide.md#keyboard-guide) · [Changelog](CHANGELOG.md) · [0.29.0 release notes](docs/releases/0.29.0.md) · [Roadmap](ROADMAP.md) · [Archive](old/README.md) · [MCP architecture proposal](docs/mcp-architecture.md)
+[Download Floky](https://github.com/Ethan-MZC/Floky/releases/latest) · [Install](#install-and-activate) · [Keyboard shortcuts](#edit-a-flow-with-the-keyboard) · [Full guide](docs/guide.md) · [Privacy](PRIVACY.md)
 
-## New in 0.29.0
+## Verify a saved flow
 
-Verify now reads supported Studio conditions automatically, checks referenced fields against instance metadata and lets your selected AI provider name business phases and paths. Use **Switch AI** in the connection panel to change providers.
+**Can a rejected request still reach Send Email?** Open the sidebar, choose **Verify** and select **Not approved → Email assignee** in this example. Press **Play** to follow the highlighted steps in Studio. At **#3**, the approval decision sends the request down the right branch. Both branches meet again at **#8**, before the flow checks for an assignee.
 
-## Review a saved flow
+<img src="docs/images/walkthrough/playback.png" width="800" alt="Flow map paused at step 3 on the Not approved path to Email assignee. Both branches rejoin at step 8.">
 
-Open a saved Flow in Workflow Studio and select **Verify** in the sidebar. On a read-only board, Floky automatically opens supported condition and assignment cards, checks field definitions and restores the previous card. Interacting with the canvas stops card inspection. Use **R** to recheck after saving or switching to the read-only view.
+**Why did the state change twice?** Open **Find problems**. Step **#6** sets the state to `rejected`. Step **#8** writes `closed` to the same field. Choose **View path** to inspect the sequence or **Show on diagram** to locate it. If a rejection should stay visible, review the condition around **#8** before changing the email.
 
-- **Flow map** shows local groups, branch conditions, data sources and convergence points. Select a number to locate the original step. **Play** follows a representative path in Studio without executing it. A scripted result may lead to several conditional previews.
-- **Fields** links each checked column to its step. A Studio warning and an empty dictionary lookup are shown separately. Restricted metadata may be unavailable. Warnings on a path require review before relying on that preview.
-- **Verify → your connected provider → Name groups and paths** requests business phase titles and explanations. Floky sends a limited structural description with standard lifecycle categories, warning flags and up to 24 sampled paths. It checks coverage, ordering and step references locally. A model response cannot change branch choices.
+| Find the two writes | See where the branches rejoin |
+| --- | --- |
+| ![Find problems links the successive state changes at steps 6 and 8](docs/images/walkthrough/checks.png) | ![The diagram shows step 6 inside Else and step 8 after both branches](docs/images/walkthrough/diagram.png) |
 
-See the [guide](docs/guide.md), [analysis limits](docs/verification/long-flow-engine.md) and [privacy policy](PRIVACY.md). The [local Helper](mcp/README.md) is optional for local checks and required for Codex.
+The screenshots use synthetic Incident data and a test editor. Playback previews the saved definition without sending mail or updating records. Floky samples up to 24 paths and one loop iteration. Scripts, runtime values and restricted fields can leave a path unresolved. [What verification covers](docs/guide.md#what-the-preview-can-verify)
 
-## Sidebar explorer
+## Edit a flow with the keyboard
 
-Search by step number, name or annotation. Use **Outline** to browse the draft or **Selected path** to read the decisions that lead to a step. When one branch exits the loop, selecting the next step highlights the branch that continues.
+Suppose the email is intentional but its subject is too vague. Open an editable draft and try this sequence.
 
-Use **Subflow calls** to browse saved steps and **Data pills** to trace a resolved input to its source.
+1. In **Flow diagram**, press `/`, type `#10` and press `Enter` to locate **Send Email**. Press `Enter` again to open its properties. You can also select the action directly in Studio.
+2. With the step selected, press `F` and type `Incident`. Search matches field names and current values. Press `↓` twice to highlight **Subject** in this example. The matching input gets a green outline.
+3. Press `Enter`, select the old text and type `Incident approval decision`. The floating window follows the value as you type. Press `F2` to search for another field or `Esc` to return to the results.
+4. Press `Ctrl+Enter` on Windows or `⌘+Enter` on macOS to finish the step. **Save in Studio**, return to **Verify** and press `R`. Open **Review changes** to compare with the first scan in this review.
 
-## Diagram navigation
+<img src="docs/images/walkthrough/keyboard.png" width="850" alt="Floky finds three fields containing Incident and highlights Subject in the Send Email form beside the keyboard commands.">
 
-The diagram opens with the first or selected card horizontally centered. Select a step on the Studio board to center its card, even in an outer branch. Resizing the sidebar also recenters the selection.
+[See the edited subject](docs/images/walkthrough/edited.png) · [More field search examples](docs/guide.md#edit-several-fields-in-one-action)
 
-Double-click a **Subflow** card to unfold its saved steps to the right. Click an internal Action or If card to inspect saved inputs and conditions. Each nested Subflow opens in another column. Use the numbered tabs or click an open call in Studio to move between previews. **Refresh** updates all open calls to the selected Subflow.
+| While working in Studio | Default keys |
+| --- | --- |
+| Move between steps, stages and insertion points | `↑` / `↓` |
+| Add an Action, Flow Logic or Subflow | `N`, choose a position, `Enter`, then `←` / `→` to choose the type |
+| Find a field or data pill picker | `F` on a step, `F2` while typing |
+| Duplicate an action or edit its annotation | `D` / `A` on supported actions |
+| Finish or cancel the selected step | `E` / `C` when the command is available |
+| Open the delete confirmation | `X` |
+| Toggle the diagram while typing | `Alt+Shift+G` or `Option+Shift+G` |
+| Open Verify from the diagram or recheck a saved flow | `V` / `R` |
 
-Open a card’s corner arrow to inspect its inputs. **Table** shows the display name and table identifier, such as `Task SLA [task_sla]`. **Conditions** shows the field, operator and value, such as `Has breached is true`. A condition that uses a data pill shows its available path. **Create Record** lists each mapped field with its value.
+If focus stays in the sidebar on Windows, press `Ctrl+F6` to return to Studio. When adding **Flow Logic**, type in **Search Flow Logics**, choose an enabled result with the arrow keys and press `Enter`. During field search, expand **Step commands** to see which operations the current card supports.
 
-## Use the sidebar
+## Navigate the diagram and trace data
 
-Use the view icon in the Floky header to open Chrome’s side panel alongside Workflow Studio. The sidebar follows the active Flow when you switch Studio tabs.
+The diagram follows your **current draft**. Select a step to reveal folded branches in Studio, or select a Studio card to center it in the diagram. Search by number, name or annotation. **Outline** lists grouped steps in a narrow panel. **Selected path** shows the decisions leading to your selection.
 
-<img src="docs/images/sidebar-inputs.png" alt="Step inputs" width="260">
-Open a step’s properties in Studio to see **Step inputs** update as you edit. Choose **Find fields** (F) or **Add step** (N) at the top of the sidebar. The controls follow Studio’s current selection and shortcut settings.
+Double-click a **Subflow** to expand its saved steps beside the parent. In this second example, **Log** gets its message from the record number returned by **Look Up Record**. Click an inner card to inspect its inputs. Use **Data pills** to jump to a resolved source, or open a nested call in another column.
 
-In **Flow diagram**, select a step inside a folded branch to reveal its path on the board. Press **Enter** to open its properties. Selecting a step on the board also brings its card into view. [Diagram and keyboard guide](docs/guide.md)
+<img src="docs/images/walkthrough/subflow.png" width="850" alt="The Record decision Subflow is expanded beside its parent. The Log message comes from Look Up Record → record → number.">
 
-Search the diagram by step number (such as `#37`), name or annotation. Use **Outline** to browse grouped actions in a narrow panel, or **Selected path** to see the enclosing decisions. The map highlights the selected branch. **Subflow calls** expands saved calls in place. **Data pills** lists resolved output-to-input references within open saved Subflows. Select a reference to locate its source card.
+Use the numbered tabs to switch calls. **Refresh** updates every open call to the selected Subflow. Drag the canvas to pan and hold `Ctrl` or `⌘` while scrolling to zoom. The corner arrow on a main flow card opens its Studio properties. [Diagram controls](docs/guide.md#keyboard-guide)
+
+## Check a rule against the evidence
+
+| Check a business rule | Trace inputs |
+| --- | --- |
+| ![Manual rule controls for email, priority, recipient and logging](docs/images/walkthrough/goal.png) | ![Trace inputs connects the assignee email address to the action recipient input](docs/images/walkthrough/links.png) |
+| Choose **Set manually**, select a priority and recipient, then **Check rule**. Inspect the cases where the expected action might be missing. | Follow an input to its source. For example, `current.assigned_to.email` supplies the recipient. Press `G` to center the source or `Enter` to open the consuming step. |
+
+- **Fields** shows direct columns checked against the instance dictionary. On a visible read-only board, Floky may briefly open supported condition and assignment cards. Interacting with the canvas stops inspection. A missing lookup can reflect access limits.
+- **Compare a test run** reads existing results only after you choose **Load runs**. Compare a finished Studio test with the predicted path and your rule. Missing evidence stays unknown. Confirm actual delivery in the recipient’s inbox.
+- **Review changes** keeps the first scan as a baseline while the review stays open. After saving, press `R` to compare. Choose **Set baseline** to start a new comparison.
+
+[Verification guide](docs/guide.md#review-a-saved-flow) · [Analysis limits](docs/verification/long-flow-engine.md)
 
 ## Install and activate
 
-1. Extract the extension ZIP from the latest release. For a development checkout, run `python scripts/release.py preview` and use `dist/preview/extension`. This folder contains only the browser files, with the Helper, SDK and test caches kept separately.
-2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode**, and **Load unpacked** from the folder containing `manifest.json`.
-3. Open an editable flow on your HTTPS `*.service-now.com` instance. Press **Ctrl+Shift+K** on Windows or **⌘+Shift+K** on macOS, or click the Floky toolbar icon.
+1. Extract the extension ZIP from the [latest release](https://github.com/Ethan-MZC/Floky/releases/latest). From a checkout, run `python3 scripts/release.py preview` and use `dist/preview/extension`.
+2. Open `chrome://extensions` in Chrome 125 or later, enable **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`.
+3. Open a flow in Workflow Studio on your HTTPS `*.service-now.com` instance. Click Floky or press `Ctrl+Shift+K` on Windows or `⌘+Shift+K` on macOS. Use the view icon beside **Settings** to switch between the floating window and the side panel. Open **Verify** in the side panel.
 
-If you already use an unpacked copy of Flow Keys, update the files in the same folder, click **Reload** on its card in `chrome://extensions`, and refresh Workflow Studio. [Updating a Git checkout](docs/guide.md#update-an-existing-installation)
+Updating an unpacked copy of Floky or Flow Keys? Replace the files in the same folder, click **Reload** on the extension card and refresh Studio. [Update instructions](docs/guide.md#update-an-existing-installation)
 
-## Navigate a flow
+## Customize your workspace
 
-Use the view icon beside **Settings** to switch between the floating window and Chrome’s side panel. In the sidebar, open **Flow diagram**. The diagram includes steps inside folded branches. Select one to unfold its path and center it on the Studio board. Selecting a step in Studio also brings its diagram card into view. The arrow on a card opens its Studio properties and shows the available details in the diagram.
-
-Step annotations appear directly below their card titles. Clearing an annotation removes its row. **True** and **false** paths sit side by side, and **End Flow** marks where a path stops. Drag the background to pan in any direction. Hold **⌘** (macOS) or **Ctrl** (Windows) while scrolling to zoom around the pointer. The lower-left minimap shows the visible area.
-
-For example, in the PDI test flow, step **37** is an approval notification under the **false** branch. Clicking its card opens the enclosing **28** and **36** branches and centers step **37** on the board. The **true** branch at **31** stays folded. The sidebar shows **false · #37** so you can distinguish the selected notification from the ones on the other path.
-
-Click a diagram card, then press **Enter** to open that step’s Studio properties. The sidebar forwards Enter to the selected step, including while Studio unfolds its path. The corner arrow opens the same properties in one click.
-
-The [Lucide](https://lucide.dev/icons/) toolbar contains settings, floating window, diagram, verification and close. Outside ServiceNow, opening Floky shows how to reach a PDI. In Studio, open a Flow to enable the controls.
-
-**Windows and macOS preview** · Open **Connect AI → Setup guide** for the [local Helper](mcp/README.md). Choose **Codex** for built-in analysis through the Helper or **Connect MCP** for an external agent. Direct AI services work without the Helper. Select **SDK** for the admin preview on an eligible development draft.
-
-<img src="docs/images/diagram-properties.png" width="580" alt="Flow diagram with the Log error step selected, its annotation below the title, its properties open and a minimap in the lower left">
-
-Select a step to see its available commands and their assigned keys. **Duplicate** (**D**) and **Annotation** (**A**) work with the action collapsed or expanded. While searching fields, expand **Step commands** below the results to access the same buttons.
-
-**Find fields** uses the available panel height and wraps long values. Use **↑ / ↓** to highlight a result on the board, **Enter** to open the field, and **Esc** to return to the same results. [Field search example](docs/images/field-search.png)
-
-When adding **Flow Logic**, type directly in Studio’s **Search Flow Logics** field. Use the arrow keys to select an enabled result and **Enter** to insert it.
-
-```mermaid
-flowchart LR
-    Canvas["Flow canvas"] -->|"↑ / ↓"| Step["Select a step"]
-    Step -->|"F"| Search["Find a field"]
-    Search -->|"Type · ↑ / ↓ · Enter"| Field["Edit the field"]
-    Field -->|"Esc"| Search
-    Search -->|"Esc"| Step
-    Step -->|"N"| Slot["Insertion point"]
-    Slot -->|"Enter"| Kind["Action, Flow Logic, or Subflow"]
-```
-
-## Make it yours
-
-**Floky** is the default palette for light and dark mode. To use Studio’s original styling, choose **ServiceNow** under **Settings → Appearance**. The other six built-in palettes are **Supabase**, **Threads**, **Anthropic**, **Tailwind CSS**, **Orbital Luminous** and **Stratosphere Light**.
-
-The palette editor has 15 color settings, including independent header text, input borders, button colors, data pill colors, and the field focus outline. The default palette uses Outfit for headings and Inter for body text. Floky bundles its web fonts for offline use. [Font credits and licenses](fonts/README.md)
+In **Settings → Appearance**, choose from eight built-in palettes or create up to ten custom palettes. Choose **ServiceNow** for Studio’s original styling. Set light and dark modes independently, preview fonts and adjust colors with RGB or HEX values.
 
 | Light | Dark |
 | --- | --- |
-| ![Floky palette and action preview in light mode](docs/images/appearance-light.png) | ![Floky palette and action preview in dark mode](docs/images/appearance-dark.png) |
+| ![Light palette and action preview](docs/images/appearance-light.png) | ![Dark palette and action preview](docs/images/appearance-dark.png) |
 
-Open **Settings** using the sliders icon and choose **+ Custom** under **Appearance** to create a named palette. You can save up to ten custom palettes on this device. Use the copy icon on a built-in palette or the pencil on a custom palette to edit its colors. Enter RGB channels or a HEX code such as `#abc` or `#aabbcc`, then **Save** to resume editing the flow.
+Open [Keyboard shortcuts](docs/images/walkthrough/shortcuts.png), select a command and press its replacement key. Save to apply it across Studio tabs in this Chrome profile. Change the activation shortcut at `chrome://extensions/shortcuts`. Drag the floating header or Settings title to reposition a window. [Appearance guide](docs/guide.md#appearance) · [Font licenses](fonts/README.md)
 
-Under **Keyboard shortcuts**, click a command’s current key and press its replacement. Letters appear in uppercase. Press **Esc** to cancel recording, or **Save** to apply your changes across Studio tabs on this device. The command menu, Help, and canvas hints show your saved keys. To change the shortcut that activates the extension, use `chrome://extensions/shortcuts`.
+## New in 0.29.0
 
-Floky remembers the sidebar or floating layout in this Chrome profile. The question mark opens Help, and the × icon turns Floky off. With the sidebar open, **⌘+Shift+K** (macOS) or **Ctrl+Shift+K** (Windows) also turns it off. Use **Option+Shift+G** or **Alt+Shift+G** to toggle the diagram while typing in Studio.
+Verify reads supported Studio conditions, checks referenced fields and flags paths affected by warnings. The GitHub edition also offers optional AI naming for groups and paths.
 
-**Reset both themes** restores the Floky palette in both modes and brings back hidden built-in palettes. Drag the floating **Floky header** or the **Settings title** to move a window. Chrome remembers each position on this device. Corner presets are available under **Window positions**.
+## Optional integrations in the GitHub edition
 
-[Full guide and tested environments](docs/guide.md) · [Release QA checklist](QA.md) · [MIT license](LICENSE)
+The diagram, keyboard commands and local checks work without an AI connection. Opening **Verify** makes no model request. To generate business labels, connect a provider and choose **Name groups and paths**. Floky sends a limited structural description and checks the returned step references locally. Use **Switch AI** to change providers. [Provider setup](docs/guide.md#choose-an-ai-connection) · [Data handling](PRIVACY.md)
+
+Direct providers work without the [local Helper](mcp/README.md). Install the Helper for Codex or to pair an external MCP agent. Review proposed changes before applying them. The [admin SDK preview](docs/admin-sdk-qa.md) is available for eligible development drafts.
+
+[0.29.0 release notes](docs/releases/0.29.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Release QA](QA.md) · [MCP architecture](docs/mcp-architecture.md) · [Archive](old/README.md) · [MIT license](LICENSE)
