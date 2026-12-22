@@ -10,6 +10,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = "extension/manifest.json"
 COMPONENT = r"(?:0|[1-9][0-9]{0,4})"
 BUMPS = ("major", "minor", "patch")
 
@@ -65,7 +66,7 @@ def prepare(root, kind, summary, tags):
     summary = summary.strip()
     if not summary or "\n" in summary or "\r" in summary:
         raise ValueError("Provide one line of user-facing release notes")
-    manifest = read(root / "manifest.json")
+    manifest = read(root / MANIFEST)
     old = json.loads(manifest)["version"]
     version = bump(old, kind)
     check_history(version, tags, old)
@@ -88,7 +89,7 @@ def prepare(root, kind, summary, tags):
     notes.write_text(summary + "\n", encoding="utf-8")
     (root / "CHANGELOG.md").write_text(changelog.replace("# Changelog\n\n", "# Changelog\n\n" + entry, 1), encoding="utf-8")
     (root / "README.md").write_text(readme.replace(notes_link(old), notes_link(version), 1), encoding="utf-8")
-    (root / "manifest.json").write_text(manifest, encoding="utf-8")
+    (root / MANIFEST).write_text(manifest, encoding="utf-8")
     return version
 
 
@@ -105,7 +106,8 @@ def check_docs(root, version):
 
 
 def package(root, admin=False, *, preview=False):
-    manifest = json.loads(read(root / "manifest.json"))
+    source = root / "extension"
+    manifest = json.loads(read(root / MANIFEST))
     version = manifest["version"]
     parse_version(version)
     check_docs(root, version)
@@ -118,11 +120,12 @@ def package(root, admin=False, *, preview=False):
     for name in ("codex-color", "claude-color", "gemini-color", "openai", "ollama", "lmstudio", "mcp"):
         files.add(f"vendor/lobe-icons/{name}.svg")
     files.add("vendor/lobe-icons/LICENSE")
-    for source in ("worker.js", "sidepanel.html", "sidepanel.js"):
-        files.update(re.findall(r"""['"]([\w-]+\.(?:js|css))['"]""", read(root / source)))
-    files.update(path.relative_to(root).as_posix() for path in (root / "fonts").glob("*OFL.txt"))
-    for file in files:
-        path = root / file
+    for entry in ("worker.js", "sidepanel.html", "sidepanel.js"):
+        files.update(re.findall(r"""['"]([\w-]+\.(?:js|css))['"]""", read(source / entry)))
+    files.update(path.relative_to(source).as_posix() for path in (source / "fonts").glob("*OFL.txt"))
+    # Chrome loads the source directory directly. Keep the repository license in the ZIP.
+    sources = {name: (root if name == "LICENSE" else source) / name for name in files}
+    for file, path in sources.items():
         if not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)*", file) or ".." in path.parts or not path.resolve().is_relative_to(root):
             raise ValueError(f"Invalid archive path {file}")
         if not path.is_file():
@@ -146,14 +149,14 @@ def package(root, admin=False, *, preview=False):
             info = zipfile.ZipInfo(file)
             info.create_system = 3
             info.external_attr = 0o100644 << 16
-            archive.writestr(info, (root / file).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+            archive.writestr(info, sources[file].read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     output.with_suffix(".zip.sha256").write_bytes(f"{digest}  {output.name}\n".encode("ascii"))
     if preview:
         with zipfile.ZipFile(output) as archive:
             archive.extractall(target)
             for name in files:
-                if (root / name).read_bytes() != (target / name).read_bytes():
+                if sources[name].read_bytes() != (target / name).read_bytes():
                     raise ValueError(f"Unpacked file differs from source: {name}")
             size = sum(entry.file_size for entry in archive.infolist())
         print(f"{output.name}   {output.stat().st_size:,} bytes")
@@ -179,9 +182,11 @@ def main():
     elif args.command in ("package", "admin-qa", "preview"):
         print(package(ROOT, args.command == "admin-qa", preview=args.command == "preview"))
     else:
-        version = json.loads(read(ROOT / "manifest.json"))["version"]
+        version = json.loads(read(ROOT / MANIFEST))["version"]
         parse_version(version)
-        base = json.loads(git("show", args.base + ":manifest.json"))["version"]
+        # Releases up to 0.29.0 kept the manifest at the repository root.
+        old_path = git("ls-tree", "--name-only", args.base, "--", MANIFEST) or "manifest.json"
+        base = json.loads(git("show", args.base + ":" + old_path))["version"]
         changed = version != base
         if changed:
             tag = "v" + version

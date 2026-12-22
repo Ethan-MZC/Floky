@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 for(const file of ['core-model','core-planner','core-bindings','core-fields','core-registry','core-goals','core-script',
-  'core-execution','studio-core','action-catalog','flow-context']) require('./'+file+'.js');
+  'core-execution','studio-core','action-catalog','flow-context']) require('../extension/'+file+'.js');
 const C=globalThis.flokyCore,S=globalThis.flokyStudioCore;
 const permission={permission:true,scope:'QA',adapter:true,key:'scope'};
 const goal={kind:'notification_subject',fallback:'요약 없음',policy:'auto'};
@@ -112,7 +112,7 @@ test('strategy keeps one equivalent route, native-only still works, missing perm
   }
 });
 test('saved V2 script retains a fingerprint, original mode and dependencies without including source text in MCP',async()=>{
-  const source=require('node:fs').readFileSync('./subflow-reader.js','utf8');
+  const source=require('node:fs').readFileSync(require.resolve('../extension/subflow-reader.js'),'utf8');
   const flow='a'.repeat(32);
   const row=(label,id,order,list)=>({ui_id:id,flow,order,parent_ui_id:'',sys_class_name:'sys_hub_action_instance_v2',
     action_type_parent:{value:'d'.repeat(32),display_value:label},values:JSON.stringify(list)});

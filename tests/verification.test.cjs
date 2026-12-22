@@ -1,12 +1,12 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 for(const file of ['review-paths','review-execution','review-schema','review-evidence','flow-review',
-    'verification-contract','verification-docs','verification-engine']) require('./'+file+'.js');
+    'verification-contract','verification-docs','verification-engine']) require('../extension/'+file+'.js');
 const C=globalThis.flokyContract,V=globalThis.flokyVerification;
-const {fixture,incident,document,condition,rule}=require('./tests/verification-fixtures.cjs');
-const examples=require('./tests/verification-mutations.cjs');
+const {fixture,incident,document,condition,rule}=require('./verification-fixtures.cjs');
+const examples=require('./verification-mutations.cjs');
 const read=f=>V.flowIR(globalThis.flokyFlowReview.analyze(f.tree,f.saved));
-const {empty,mutations,pdi}=require('./tests/advanced-fixtures.cjs');
+const {empty,mutations,pdi}=require('./advanced-fixtures.cjs');
 for(const {label,index,expected,f,ir} of mutations()) test('Approval · '+label,()=>{
   const result=V.verify(read(f),ir).results[index];
   assert.equal(result.verdict,expected,JSON.stringify(result.limitations));
@@ -33,7 +33,7 @@ test('provider rejects sensitive goals and ignores late output after cancellatio
 });
 
 test('Korean compiler benchmark contains distinct prompts and gold rules independent of model responses',()=>{
-  const rows=require('./tests/requirements-ko.cjs'),score=require('./scripts/compiler-benchmark.cjs');
+  const rows=require('./requirements-ko.cjs'),score=require('../scripts/compiler-benchmark.cjs');
   assert.equal(rows.length,120);
   assert.equal(new Set(rows.map(r=>r.text)).size,120);
   for(const row of rows) if(row.gold) C.validate(row.gold);
@@ -44,8 +44,8 @@ test('Korean compiler benchmark contains distinct prompts and gold rules indepen
   assert.throws(()=>score([read(rows[0]),read(rows[0])]));
 });
 test('DVT benchmark isolates unsupported cases and keeps paired reference rules fixed',()=>{
-  const rows=require('./tests/requirements-dvt.cjs'),paired=require('./tests/requirements-wording.cjs');
-  const score=require('./scripts/compiler-benchmark.cjs');
+  const rows=require('./requirements-dvt.cjs'),paired=require('./requirements-wording.cjs');
+  const score=require('../scripts/compiler-benchmark.cjs');
   assert.equal(rows.length,24);
   assert.equal(new Set(rows.map(x=>x.id)).size,24);
   assert.equal(rows.filter(x=>x.status==='unsupported').length,16);
@@ -65,7 +65,7 @@ test('DVT benchmark isolates unsupported cases and keeps paired reference rules 
   assert.equal(score(records,paired).exactRuleSet,1);
 });
 test('DVT read-only trace model retains early exits, loop failures and unguarded final steps',()=>{
-  const cases=require('./scripts/dvt-path-check.cjs').analyze();
+  const cases=require('../scripts/dvt-path-check.cjs').analyze();
   assert.equal(cases.length,40);
   assert.equal(new Set(cases.map(x=>JSON.stringify(x.input))).size,40);
   assert.equal(cases.filter(x=>x.path.includes(44)).length,16);
@@ -153,7 +153,7 @@ test('AI explanation is bounded, excludes instance and personal data and cannot 
     assert.throws(()=>C.prompt(text),/verifySensitive/);
 });
 test('Sketch2Flow structure stays partial and outside Studio runtime',()=>{
-  const sketch=require('./scripts/sketch2flow.cjs');
+  const sketch=require('../scripts/sketch2flow.cjs');
   const data={type:'subflow',trigger:null,components:[{category:'action',definition:'look_up_records',annotation:'private'}]};
   const row={identifier:'synthetic-1',task:'Sketch2Flow',source:'synthetic',annotations:['```json\n'+JSON.stringify(data)+'\n```']};
   const result=sketch(row);
@@ -263,7 +263,7 @@ test('A later opaque action cannot erase an observed forbidden send in the stati
   assert.equal(V.verify(read(f),ir).results[0].verdict,'FAIL');
 });
 test('Only a matching saved approval predicate can corroborate a run with a rejected update',()=>{
-  const {f,ir}=require('./tests/advanced-fixtures.cjs').approvals();
+  const {f,ir}=require('./advanced-fixtures.cjs').approvals();
   const report=globalThis.flokyFlowReview.analyze(f.tree,f.saved);
   const run={flow:report.flow,account:report.account,state:'complete',created:'2026-12-18 09:00:01',
     facts:{u_amount_krw:1500000},steps:f.steps.map((s,i)=>({key:s.record,type:s.type,state:'complete',

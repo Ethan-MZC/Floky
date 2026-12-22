@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import sample from '../tests/map-sample.cjs';
 for(const file of ['review-paths','review-evidence','flow-review','verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])
-  await import('../'+file+'.js');
+  await import('../extension/'+file+'.js');
 const [, ,flag,program]=process.argv;
 if(flag!=='--run'||!program)throw Error('Usage: node scripts/check-map-codex.mjs --run <codex path>');
 const {tree,saved}=process.argv[4]==='--loop'?sample.approvalLoop():sample(),M=globalThis.flokyFlowMap;

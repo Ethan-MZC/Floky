@@ -1,6 +1,6 @@
 # Floky 버전 관리와 배포
 
-`manifest.json`의 `version`을 기준으로 한다. 개발 커밋이나 문서 수정만으로는 배포 버전이 올라가지 않는다. 새 워크플로가 `main`에 반영되어야 GitHub Actions에서 실행할 수 있다.
+`extension/manifest.json`의 `version`을 기준으로 한다. 개발 커밋이나 문서 수정만으로는 배포 버전이 올라가지 않는다. 새 워크플로가 `main`에 반영되어야 GitHub Actions에서 실행할 수 있다.
 
 ## 배포 준비
 
@@ -39,7 +39,7 @@ python3 scripts/release.py prepare minor --summary "Review the selected step's a
 python3 scripts/release.py check --base origin/main
 python3 scripts/release.py package
 python3 -m unittest discover -s scripts -p 'test_*.py'
-node --test flow-context.test.cjs
+node --test tests/flow-context.test.cjs
 ```
 
 `package`만 실행하면 현재 버전의 `dist/Floky-X.Y.Z.zip`과 `.zip.sha256`을 만든다. ZIP 루트에는 매니페스트가 있다. 런타임 파일과 라이선스만 포함하며 테스트, 문서, 로컬 환경 설정은 제외한다. 새 진입점이나 리소스를 추가할 때 [패키지 파일 구성](../scripts/release.py)도 확인한다.

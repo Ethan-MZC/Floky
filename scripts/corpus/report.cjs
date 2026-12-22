@@ -42,7 +42,7 @@ function coverage(samples,leaveOut=false){
 }
 function internalChecks(){
   for(const name of ['review-paths','review-execution','review-evidence','flow-review',
-    'verification-contract','verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])require('../../'+name+'.js');
+    'verification-contract','verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])require('../../extension/'+name+'.js');
   const sample=require('../../tests/map-sample.cjs');
   return [sample(),sample.approvalLoop()].map(({tree,saved})=>{
     const report=globalThis.flokyFlowReview.analyzeMap(tree,saved);

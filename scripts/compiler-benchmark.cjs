@@ -1,5 +1,5 @@
 // Offline scoring only. No SDK, model or credentials required.
-require('../verification-contract.js');
+require('../extension/verification-contract.js');
 const C=globalThis.flokyContract;
 const rows=require('../tests/requirements-ko.cjs');
 const ratio=(n,total)=>total?Number((n/total).toFixed(4)):null;

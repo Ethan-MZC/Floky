@@ -1,6 +1,6 @@
 # Floky 0.29.0 웹스토어 제출 점검
 
-**GitHub 릴리스와 Chrome 웹스토어 심사는 별개다.** [릴리스 작업](../.github/workflows/release.yml)은 main에 manifest.json 변경이 들어오면 검증 후 GitHub Release와 Helper ZIP을 게시할 수 있다. 저장소 변수 `CWS_AUTO_SUBMIT`이 `true`인 경우 스토어 대기열에도 등록된다. 이번 조회에서는 변수가 없었다. 아래 항목을 마친 뒤에만 자동 제출을 활성화한다. [배포 절차](release.md)
+**GitHub 릴리스와 Chrome 웹스토어 심사는 별개다.** [릴리스 작업](../.github/workflows/release.yml)은 main에 extension/manifest.json 변경이 들어오면 검증 후 GitHub Release와 Helper ZIP을 게시할 수 있다. 저장소 변수 `CWS_AUTO_SUBMIT`이 `true`인 경우 스토어 대기열에도 등록된다. 이번 조회에서는 변수가 없었다. 아래 항목을 마친 뒤에만 자동 제출을 활성화한다. [배포 절차](release.md)
 
 ## 제출 전 확인할 사항
 
@@ -9,7 +9,7 @@
 - [ ] **AI 데이터의 2차 사용** · 원문을 제외한 구조와 경로도 업무 데이터다. 제공자별 보관, 목적 외 사용, 사람의 열람과 학습 조건을 확인한다. 특히 [Gemini 무료 서비스](https://ai.google.dev/gemini-api/terms#unpaid-services)는 결제 상태와 지역에 따라 제품 개선과 검토에 이용할 수 있다. 사용자 지정 서버, 로컬 서버의 외부 중계와 외부 MCP 에이전트도 확인한다. UI 안내만으로 제공자의 데이터 처리를 보장할 수 없다. 적합성을 확인할 수 없는 구성은 스토어판에서 제한한 뒤 제출한다.
 - [ ] **Helper 배포** · GitHub Release에서 해당 버전의 Windows x64, Mac Intel, Mac Apple Silicon ZIP 및 SHA-256이 실제로 열리는지 검사한다. 사용자별로 별도 설치되며 개발용 Helper는 서명되지 않았다. OS 차단 우회를 안내하지 않는다. 설치 프로그램은 MCP와 SDK를 등록하며 Codex CLI 추가 다운로드 여부를 별도로 묻는다. 등록 대상은 사용자가 입력한 확장 ID 하나다. [설치와 제거](../mcp/README.md) · [Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 - [ ] **심사 재현** · [테스트 안내 탭](https://developer.chrome.com/docs/webstore/cws-dashboard-test-instructions)에 비민감 테스트 인스턴스, 접근 절차, 지원 플랫폼, Helper 원본과 설치·제거 방법을 제공한다. 공개 설명에 인증 정보나 실제 업무 데이터를 넣지 않는다.
-- [ ] **MV3 검토** · [맵 응답 검증](../verification-contract.js)은 구조와 근거 번호를 확인한다. 응답을 브라우저 코드로 실행하지 않는다. 외부 MCP의 일괄 변경과 스크립트 제안은 별도로 검토한다. 확장에 포함된 동작 목록, 입력 검사, 사용자 미리보기와 승인 범위를 심사자가 확인할 수 있게 한다. 승인만으로 외부 명령 해석 제한이 면제되지는 않는다. [Manifest V3 요건](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)
+- [ ] **MV3 검토** · [맵 응답 검증](../extension/verification-contract.js)은 구조와 근거 번호를 확인한다. 응답을 브라우저 코드로 실행하지 않는다. 외부 MCP의 일괄 변경과 스크립트 제안은 별도로 검토한다. 확장에 포함된 동작 목록, 입력 검사, 사용자 미리보기와 승인 범위를 심사자가 확인할 수 있게 한다. 승인만으로 외부 명령 해석 제한이 면제되지는 않는다. [Manifest V3 요건](https://developer.chrome.com/docs/webstore/program-policies/mv3-requirements)
 
 ## 스토어 설명 초안
 

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 import webstore
-from release import ROOT, git, parse_version, read
+from release import MANIFEST, ROOT, git, parse_version, read
 
 CONTEXT = "floky/webstore"
 PHASES = {"queued": "pending", "sending": "error", "submitted": "pending",
@@ -23,7 +23,7 @@ def gh(*args):
 def latest(version):
     parse_version(version)
     # A delayed run on an old commit must not upload after main has moved on.
-    current = gh("api", "repos/{owner}/{repo}/contents/manifest.json?ref=main",
+    current = gh("api", "repos/{owner}/{repo}/contents/" + MANIFEST + "?ref=main",
                  "-H", "Accept: application/vnd.github.raw+json")
     return json.loads(current)["version"] == version
 
@@ -123,7 +123,7 @@ def poll(version, entry, call):
 
 
 def main(mode):
-    version = json.loads(read(ROOT / "manifest.json"))["version"]
+    version = json.loads(read(ROOT / MANIFEST))["version"]
     parse_version(version)
     if mode == "enqueue":
         sha = os.environ["GITHUB_SHA"]

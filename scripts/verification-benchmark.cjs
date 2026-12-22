@@ -1,6 +1,6 @@
 // Local only. Run with node scripts/verification-benchmark.cjs
 for(const file of ['review-paths','review-schema','review-evidence','flow-review','verification-contract','verification-docs','verification-engine'])
-  require('../'+file+'.js');
+  require('../extension/'+file+'.js');
 const {fixture,incident}=require('../tests/verification-fixtures.cjs');
 const examples=require('../tests/verification-mutations.cjs');
 const V=globalThis.flokyVerification,P=globalThis.flokyReviewPaths;

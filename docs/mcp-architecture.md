@@ -40,7 +40,7 @@ flowchart LR
     Editor <-->|현재 선택과 다이어그램| Studio["열려 있는 Flow 초안"]
 ```
 
-에이전트가 MCP 서버 프로세스를 시작한다. 사용자가 Studio 탭에서 **이 Flow 연결**을 누르고 선택 권한을 허용하면 [사이드바](../mcp-panel.js)가 `connectNative()`를 호출하고 Chrome이 네이티브 호스트를 시작한다. 패널이 포트를 직접 소유해 닫을 때 연결을 함께 정리한다. 두 프로세스는 시작 주체와 표준 입출력 형식이 달라서 별도 진입점을 둔다. Windows에서는 현재 사용자 전용 named pipe로, macOS에서는 소유자와 접근 권한을 확인한 전용 디렉터리의 [Unix 소켓](../mcp/mac-bridge.mjs)으로 연결한다. [설치와 테스트](../mcp/README.md) · [MCP 아키텍처](https://modelcontextprotocol.io/docs/learn/architecture) · [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+에이전트가 MCP 서버 프로세스를 시작한다. 사용자가 Studio 탭에서 **이 Flow 연결**을 누르고 선택 권한을 허용하면 [사이드바](../extension/mcp-panel.js)가 `connectNative()`를 호출하고 Chrome이 네이티브 호스트를 시작한다. 패널이 포트를 직접 소유해 닫을 때 연결을 함께 정리한다. 두 프로세스는 시작 주체와 표준 입출력 형식이 달라서 별도 진입점을 둔다. Windows에서는 현재 사용자 전용 named pipe로, macOS에서는 소유자와 접근 권한을 확인한 전용 디렉터리의 [Unix 소켓](../mcp/mac-bridge.mjs)으로 연결한다. [설치와 테스트](../mcp/README.md) · [MCP 아키텍처](https://modelcontextprotocol.io/docs/learn/architecture) · [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 
 | 구성 요소 | 맡는 일 |
 | --- | --- |
@@ -49,11 +49,11 @@ flowchart LR
 | 사이드바 | 사용자가 에이전트에서 받은 일회용 코드를 입력하면 현재 패널에 연결된 편집 문서만 공유한다. Flow 전환이나 문서 교체 시 연결을 끊는다. |
 | Studio 편집 어댑터 | 매 요청마다 다이어그램을 다시 읽고 선택한 카드를 확인한다. 다이어그램이 준비되지 않으면 이전 결과를 반환하지 않는다. |
 
-개발 브랜치의 [Flow 읽기 코드](../flow-context.js)는 사이드바 다이어그램에서 단계, 선택, 부모 경로와 로컬 revision을 읽는다. 로컬 채팅에서는 [사이드바](../sidebar-workspace.js)가 변경 전후를 보여 주고 [편집기](../editor.js)가 현재 선택과 기존 값을 다시 확인해 주석 입력란을 채운다. `filled`는 입력 직후 화면에서 값을 확인했다는 뜻이다. 사용자가 Studio에서 Enter로 저장한다. [오픈소스 비교와 구현 결정](../old/docs/mcp-voice-plan.md)
+개발 브랜치의 [Flow 읽기 코드](../extension/flow-context.js)는 사이드바 다이어그램에서 단계, 선택, 부모 경로와 로컬 revision을 읽는다. 로컬 채팅에서는 [사이드바](../extension/sidebar-workspace.js)가 변경 전후를 보여 주고 [편집기](../extension/editor.js)가 현재 선택과 기존 값을 다시 확인해 주석 입력란을 채운다. `filled`는 입력 직후 화면에서 값을 확인했다는 뜻이다. 사용자가 Studio에서 Enter로 저장한다. [오픈소스 비교와 구현 결정](../old/docs/mcp-voice-plan.md)
 
 ## 첫 도구 계약
 
-[현재 서버](../mcp/server.mjs)는 네 도구를 등록한다. `propose_edit`은 `set_annotation`과 `duplicate_action`을 지원한다. `propose_flow`는 [Studio 초안 구성 코드](../studio-builder.js)에 정의한 네 작업을 지원한다. 각 변경은 사용자가 사이드바에서 승인해야 한다.
+[현재 서버](../mcp/server.mjs)는 네 도구를 등록한다. `propose_edit`은 `set_annotation`과 `duplicate_action`을 지원한다. `propose_flow`는 [Studio 초안 구성 코드](../extension/studio-builder.js)에 정의한 네 작업을 지원한다. 각 변경은 사용자가 사이드바에서 승인해야 한다.
 
 | MCP 도구 | 입력 | 반환값 |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ flowchart LR
 
 ## 채팅에서 ServiceNow API를 쓰는 기준
 
-사이드바는 현재 다이어그램에서 Flow 요약과 단계 정보를 로컬로 읽는다. 첫 채팅 편집도 이 경로에서 출발한다. 사이드바와 외부 MCP 클라이언트가 같은 작업 계약을 호출하고, 확장이 연결된 문서에서 작업을 수행한다. 자연어 해석 방식이나 모델 제공자는 이 계약과 독립적으로 선택할 수 있다. [현재 사이드바](../sidebar-workspace.js)
+사이드바는 현재 다이어그램에서 Flow 요약과 단계 정보를 로컬로 읽는다. 첫 채팅 편집도 이 경로에서 출발한다. 사이드바와 외부 MCP 클라이언트가 같은 작업 계약을 호출하고, 확장이 연결된 문서에서 작업을 수행한다. 자연어 해석 방식이나 모델 제공자는 이 계약과 독립적으로 선택할 수 있다. [현재 사이드바](../extension/sidebar-workspace.js)
 
 | 채팅 요청 | 확장이 사용할 경로 | 응답에 담을 근거 |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ flowchart LR
 ### 담당자 변경 한 건의 처리
 
 1. 채팅이 `get_flow`로 대상 단계를 정한다. 이후 추가할 `find_reference(session, revision, step_ref, field, text)`는 **그 단계의 참조 선택기**에서 후보를 읽는다. 고정 그룹과 트리거 데이터 필은 서로 다른 입력 문맥이다.
-2. 확장은 동명 후보 중 로그인명이 빠진 ID만 모아 같은 인스턴스의 `GET /api/now/table/sys_user`에 요청한다. 반환 필드는 `sys_id,user_name`으로 제한한다. 이 경로는 현재 편집기의 동명이인 처리에 이미 있다. 테이블 접근에는 호출자의 권한이 적용된다. [기존 조회 코드](../editor.js) · [ServiceNow Table API](https://www.servicenow.com/docs/r/api-reference/rest-apis/c_TableAPI.html)
+2. 확장은 동명 후보 중 로그인명이 빠진 ID만 모아 같은 인스턴스의 `GET /api/now/table/sys_user`에 요청한다. 반환 필드는 `sys_id,user_name`으로 제한한다. 이 경로는 현재 편집기의 동명이인 처리에 이미 있다. 테이블 접근에는 호출자의 권한이 적용된다. [기존 조회 코드](../extension/editor.js) · [ServiceNow Table API](https://www.servicenow.com/docs/r/api-reference/rest-apis/c_TableAPI.html)
 3. 채팅은 후보별 표시 이름, 구별값, 해당 검색에서만 유효한 `candidate_ref`를 받는다. 후보가 여럿이면 사용자가 고른다. 조회 실패와 검색 결과 0건은 별개 상태로 전달한다. API가 실패해도 선택기에 이미 표시된 후보와 확인 가능한 식별값을 유지한다.
 4. `propose_edit`에 `set_reference`와 선택한 참조를 전달한다. 적용 직전에 그룹 입력과 후보를 다시 확인한다. 그룹이 바뀌었으면 후보를 다시 검색한다. 적용 뒤 Studio에서 선택한 레코드 ID를 대조한다. 이름만 읽혀서 동명이인을 구분할 수 없으면 결과를 `unknown`으로 돌려준다.
 

@@ -51,7 +51,7 @@ if ($CliOnly) {
     foreach ($name in 'cli-host.mjs', 'cli.mjs') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $dir
     }
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\verification-contract.js') -Destination $dir
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\extension\verification-contract.js') -Destination $dir
     $config = @($ExtensionId, $NodePath, (Join-Path $dir 'cli-host.mjs'), '1')
     [IO.File]::WriteAllLines((Join-Path $dir 'cli.txt'), [string[]]$config, $utf8)
     $manifest.name = 'com.floky.cli'

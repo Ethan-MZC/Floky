@@ -4,7 +4,7 @@ import {homedir,tmpdir} from 'node:os';
 import {delimiter,dirname,isAbsolute,join} from 'node:path';
 
 await import(existsSync(new URL('./verification-contract.js',import.meta.url))?
-  './verification-contract.js':'../verification-contract.js');
+  './verification-contract.js':'../extension/verification-contract.js');
 const c=globalThis.flokyContract;
 const tasks={
   check:[400,c.instructions,c.schema],map:[32000,c.mapInstructions,c.mapSchema],

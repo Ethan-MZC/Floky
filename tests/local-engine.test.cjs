@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 for(const file of ['core-model','core-planner','core-routes','core-fields','core-bindings','core-execution',
-  'core-registry','core-script','core-goals','core-recovery','action-catalog','studio-core']) require('./'+file+'.js');
+  'core-registry','core-script','core-goals','core-recovery','action-catalog','studio-core']) require('../extension/'+file+'.js');
 const C=globalThis.flokyCore,studio=globalThis.flokyStudioCore;
 const field=(name,type,table='',choices=[])=>({name,label:name.replaceAll('_',' '),type,table,choices,required:true});
 const fields={caller_id:field('caller_id','reference','sys_user'),number:field('number','string'),

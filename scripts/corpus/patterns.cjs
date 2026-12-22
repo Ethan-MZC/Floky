@@ -1,6 +1,6 @@
 // Offline, name-independent structure index. Only closed sets of role and
 // relation tokens enter the index. Never expose this as a feasibility test.
-require('../../flow-map-structure.js');
+require('../../extension/flow-map-structure.js');
 const {graph,features}=globalThis.flokyStructure;
 function describe(flow){
   const g=graph(flow);

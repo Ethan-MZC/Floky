@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
-from release import ROOT, parse_version, read
+from release import MANIFEST, ROOT, parse_version, read
 
 
 def store_client(publisher, extension, token):
@@ -102,7 +102,7 @@ def submit(call, version, archive, pause=time.sleep):
 
 
 if __name__ == "__main__":
-    version = json.loads(read(ROOT / "manifest.json"))["version"]
+    version = json.loads(read(ROOT / MANIFEST))["version"]
     client = store_client(os.environ["CWS_PUBLISHER_ID"], os.environ["CWS_EXTENSION_ID"], os.environ["CWS_TOKEN"])
     message = submit(client, version, ROOT / "dist" / f"Floky-{version}.zip")
     print(message)

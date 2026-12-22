@@ -1,13 +1,13 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-require('./verification-contract.js');require('./ai-provider.js');
+require('../extension/verification-contract.js');require('../extension/ai-provider.js');
 const {send,configure,listModels}=globalThis.flokyProvider;
-const goal=require('./tests/verification-fixtures.cjs').incident(false);
+const goal=require('./verification-fixtures.cjs').incident(false);
 const prompt=[{role:'user',content:'P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.'}];
 const output=JSON.stringify(goal);
 test('local model benchmark permits only a listed loopback model and no answer keys',async t=>{
-  const benchmark=require('./scripts/benchmark-local-model.cjs');
-  const row=require('./tests/requirements-ko.cjs')[0];
+  const benchmark=require('../scripts/benchmark-local-model.cjs');
+  const row=require('./requirements-ko.cjs')[0];
   const fetch=t.mock.method(globalThis,'fetch',async (url,opts)=>{
     assert.equal(opts.redirect,'error');
     if(url==='http://localhost:11434/v1/models') return Response.json({data:[{id:'test'}]});

@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 for(const file of ['review-paths','review-execution','review-evidence','flow-review','verification-contract',
-  'verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])require('../'+file+'.js');
+  'verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])require('../extension/'+file+'.js');
 const {fixture,guard}=require('./verification-fixtures.cjs');
 const {approvalLoop}=require('./map-sample.cjs');
 const {empty,approvals}=require('./advanced-fixtures.cjs');

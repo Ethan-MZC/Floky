@@ -4,7 +4,7 @@ const path=require('node:path');
 const fs=require('node:fs');
 const {chromium}=require(process.env.FK_PLAYWRIGHT || 'playwright');
 const {fixture,incident}=require('./verification-fixtures.cjs');
-const root=process.env.FK_EXTENSION || path.resolve(__dirname,'..');
+const root=process.env.FK_EXTENSION || path.resolve(__dirname,'../extension');
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.FK_BROWSER});
   try {

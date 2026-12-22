@@ -17,7 +17,7 @@ Use the [release QA checklist](../QA.md) to repeat these checks and record editi
 
 ## Get started
 
-1. Extract the extension ZIP. If working from a clone, run `python scripts/release.py preview` and select `dist/preview/extension`. Repeat the command after changing the source. Keep the same installation path to retain your extension ID and Helper pairing.
+1. Extract the extension ZIP. For a new install from a clone, select `extension/` directly. If you already load `dist/preview/extension`, run `python scripts/release.py preview` after changing the source and keep that path to retain your ID and Helper pairing.
 2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode**, and select **Load unpacked**. Choose the folder containing `manifest.json`.
 3. Open an editable flow on your `*.service-now.com` instance. Press **Ctrl+Shift+K** on Windows or **⌘+Shift+K** on macOS to activate Floky. You can also click its toolbar icon.
 
@@ -144,7 +144,7 @@ Select a step in Studio. Use **Find fields** (F) to edit inputs, or press **A** 
 
 ### Choose an AI connection
 
-The arrow beside **Connect Codex** (labeled **Connect AI**) or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
+The arrow beside **Connect Codex** (labeled **Connect AI**) or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../extension/vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
 
 1. Choose Gemini API, Claude API, Ollama, LM Studio, OpenAI API or another OpenAI-compatible server. For a custom server, use a base URL ending in `/v1`. HTTPS is required except on localhost and 127.0.0.1.
 2. Enter the provider’s key in the key field only. Local servers can use an empty key. Choose a suggested model, select **Enter model ID**, or click **Load models** to query the server. Chrome may request access to that host. This lookup sends no chat or Flow data. Availability and generation permissions can differ even for listed models.
@@ -234,12 +234,20 @@ Floky uses `activeTab` and `scripting` when you activate it. Duplicate assignee 
 
 ## Development
 
+Run commands from the repository root. Chrome loads the files under `extension/`. The release packager puts `manifest.json` at the top of the ZIP and leaves tests and local Helper builds out.
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_*.py'
+node --test tests/core.test.cjs tests/flow-review.test.cjs tests/verification.test.cjs tests/flow-map.test.cjs mcp/test/cli.test.mjs
+python3 scripts/release.py preview
+```
+
 Run the keyboard regression suite against a simulated Studio page with Node.js and npm. Set `FK_LOCALE=ko` for Korean or `FK_MAC=1` to exercise Command shortcuts.
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
-node workflow-studio.test.cjs
+node tests/workflow-studio.test.cjs
 ```
 
 ## Publishing a version

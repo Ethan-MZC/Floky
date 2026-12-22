@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require(process.env.FK_PLAYWRIGHT || 'playwright');
-const file=path.join(process.env.FK_EXTENSION || __dirname,'studio-builder.js');
+const file=path.join(process.env.FK_EXTENSION || path.resolve(__dirname,'../extension'),'studio-builder.js');
 require(file);
 const origin='https://dev-test.service-now.com';
 const first='a'.repeat(32),second='b'.repeat(32);

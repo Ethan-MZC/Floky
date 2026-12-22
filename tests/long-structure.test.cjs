@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 for(const name of ['review-paths','review-execution','review-evidence','flow-review','verification-contract',
-  'verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])require('../'+name+'.js');
+  'verification-engine','flow-map-paths','flow-map-patterns','flow-map-structure','flow-map'])require('../extension/'+name+'.js');
 const A=globalThis.flokyStructure,M=globalThis.flokyFlowMap;
 const {empty}=require('./advanced-fixtures.cjs');
 const {approvalLoop}=require('./map-sample.cjs');

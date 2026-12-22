@@ -1,16 +1,16 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-require('./core-model.js');
-require('./core-planner.js');
-require('./core-routes.js');
-require('./core-fields.js');
-require('./core-bindings.js');
-require('./core-execution.js');
-require('./core-registry.js');
-require('./core-script.js');
-require('./core-goals.js');
-require('./core-recovery.js');
-require('./studio-core.js');
-require('./action-catalog.js');
+require('../extension/core-model.js');
+require('../extension/core-planner.js');
+require('../extension/core-routes.js');
+require('../extension/core-fields.js');
+require('../extension/core-bindings.js');
+require('../extension/core-execution.js');
+require('../extension/core-registry.js');
+require('../extension/core-script.js');
+require('../extension/core-goals.js');
+require('../extension/core-recovery.js');
+require('../extension/studio-core.js');
+require('../extension/action-catalog.js');
 const core=globalThis.flokyCore;
 const condition={field:'priority',operator:'equals',value:'2'};
 const plan=[
@@ -404,7 +404,7 @@ test('V2 readback requires the exact selected output and recovers typed paths af
     values:JSON.stringify([{name:field,value,parameter:{type:field==='table'?'table_name':'string'}}])});
   const rows=[row('saved_lookup','Look Up Record','table','incident'),
     row('saved_log','Log','log_message','{{saved_lookup.Record.short_description}}')];
-  const script=require('node:fs').readFileSync(require.resolve('./subflow-reader.js'),'utf8');
+  const script=require('node:fs').readFileSync(require.resolve('../extension/subflow-reader.js'),'utf8');
   const read=require('node:vm').runInNewContext(script+'\nreadSubflow',{
     window:{},location:{origin:'https://example.invalid'},URLSearchParams,AbortSignal,crypto,TextEncoder,
     fetch:async()=>({ok:true,json:async()=>({result:rows})})
@@ -437,7 +437,7 @@ test('PDI V2 snapshot parent, nested If and Slate email must match the approved 
     {flow,ui_id:'row-3',parent_ui_id:'row-2',order:3,sys_class_name:action,
       action_type_parent:{value:'d'.repeat(32),display_value:'Send Email'},values:pack('ah_to',token+' ')}];
   let snapshots=[{sys_id:snapshot,parent_action:parent}];
-  const script=require('node:fs').readFileSync(require.resolve('./subflow-reader.js'),'utf8');
+  const script=require('node:fs').readFileSync(require.resolve('../extension/subflow-reader.js'),'utf8');
   const read=require('node:vm').runInNewContext(script+'\nreadSubflow',{
     window:{},location:{origin:'https://example.invalid'},URLSearchParams,AbortSignal,crypto,TextEncoder,
     TextDecoder,Blob,DecompressionStream,atob,fetch:async input=>{
@@ -488,7 +488,7 @@ test('V2 trigger readback uses compressed trigger_inputs and refuses mismatched 
   const packed=table=>require('node:zlib').gzipSync(data(table)).toString('base64');
   const row={flow,trigger_definition:{value:'record_create',display_value:'Created'},
     trigger_inputs:{value:packed('incident')}};
-  const script=require('node:fs').readFileSync(require.resolve('./subflow-reader.js'),'utf8');
+  const script=require('node:fs').readFileSync(require.resolve('../extension/subflow-reader.js'),'utf8');
   let fields=[];
   const read=require('node:vm').runInNewContext(script+'\nreadSubflow',{
     window:{},location:{origin:'https://example.invalid'},URLSearchParams,AbortSignal,crypto,

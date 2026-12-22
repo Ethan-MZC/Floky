@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-require('./flow-context.js');
+require('../extension/flow-context.js');
 
 function sample(size=5) {
   const steps=Array.from({length:size},(_,i)=>({

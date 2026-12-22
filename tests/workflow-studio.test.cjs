@@ -1,6 +1,6 @@
 const {chromium}=require(process.env.FK_PLAYWRIGHT || 'playwright');
 const assert=require('node:assert/strict');
-const extension=process.env.FK_EXTENSION || __dirname;
+const extension=process.env.FK_EXTENSION || require('node:path').resolve(__dirname,'../extension');
 const locale = process.env.FK_LOCALE || 'en';
 const korean = /^ko(?:$|[-_])/i.test(locale);
 const ui = (en, ko) => korean ? ko : en;
@@ -1799,7 +1799,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       // No changes to Chrome's registered native hosts. Optionally run the
       // packaged launcher and SDK while forwarding the port frames here.
       async function nativeBridge() {
-        const {bridge,macLauncher}=await import('./mcp/test/transport.mjs');
+        const {bridge,macLauncher}=await import('../mcp/test/transport.mjs');
         return process.platform==='darwin'?bridge(...macLauncher()):bridge();
       }
       const host=process.env.FK_MCP_QA ? await nativeBridge() : null;
@@ -2113,7 +2113,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       }
     }
     async function checkConnection(run) {
-      const native=process.env.FK_CODEX_QA ? (await import('./mcp/test/native-codex.mjs')).nativeCodex() : null;
+      const native=process.env.FK_CODEX_QA ? (await import('../mcp/test/native-codex.mjs')).nativeCodex() : null;
       const inject=msg=>run('qaPort.read('+JSON.stringify(msg)+')');
 
       try {

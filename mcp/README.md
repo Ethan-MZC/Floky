@@ -243,8 +243,8 @@ codex mcp get floky
 npm ci --prefix mcp --ignore-scripts
 .\mcp\install.ps1 -ExtensionId aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -Destination "$PWD\mcp\build\qa" -WithCodex
 node --test mcp/test/server.test.mjs mcp/test/codex.test.mjs
-node --test flow-context.test.cjs
-node studio-builder.test.cjs
+node --test tests/flow-context.test.cjs
+node tests/studio-builder.test.cjs
 ```
 
-QA 빌드는 Chrome에 등록하지 않는다. [Chromium 테스트](../workflow-studio.test.cjs)에서 `FK_MCP_QA=1`을 지정하면 모의 Studio에 설치한 확장과 실제 SDK 클라이언트·서버, Windows 호스트, 파이프를 연결한다. `FK_CODEX_QA=1`을 별도로 지정하면 실제 Codex 계정으로 모의 Flow에 관한 두 요청을 전송하고 사용량이 발생할 수 있다. 기본 테스트와 CI는 실제 모델 호출을 생략한다. 테스트가 Chrome의 권한 요청과 네이티브 포트 연결을 대신한다. 등록된 Chrome과 실제 Studio 간 검증은 별도로 수행한다.
+QA 빌드는 Chrome에 등록하지 않는다. [Chromium 테스트](../tests/workflow-studio.test.cjs)에서 `FK_MCP_QA=1`을 지정하면 모의 Studio에 설치한 확장과 실제 SDK 클라이언트·서버, Windows 호스트, 파이프를 연결한다. `FK_CODEX_QA=1`을 별도로 지정하면 실제 Codex 계정으로 모의 Flow에 관한 두 요청을 전송하고 사용량이 발생할 수 있다. 기본 테스트와 CI는 실제 모델 호출을 생략한다. 테스트가 Chrome의 권한 요청과 네이티브 포트 연결을 대신한다. 등록된 Chrome과 실제 Studio 간 검증은 별도로 수행한다.

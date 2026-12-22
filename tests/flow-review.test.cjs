@@ -2,13 +2,13 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {gzipSync}=require('node:zlib');
 const fs=require('node:fs'),vm=require('node:vm');
-require('./review-paths.js');
-require('./review-execution.js');
-require('./review-evidence.js');
-require('./review-schema.js');
-require('./flow-review.js');
-require('./verification-contract.js');
-require('./verification-engine.js');
+require('../extension/review-paths.js');
+require('../extension/review-execution.js');
+require('../extension/review-evidence.js');
+require('../extension/review-schema.js');
+require('../extension/flow-review.js');
+require('../extension/verification-contract.js');
+require('../extension/verification-engine.js');
 const P=globalThis.flokyReviewPaths,X=globalThis.flokyReviewExecution;
 test('explicit chat checks use a read-only goal, without taking over edits or notes',()=>{
   const goal='P1 장애만 담당자에게 메일을 보내고, 담당자가 없으면 그룹 관리자에게 보내줘. 로그는 항상 남겨줘.';
@@ -24,7 +24,7 @@ test('explicit chat checks use a read-only goal, without taking over edits or no
     assert.equal(P.reviewIntent(s),null,s);
 });
 const {analyze,compare}=globalThis.flokyFlowReview;
-const reader=fs.readFileSync(require.resolve('./subflow-reader.js'),'utf8')+'\nreadSubflow';
+const reader=fs.readFileSync(require.resolve('../extension/subflow-reader.js'),'utf8')+'\nreadSubflow';
 const flow='a'.repeat(32),account='b'.repeat(32);
 const origin='https://example.service-now.com',href=origin+'/now/workflow-studio/builder/flow/'+flow;
 const action='sys_hub_action_instance_v2',logic='sys_hub_flow_logic_instance_v2';
@@ -89,7 +89,7 @@ test('nested review keeps only verified effects, memoizes shared calls and bound
   assert.equal(f.requests.filter(t=>t==='sys_hub_flow_component').length,2);
   assert.doesNotMatch(json(result),/private_nested_message/);
   const tree=[node('start',null,'trigger'),node('call1',1,'subflow'),node('call2',2,'subflow')];
-  const {document,rule}=require('./tests/verification-fixtures.cjs'),V=globalThis.flokyVerification;
+  const {document,rule}=require('./verification-fixtures.cjs'),V=globalThis.flokyVerification;
   const verify=saved=>V.verify(V.flowIR(analyze(tree,saved)),document([rule(1,[],'log',null,'exactlyOnce')])).results[0];
   assert.equal(verify(result).verdict,'FAIL');
   Object.assign(inner,{sys_class_name:call,subflow:flow,subflow_inputs:'[]'});
@@ -118,7 +118,7 @@ test('saved integer threshold and typed approval rule retain only the whiteliste
 
 test('Table API → SDK identity → verified P1 routing and common log, never trust an action caption',async()=>{
   const f=fixture(),schema=globalThis.flokyReviewSchema;
-  const {fixture:sample,incident}=require('./tests/verification-fixtures.cjs');
+  const {fixture:sample,incident}=require('./verification-fixtures.cjs');
   const {tree,steps}=sample();
   const records=steps.map((s,i)=>{
     const isLogic=s.type==='logic';
@@ -684,7 +684,7 @@ test('Only a simple evaluated reference test supplies a missing historical role'
 });
 test('Goal interpretation rejects legacy partial responses, invented keys and ambiguous output',()=>{
   const C=globalThis.flokyContract;
-  const ir=require('./tests/verification-fixtures.cjs').incident();
+  const ir=require('./verification-fixtures.cjs').incident();
   assert.deepEqual(C.parse(json(ir)),ir);
   for(const bad of [{...routingGoal,status:'ok'},{...ir,query:'active=true'},{...ir,status:'needs_clarification'},
       {...ir,script:'do something'},{...ir,context:{table:'invented'}}]) assert.throws(()=>C.parse(json(bad)));

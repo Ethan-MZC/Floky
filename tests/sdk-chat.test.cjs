@@ -2,7 +2,7 @@
 const {chromium}=require(process.env.FK_PLAYWRIGHT || 'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
-const root=process.env.FK_EXTENSION || __dirname;
+const root=process.env.FK_EXTENSION || path.resolve(__dirname,'../extension');
 const source=name=>fs.readFileSync(path.join(root,name),'utf8');
 (async()=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.FK_BROWSER});

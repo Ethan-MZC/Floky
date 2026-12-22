@@ -9,7 +9,7 @@ const {createHash}=require('node:crypto');
     args:['--enable-unsafe-extension-debugging'],ignoreDefaultArgs:['--disable-extensions']});
   try{
     const cdp=await ctx.browser().newBrowserCDPSession();
-    const root=process.env.FK_EXTENSION || __dirname;
+    const root=process.env.FK_EXTENSION || path.resolve(__dirname,'../extension');
     const {id}=await cdp.send('Extensions.loadUnpacked',{path:root});
     const page=await ctx.newPage();
     page.setDefaultTimeout(10000);

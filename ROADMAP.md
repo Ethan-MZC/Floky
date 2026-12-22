@@ -1,5 +1,9 @@
 # Floky 로드맵
 
+## 개발 환경
+
+- [x] **저장소 구조 정리** — Chrome에서 바로 불러올 수 있는 확장 파일은 `extension/`, 확장 테스트와 예제는 `tests/`에 모았다. 기존 `dist/preview/extension` 설치 경로를 유지했다. 이동 전후 배포 ZIP의 SHA-256 일치, Windows Helper 설치 패키지와 로컬 다운로드, 모의 Studio의 한국어 키보드·검증 동작을 확인했다.
+
 ## 0.29.0 · 저장된 Flow 분석
 
 - [x] **기존 CLI 로그인으로 AI 연결** — AI 연결에서 Claude Code 또는 Gemini CLI를 선택하면 Helper가 PC의 공식 CLI와 기본 모델을 사용한다. API 키 연결은 따로 선택한다. Google은 개인·AI Pro·Ultra 계정의 Gemini CLI 이용을 종료했으므로 조직의 Code Assist 권한을 안내한다.
@@ -19,7 +23,7 @@
 
 ## 첫 사용자 흐름
 
-**AI 연결** · 사이드바의 제공자 이름 또는 다이어그램의 **AI**를 누르고 **AI 전환**을 선택한다. Codex는 Helper로, Claude·Gemini·OpenAI API·Ollama·LM Studio·OpenAI 호환 서버는 [직접 연결](ai-provider.js)로 그룹과 경로 이름을 생성한다. 전환하면 이전 요청을 중단하고 생성된 설명을 지운다. 외부 MCP 앱의 페어링은 별개다. 로컬 검사는 AI 없이 동작한다.
+**AI 연결** · 사이드바의 제공자 이름 또는 다이어그램의 **AI**를 누르고 **AI 전환**을 선택한다. Codex는 Helper로, Claude·Gemini·OpenAI API·Ollama·LM Studio·OpenAI 호환 서버는 [직접 연결](extension/ai-provider.js)로 그룹과 경로 이름을 생성한다. 전환하면 이전 요청을 중단하고 생성된 설명을 지운다. 외부 MCP 앱의 페어링은 별개다. 로컬 검사는 AI 없이 동작한다.
 
 1. “긴급 장애만 알리고 공통 기록은 남겨야 한다”는 요구를 기준으로 저장된 Flow를 연다. Flow와 액션의 내부 이름이나 단계 번호를 미리 알 필요가 없다.
 2. 사이드바에서 `Alt+Shift+G`(Mac은 `Option+Shift+G`)로 다이어그램을 연다. **Flow 검사**를 선택하거나 다이어그램에 포커스를 두고 `V`를 누른다.
