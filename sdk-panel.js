@@ -115,8 +115,8 @@ globalThis.flokyAdminPanel=(ui,context,refreshSaved)=>{
     if(inline && ['inspect','verify','login'].includes(op))fields.draft=inline.draft;
     body.replaceChildren();
     if(inline && op==='prepare')summary(inline.draft);
-    status.textContent=op==='approve'?tr('저장 및 서버 대조 중…','Saving and verifying…'):
-      op==='prepare'?tr('단계와 입력값 검증 중…','Validating steps and inputs…'):tr('확인 중…','Checking…');
+    globalThis.flokyLoading.show(status,op==='approve'?tr('저장 및 서버 대조 중…','Saving and verifying…'):
+      op==='prepare'?tr('단계와 입력값 검증 중…','Validating steps and inputs…'):tr('확인 중…','Checking…'));
     try {
       const selected=await inspectPage();
       if(turn!==epoch || !valid())return;
@@ -293,7 +293,7 @@ globalThis.flokyAdminPanel=(ui,context,refreshSaved)=>{
     close.disabled=false;
     if(inline){box.classList.add('fk-inline');inline.before.before(box);box.show();}
     else box.showModal();
-    status.textContent=tr('현재 초안 확인 중…','Checking the current draft…');
+    globalThis.flokyLoading.show(status,tr('현재 초안 확인 중…','Checking the current draft…'));
     try{
       const allowed=await chrome.permissions[inline?'contains':'request']({permissions:['nativeMessaging']});
       if(turn!==epoch)return;

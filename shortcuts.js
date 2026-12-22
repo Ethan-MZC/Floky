@@ -1,12 +1,13 @@
 // Shared by the settings dialog, editor and extension worker.
 globalThis.flowKeysShortcuts = (() => {
   const commands={add:'N',field:'F',done:'E',cancel:'C',delete:'X',duplicate:'D',annotation:'A'};
-  const defaults={...commands,fieldTyping:'F2',finish:'Mod+Enter'};
-  const labels={add:'addStep',field:'findFields',fieldTyping:'helpFindWhileTyping',finish:'helpFinish'};
+  const defaults={...commands,fieldTyping:'F2',studio:'Mod+Enter',finish:'Mod+Enter'};
+  const labels={add:'addStep',field:'findFields',fieldTyping:'helpFindWhileTyping',studio:'helpStudio',finish:'helpFinish'};
+  const enterChord=id=>id==='studio'||id==='finish';
   function allowed(id,key) {
     if(typeof key!=='string') return false;
     if(id==='fieldTyping') return /^F(?:[1-9]|1[0-2])$/.test(key);
-    if(id==='finish') return ['Mod+Enter','Mod+Shift+Enter'].includes(key);
+    if(enterChord(id)) return ['Mod+Enter','Mod+Shift+Enter'].includes(key);
     return /^[A-Z]$/.test(key);
   }
   function eventKey(event) {
@@ -15,7 +16,7 @@ globalThis.flowKeysShortcuts = (() => {
   }
   function capture(id,event) {
     const mac=/mac/i.test(navigator.platform);
-    if(id==='finish' && event.key==='Enter' && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey))
+    if(enterChord(id) && event.key==='Enter' && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey))
       return event.shiftKey?'Mod+Shift+Enter':'Mod+Enter';
     if(event.ctrlKey || event.metaKey || event.altKey) return '';
     const key=eventKey(event);
@@ -37,5 +38,10 @@ globalThis.flowKeysShortcuts = (() => {
   function isDiagram(e) {
     return !e.isComposing && e.code==='KeyG' && e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey;
   }
-  return {defaults,labels,eventKey,capture,valid,read,display,isActivation,isDiagram};
+  function isStepMove(e) {
+    return !e.isComposing && e.keyCode!==229 && !e.altKey && !e.shiftKey &&
+      (e.key==='ArrowUp'||e.key==='ArrowDown') &&
+      (/mac/i.test(navigator.platform) ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+  }
+  return {defaults,labels,eventKey,enterChord,capture,valid,read,display,isActivation,isDiagram,isStepMove};
 })();

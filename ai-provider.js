@@ -20,6 +20,7 @@ globalThis.flokyProvider=(()=>{
     openai:['gpt-4.1','gpt-4o-mini']
   };
   const errors=new Set(['aiInvalid','aiDenied','aiAuth','aiQuota','aiUnavailable','aiBadRequest',
+    'cliClaudeMissing','cliGeminiMissing','cliClaudeLogin','cliGeminiLogin','cliGeminiAccess','cliFailed',
     'aiModelMissing','aiServer','aiTimeout','aiEmpty','aiNetwork','aiKeyRequired','aiBilling','aiNoModels']);
   const errorCode=e=>errors.has(e?.message)?e.message:'aiUnavailable';
   const conversation='Answer questions about ServiceNow Flow design in the language of the user. You only see the conversation. You cannot inspect, change or run a Flow. Never claim that you did. Tell users to prefix a requirement with /check for Floky to check the saved Flow locally.';

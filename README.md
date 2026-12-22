@@ -22,6 +22,10 @@ The screenshots use synthetic Incident data and a test editor. Playback previews
 
 Suppose the email is intentional but its subject is too vague. Open an editable draft and try this sequence.
 
+If you're already in **Verify**, pause playback or choose a step number. Press `F` or `Enter` to find a field. Select an editable text field with `Enter` and start typing in Studio. To keep browsing instead, press `Esc` in the search box to return to the number, then `Space` to resume playback.
+
+For a direct switch to Studio, press `Ctrl+Enter` on Windows or `⌘+Enter` on macOS on the selected number. Floky opens field search in a temporary floating window. The same shortcut finishes the step while editing. Once the card closes, press it again to reopen Verify at that step. Your default layout stays the same.
+
 1. In **Flow diagram**, press `/`, type `#10` and press `Enter` to locate **Send Email**. Press `Enter` again to open its properties. You can also select the action directly in Studio.
 2. With the step selected, press `F` and type `Incident`. Search matches field names and current values. Press `↓` twice to highlight **Subject** in this example. The matching input gets a green outline.
 3. Press `Enter`, select the old text and type `Incident approval decision`. The floating window follows the value as you type. Press `F2` to search for another field or `Esc` to return to the results.
@@ -34,6 +38,8 @@ Suppose the email is intentional but its subject is too vague. Open an editable 
 | While working in Studio | Default keys |
 | --- | --- |
 | Move between steps, stages and insertion points | `↑` / `↓` |
+| Jump between numbered steps in Studio or Verify | `Ctrl+↑` / `Ctrl+↓` on Windows, `⌘+↑` / `⌘+↓` on macOS |
+| Switch from the sidebar to Studio editing | `Ctrl+Enter` on Windows, `⌘+Enter` on macOS |
 | Add an Action, Flow Logic or Subflow | `N`, choose a position, `Enter`, then `←` / `→` to choose the type |
 | Find a field or data pill picker | `F` on a step, `F2` while typing |
 | Duplicate an action or edit its annotation | `D` / `A` on supported actions |
@@ -42,7 +48,7 @@ Suppose the email is intentional but its subject is too vague. Open an editable 
 | Toggle the diagram while typing | `Alt+Shift+G` or `Option+Shift+G` |
 | Open Verify from the diagram or recheck a saved flow | `V` / `R` |
 
-If focus stays in the sidebar on Windows, press `Ctrl+F6` to return to Studio. When adding **Flow Logic**, type in **Search Flow Logics**, choose an enabled result with the arrow keys and press `Enter`. During field search, expand **Step commands** to see which operations the current card supports.
+When adding **Flow Logic**, type in **Search Flow Logics**, choose an enabled result with the arrow keys and press `Enter`. During field search, expand **Step commands** to see which operations the current card supports.
 
 ## Navigate the diagram and trace data
 
@@ -93,6 +99,6 @@ Verify reads supported Studio conditions, checks referenced fields and flags pat
 
 The diagram, keyboard commands and local checks work without an AI connection. Opening **Verify** makes no model request. To generate business labels, connect a provider and choose **Name groups and paths**. Floky sends a limited structural description and checks the returned step references locally. Use **Switch AI** to change providers. [Provider setup](docs/guide.md#choose-an-ai-connection) · [Data handling](PRIVACY.md)
 
-Direct providers work without the [local Helper](mcp/README.md). Install the Helper for Codex or to pair an external MCP agent. Review proposed changes before applying them. The [admin SDK preview](docs/admin-sdk-qa.md) is available for eligible development drafts.
+Direct providers work without the [local Helper](mcp/README.md). Install the Helper for Codex, Claude Code, Gemini CLI or an external MCP agent. [Claude Code and Gemini CLI](docs/guide.md#use-an-existing-cli-login) use your local CLI login without asking for an API key. Review proposed changes before applying them. The [admin SDK preview](docs/admin-sdk-qa.md) is available for eligible development drafts.
 
 [0.29.0 release notes](docs/releases/0.29.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Release QA](QA.md) · [MCP architecture](docs/mcp-architecture.md) · [Archive](old/README.md) · [MIT license](LICENSE)

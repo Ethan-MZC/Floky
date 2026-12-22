@@ -91,7 +91,7 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     if(!supportedTable()) {goalInfo.textContent=msg('verifyTable');return;}
     workflow?.reset();verification.reset();setOptions(false);
     const request=aiRequest=new AbortController();
-    accept.disabled=true;goalInfo.textContent=msg('goalAiWorking');
+    accept.disabled=true;globalThis.flokyLoading.show(goalInfo,msg('goalAiWorking'));
     try {
       if(custom()) {
         const raw=await interpretGoal(globalThis.flokyContract.prompt(question),request.signal,'workflow');
@@ -211,7 +211,7 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     const key=number.value.trim().toUpperCase();
     if(key && !/^INC\d{4,16}$/.test(key)) {sampleInfo.textContent=msg('goalNumberError');return;}
     const turn=++sampleEpoch;
-    lookup.disabled=true;calculateGoal();sampleInfo.textContent=msg('goalSampleLoading');refresh('goal');
+    lookup.disabled=true;calculateGoal();globalThis.flokyLoading.show(sampleInfo,msg('goalSampleLoading'));refresh('goal');
     try {
       const data=await readIncidents(report,key,rule);
       if(turn!==sampleEpoch) return;
@@ -315,7 +315,7 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     invalidateRun();refresh('run');
     if(!report.account || !report.identifiable) {runInfo.textContent=msg('reviewNoAccount');return;}
     const turn=epoch;
-    fetchList.disabled=true;runInfo.textContent=msg('runLoading');
+    fetchList.disabled=true;globalThis.flokyLoading.show(runInfo,msg('runLoading'));
     try {
       const result=await readExecution(report.account);
       if(turn!==epoch) return;
@@ -340,7 +340,7 @@ globalThis.flokyReviewChecks=({element,button,msg,label,readExecution,readSaved,
     if(!id) return;
     report.run=[];execution=null;manual.hidden=true;
     fetchList.disabled=inspect.disabled=contexts.disabled=true;
-    runInfo.textContent=msg('runLoading');refresh('run');
+    globalThis.flokyLoading.show(runInfo,msg('runLoading'));refresh('run');
     try {
       const result=await readExecution(report.account,id);
       if(turn!==epoch) return;

@@ -69,7 +69,7 @@ globalThis.flokyWorkflow=(()=>{
       save.hidden=true;
       const confirm=button(msg('verifyConfirm'),async()=>{
         if(ticket!==generation||confirm.disabled)return;
-        confirm.disabled=true;info.textContent=msg('verifyWorking');body.replaceChildren();outcome=null;save.hidden=true;
+        confirm.disabled=true;globalThis.flokyLoading.show(info,msg('verifyWorking'));body.replaceChildren();outcome=null;save.hidden=true;
         try{
           const fresh=await verifySaved();
           if(ticket!==generation)return;

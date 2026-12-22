@@ -264,7 +264,8 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     const turn=++generation;
     if(onDiagram()) reviewButton()?.focus({preventScroll:true});
     previewing=false;switchTab(true);
-    clear(msg('reviewReading'));again.disabled=true;
+    clear('');again.disabled=true;panel.scrollTop=0;
+    globalThis.flokyLoading.show(status,msg('reviewReading'));
     let failure='reviewFailed';
     try {
       if(!tree) throw Object.assign(Error('reviewMismatch'),{reason:'diagramIncomplete'});
@@ -276,6 +277,7 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
       }
       failure='reviewAnalysisFailed';
       report=analyzeMap(tree,saved);
+      if(readConditions)globalThis.flokyLoading.show(status,msg('mapReading'));
       await overview.bind(report);
       if(turn!==generation)return;
       report.issues.sort((a,b)=>Number(uncertain(a))-Number(uncertain(b)));
@@ -399,5 +401,11 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
     const next=Array.prototype.indexOf.call(list.children,row);
     if(next>=0 && next!==index) focusRow(next,false);
   });
-  return {update,viewMap,close,reset,reviewChat,get visible(){return !panel.hidden;}};
+  return {update,viewMap,close,reset,reviewChat,get visible(){return !panel.hidden;},
+    async resumeReview(id){
+      const turn=await scan();
+      if(turn===generation && onDiagram() && !panel.hidden && mode==='home' && ui.activeElement===overview.focusTarget)
+        overview.followStudio(id,true);
+    },
+    followStudio(id){if(report && !panel.hidden && mode==='home')overview.followStudio(id);}};
 };

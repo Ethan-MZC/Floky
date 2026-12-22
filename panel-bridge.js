@@ -1,8 +1,8 @@
 // Keep Studio's editor and its command handlers in their original frame.
-globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,queueInputs,fillAnnotation,duplicateAction) => {
+globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,queueInputs,fillAnnotation,duplicateAction,panelNavigate,studioKey) => {
   const section=ui.querySelector('section');
   const layout=ui.getElementById('layout'),layoutKey=globalThis.flokyStorageKeys.panelLayout;
-  let disconnectActive,switching=false,openingFocus=null;
+  let disconnectActive,switching=false,openingFocus=null,editReturn=null;
   function captureFocus() {
     const active=deepActive(),finder=ui.querySelector('input[role=combobox]');
     const el=active===finder || active && !ui.contains(active) && active!==document.body && active!==document.documentElement
@@ -41,6 +41,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
     if(switching) return;
     switching=true;
     const docked=ui.host.hasAttribute('data-native-panel');
+    const returning=!docked && editReturn?.flowUrl===location.href;
     let opened=false;
     try {
       if(!docked) {
@@ -48,7 +49,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
         opened=await chrome.runtime.sendMessage('floky-open-panel');
         if(!opened) throw new Error('panelOpenFailed');
       }
-      await chrome.storage.local.set({[layoutKey]:docked?'floating':'sidebar'});
+      if(!returning)await chrome.storage.local.set({[layoutKey]:docked?'floating':'sidebar'});
       if(docked) await chrome.runtime.sendMessage('floky-close-panel');
     } catch(error) {
       if(opened) chrome.runtime.sendMessage('floky-close-panel').catch(()=>{});
@@ -66,10 +67,26 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
     disconnectActive?.();
     disconnectActive=disconnect;
     const flowUrl=location.href;
+    const resume=editReturn?.flowUrl===flowUrl ? editReturn.view : null;
+    editReturn=null;
+    ui.host.removeAttribute('data-studio-edit');
     let focusOnOpen=openingFocus || captureFocus();openingFocus=null;
     // Chrome owns pane focus. A click on empty canvas can resume the old field
     // without letting the canvas background discard its caret on mousedown.
-    let resumeTarget=focusOnOpen?.finder ? null : focusOnOpen, floatingFinder=null;
+    let resumeTarget=focusOnOpen?.finder ? null : focusOnOpen, floatingFocus=null, fieldRequest=null;
+    // Chrome can keep keyboard input in the pane even when the field in
+    // the tab is document.activeElement. Yield the pane for this edit
+    // without changing the saved layout or forwarding any text.
+    function editInStudio(review) {
+      if(floatingFocus || document.hidden || location.href!==flowUrl || ui.querySelector('dialog[open]'))return;
+      const saved=captureFocus();
+      if(!saved)return;
+      floatingFocus=saved;
+      editReturn={flowUrl,view:review?'review':ui.getElementById('fk-diagram').hidden?'panel':'diagram'};
+      chrome.runtime.sendMessage('floky-close-panel').catch(()=>{
+        if(disconnectActive===disconnect){floatingFocus=null;editReturn=null;}
+      });
+    }
     function rememberCanvas() {
       const saved=captureFocus();
       if(saved && !saved.finder) resumeTarget=saved;
@@ -87,7 +104,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       if(!saved.el.isConnected || !saved.el.getClientRects().length) return;
       event.preventDefault();restoreFocus(saved);
     }
-    function resumedTyping() {resumeTarget=null;}
+    function resumedTyping() {resumeTarget=null;focusOnOpen=null;fieldRequest=null;}
     window.addEventListener('blur',rememberCanvas);
     window.addEventListener('focus',resumeOnFocus);
     window.addEventListener('pointerdown',resumeOnCanvas,true);
@@ -131,17 +148,28 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       const graph=diagram.graph;
       // A remounted Studio card may inherit the same diagram ID.
       const card=diagram.selectedCard;
+      // Enter may arrive while a collapsed Studio branch is still mounting.
+      // Resolve the request only against the very same selection and flow.
+      if(fieldRequest && (diagram.ready || diagram.reviewId!==fieldRequest.control || location.href!==flowUrl)){
+        const {control:id,studio}=fieldRequest;fieldRequest=null;
+        if(card && location.href===flowUrl && (diagram.selectedId===id || diagram.reviewId===id) &&
+           !ui.querySelector('dialog[open]')){
+          ui.querySelector('#card-actions:not([hidden]) [data-card-action=field]')?.click();
+          if(studio)editInStudio(true);
+        }
+      }
       if(subject!==card || graph!==lastGraph) {subject=card;selectionVersion++;}
       const fullGraph=graph && graph!==lastGraph ? snapshot(graph) : null;
       const cards=graph && graph===lastGraph ? [...changedCards].filter(el=>graph.contains(el)).map(snapshot) : [];
       title=readTitle();
-      port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,selectionVersion,
+      port.postMessage({flowUrl,title,section:snapshot(section),graph:fullGraph,cards,selected:diagram.selectedId,reviewId:diagram.reviewId,selectionVersion,
+        studioKey:studioKey(),
         fieldKey:ui.querySelector('#card-actions:not([hidden]) [data-card-action=field] kbd')?.textContent,
         structure:readRequest ? diagram.structure : undefined,
         reviewStructure:fullGraph ? diagram.reviewStructure : undefined,
         readRequest,readReady:readRequest && diagram.ready && (!diagram.selectedId || !!card),
         subflow:diagram.subflowChange,dependencies:fullGraph ? diagram.dependencies : undefined,
-        scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
+        loadingStyle:ui.host.dataset.loading,scheme:ui.host.dataset.scheme,palette:palette(),reveal:diagram.revision,acknowledged});
       lastGraph=graph;changedCards.clear();
     }
     function schedule() {if(!pending) pending=requestAnimationFrame(()=>send());}
@@ -161,7 +189,7 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
     }
     const observer=new MutationObserver(records=>{collectChanges(records);schedule();});
     observer.observe(section,{attributes:true,childList:true,characterData:true,subtree:true});
-    observer.observe(ui.host,{attributes:true,attributeFilter:['data-scheme']});
+    observer.observe(ui.host,{attributes:true,attributeFilter:['data-scheme','data-loading']});
     section.addEventListener('input',schedule);
     ui.host.addEventListener('floky-diagram-loading',sendLoading);
     ui.host.addEventListener('floky-diagram-follow',schedule);
@@ -229,6 +257,14 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
         if(focusOnOpen && !focusOnOpen.finder) restoreFocus(focusOnOpen);
         focusOnOpen=null;return;
       }
+      if(event.type==='studio' && event.flowUrl===flowUrl){
+        editInStudio(event.review);return;
+      }
+      if(event.type==='canvas-key' && event.flowUrl===flowUrl){
+        panelNavigate(event.key,event.numbered===true);
+        rememberCanvas();
+        schedule();return;
+      }
       const target=typeof event.control==='string' && /^fk-step-\d+(?:-open)?$/.test(event.control)
         ? ui.getElementById(event.control) : controls.get(event.control);
       if(!target || !section.contains(target) || target.closest('[hidden],:disabled') || target.id!=='off' && ui.querySelector('dialog[open]')) return;
@@ -236,9 +272,9 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
         diagram.toggleSubflow(target.id);
       } else if(event.type==='open-step' && target.matches('button.fk-node') && ui.getElementById(target.id+'-open')) {
         diagram.openStep(target.id);
-      } else if(event.type==='find-fields' && event.flowUrl===flowUrl && target.id===diagram.selectedId &&
-          diagram.selectedCard && target.matches('button.fk-node:not(.fk-substep)')) {
-        ui.querySelector('#card-actions:not([hidden]) [data-card-action=field]')?.click();
+      } else if(event.type==='find-fields' && event.flowUrl===flowUrl && target.matches('button.fk-node:not(.fk-substep)') &&
+          (target.id===diagram.reviewId || target.id===diagram.selectedId)) {
+        fieldRequest=event;
       } else if(event.type==='input' && target.matches('input[role=combobox]')) {
         target.value=event.value;acknowledged=event.revision;
         target.dispatchEvent(new Event('input',{bubbles:true}));
@@ -246,10 +282,15 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
           ['ArrowDown','ArrowUp','Enter','Escape','Tab'].includes(event.key)) {
         if(event.key==='Enter' || event.key==='Escape') window.focus();
         target.dispatchEvent(new KeyboardEvent('keydown',{key:event.key,bubbles:true,composed:true,cancelable:true}));
+        if(event.studio && event.flowUrl===flowUrl && event.key==='Enter' && target.closest('[hidden]') &&
+           deepActive()?.matches('input,textarea,select,[contenteditable=true],[role=textbox]'))editInStudio(event.review);
       } else if(event.type==='click') {
-        if(target===layout && Array.isArray(event.selection)) {
-          const finder=ui.querySelector('#finder:not([hidden]) input[role=combobox]');
-          if(finder) floatingFinder={el:finder,selection:event.selection};
+        if(target===layout) {
+          floatingFocus=captureFocus() || resumeTarget;
+          if(Array.isArray(event.selection)) {
+            const finder=ui.querySelector('#finder:not([hidden]) input[role=combobox]');
+            if(finder) floatingFocus={el:finder,selection:event.selection};
+          }
         }
         if(target.matches('#appearance,[data-index],[data-command],[data-card-action],[data-bind]')) window.focus();
         target.click();
@@ -268,14 +309,22 @@ globalThis.flokyPanelBridge = (ui,signal,deepActive,canvasFocus,diagram,palette,
       ui.host.removeEventListener('floky-diagram-picked',rememberCanvas);
       signal.removeEventListener('abort',disconnect);
       if(disconnectActive===disconnect) {disconnectActive=null;showDocked(false);}
-      if(floatingFinder) {restoreFocus(floatingFinder);floatingFinder=null;}
+      if(floatingFocus && location.href===flowUrl) {
+        ui.host.toggleAttribute('data-studio-edit',!!editReturn);
+        const saved=floatingFocus;floatingFocus=null;
+        restoreFocus(saved);
+        // Chrome can reset focus to the document as the pane finishes closing.
+        requestAnimationFrame(()=>{
+          if(!disconnectActive && location.href===flowUrl && deepActive()===document.body)restoreFocus(saved);
+        });
+      }
     }
     function disconnect() {detach();port.disconnect();}
     signal.addEventListener('abort',disconnect,{once:true});
     port.onDisconnect.addListener(detach);
     showDocked(true);
     send();
-    port.postMessage({opening:true,finder:!!focusOnOpen?.finder,selection:focusOnOpen?.finder?focusOnOpen.selection:null});
+    port.postMessage({opening:true,resume,finder:!!focusOnOpen?.finder,selection:focusOnOpen?.finder?focusOnOpen.selection:null});
   }
   chrome.runtime.onConnect.addListener(connect);
   // Studio can replace an embedded editor with a new frame while the shell stays open.

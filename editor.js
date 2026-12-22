@@ -256,8 +256,8 @@
     get('guide').setAttribute('aria-controls','help');
     get('guide').setAttribute('aria-expanded','false');
     const shortcuts=get('help').querySelector('dl');
-    for(const [keys,label,id] of [['↑ ↓','helpNavigate'],[keyMap.add,'addStep','add'],[keyMap.field,'findFields','field'],[keyMap.fieldTyping,'helpFindWhileTyping','fieldTyping'],
-        ['Enter','helpStageValue'],[finishKeys,'helpFinish','finish'],[prefix,'openCommands']]) {
+    for(const [keys,label,id] of [['↑ ↓','helpNavigate'],[bindings.display('Mod+↑ ↓'),'helpNumbered'],[keyMap.add,'addStep','add'],[keyMap.field,'findFields','field'],[keyMap.fieldTyping,'helpFindWhileTyping','fieldTyping'],
+        ['Enter','helpStageValue'],[bindings.display(keyMap.studio),'helpStudio','studio'],[finishKeys,'helpFinish','finish'],[prefix,'openCommands']]) {
       const term=document.createElement('dt'),keycap=document.createElement('kbd'),description=document.createElement('dd');
       if(id) keycap.dataset.key=id;
       if(label==='openCommands') description.id='activation-help';
@@ -302,10 +302,11 @@
       badge.className='fk-field-value';badge.textContent=value;
       container.append(separator,badge);
     }
-    function say(message,pill=null,suffix='') {
+    function say(message,pill=null,suffix='',loading=false) {
       editingField=null;
       const output=ui.querySelector('output');
-      output.textContent=message;
+      if(loading)globalThis.flokyLoading.show(output,message);
+      else output.textContent=message;
       if(pill) output.append(pillIcon(pill));
       if(suffix) output.append(suffix);
       updateHint();
@@ -1356,7 +1357,7 @@
       else if(notice?.matches('.select2-no-results')) message=msg('referenceEmpty');
       else if(notice?.matches('.select2-searching') || surface.querySelector('input.select2-active')) message=msg('referenceLoading');
       else if(labels.length) message=msg('referenceKeys');
-      if(message && p.notice!==message) {p.notice=message;say(message);}
+      if(message && p.notice!==message) {p.notice=message;say(message,null,'',message===msg('referenceLoading'));}
       if(!p.el.id.startsWith('s2id_field_values_assigned_to_') || !labels.length) return;
       const seen=new Set(), repeated=new Set();
       for(const label of labels) {
@@ -1786,15 +1787,30 @@
       }
       return true;
     }
-    function navigate(key) {
+    function navigationTarget(el) {
+      return el===document.body || el===document.documentElement || cardShortcutTarget(el) ||
+        el.matches(stageButton) || el===state.position || insertionTargets().includes(el);
+    }
+    function navigate(key,numbered=false) {
       const insertions=insertionTargets();
-      const stops=[...new Set([...index().cards,...insertions,...index().buttons.filter(b=>b.matches(stageButton) && enabled(b))])].sort(canvasOrder);
+      const {cards,buttons,cardSet}=index();
+      const stops=[...new Set([...cards,...insertions,...buttons.filter(b=>b.matches(stageButton) && enabled(b))])].sort(canvasOrder);
       if(!stops.length) {say(msg('noStops'));return;}
       const active=deepActive();
       const current=active?.matches(stageButton) ? active : state.position || (insertions.includes(active) ? active : state.card);
       const i=stops.indexOf(current);
-      const next=stops[Math.min(stops.length-1,Math.max(0,i+(key==='ArrowDown'?1:-1)))];
-      if(next===current) return;
+      const direction=key==='ArrowDown'?1:-1;
+      // Keep the current Stage or insertion in the ordering as a starting point.
+      let j=i<0?0:i+direction;
+      if(numbered) while(stops[j]){
+        const card=stops[j];
+        const footer=card.matches('.sandwich-bottom') && card.id && cards.some(other=>
+          other.id===card.id && other.matches('.sandwich-top'));
+        if(cardSet.has(card) && !footer && !card.matches(triggerCard) && !card.querySelector('#flow_trigger_expand_form'))break;
+        j+=direction;
+      }
+      const next=stops[j];
+      if(!next || next===current) return;
       if(next.matches(stageButton)) {
         closeChoices();mark('field',next);focus(next);say(name(next)+' · '+msg('stageKeys'));return;
       }
@@ -1802,7 +1818,7 @@
         if(!state.choices) state.quickOrigin=cardShortcutTarget(active) ? active : state.card || document.body;
         state.choices=insertions;state.choiceKind='add';preview(insertions.indexOf(next));return;
       }
-      closeChoices();select(next);focus(next);say(stepTitle(next) || msg('selectedStep'));
+      closeChoices();select(next);focus(next);diagram.follow();say(stepTitle(next) || msg('selectedStep'));
     }
     // Compare hosts at shadow boundaries so a nested canvas stays in page order.
     function canvasOrder(a,b) {
@@ -1868,10 +1884,12 @@
       } else if(finderHistory.length) {
         message=msg('escTo',msg('fieldList'));
       } else if(commands.hidden && finder.hidden && !state.binding && !state.choices && !state.picker && !deletion?.dialog) {
-        if(cardShortcutTarget(active)) message=msg('cardKeys');
+        if(cardShortcutTarget(active)) message=msg('cardKeys',bindings.display('Mod+↑↓'));
         else if(active && state.card && cardOf(active)===state.card && active.matches(interactive)) message=msg('inputKeys');
       }
       const shortcut=fieldSearchShortcut(active);
+      if(host.hasAttribute('data-studio-edit') && cardShortcutTarget(active) && !stepButton(state.card,doneCommand))
+        message+=' · '+msg('returnSidebar',bindings.display(keyMap.studio));
       if(shortcut) message=[shortcut+' '+msg('findFields'),message].filter(Boolean).join(' · ');
       if(singleLineField(active) && editingField?.el===active) message=['Enter '+msg('nextField'),message].filter(Boolean).join(' · ');
       if(active?.matches(interactive) && state.card && cardOf(active)===state.card && !state.picker &&
@@ -2047,7 +2065,15 @@
         if (!['Control','Meta','Shift','Alt','Tab'].includes(k) && !e.composedPath().includes(commands)) commands.hidden=true;
       }
       if (e.composedPath().includes(host)) return;
-      const finish=k==='Enter' && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && e.shiftKey===(keyMap.finish==='Mod+Shift+Enter');
+      const chord=k==='Enter' && bindings.capture('finish',e);
+      const finish=chord===keyMap.finish;
+      if(chord===keyMap.studio && host.hasAttribute('data-studio-edit') && finder.hidden &&
+          !state.binding && !state.picker && cardShortcutTarget(el) && !stepButton(state.card,doneCommand)) {
+        take();if(!e.repeat)get('layout').click();return;
+      }
+      if(bindings.isStepMove(e) && !state.picker && !state.binding && finder.hidden && navigationTarget(el)) {
+        take();navigate(k,true);return;
+      }
       if(handleStageKey(e,el,take,finish)) return;
       if(finish && !state.picker && !state.choices && cardOf(el)===state.card && state.card &&
           !ancestor(el,n=>n.matches(pickers)) && stepButton(state.card,doneCommand)) {
@@ -2193,20 +2219,47 @@
       }
       if (['ArrowUp','ArrowDown'].includes(k) &&
           (onCard || el===document.body || el===document.documentElement || insertionTargets().includes(el))) {take();navigate(k);}
-      if (k==='Enter' && state.card && el===state.card) {
-        const buttons=localButtons(state.card);
-        const header=buttons.find(b=>b.matches(studioHeader));
-        if (header && !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
-          take();if (!e.repeat) clickStudioHeader(header);return;
-        }
-        const expand=buttons.find(b=>b.getAttribute('aria-expanded')==='false' && !b.hasAttribute('aria-haspopup') && !fields.test(name(b)));
-        const first=formInputs(state.card)[0] || buttons.find(b=>b.matches(interactive)) || buttons[0];
-        if (header && state.card.matches(actionCard+', '+logicCard+', '+triggerCard)) {
-          const entries=editorEntries(state.card);
-          if(entries.length) {take();showFinder(entries,state.card,state.card);return;}
-        }
-        if (header && first) {take();focus(first);return;}
-        if (expand || first) {take();if(expand) {expand.click();focus(expand);}else focus(first);}
+      if (k==='Enter' && state.card && el===state.card && enterCard(e.repeat)) take();
+    }
+    function enterCard(repeat=false) {
+      const buttons=localButtons(state.card);
+      const header=buttons.find(b=>b.matches(studioHeader));
+      if(header && diagram.openingCard===state.card) {
+        if(!repeat) findCardFields(state.card);
+        return true;
+      }
+      if(header && !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
+        if(!repeat) clickStudioHeader(header);
+        return true;
+      }
+      if(header && state.card.matches(actionCard+', '+logicCard+', '+triggerCard)) {
+        const entries=editorEntries(state.card);
+        if(entries.length) {showFinder(entries,state.card,state.card);return true;}
+      }
+      const first=formInputs(state.card)[0] || buttons.find(b=>b.matches(interactive)) || buttons[0];
+      const expand=!header && buttons.find(b=>b.getAttribute('aria-expanded')==='false' && !b.hasAttribute('aria-haspopup') && !fields.test(name(b)));
+      if(!expand && !first)return false;
+      if(expand)expand.click();
+      focus(expand||first);
+      return true;
+    }
+    // The native Chrome pane may receive the first key after it opens.
+    // Only resume canvas commands, never replay keystrokes into a form.
+    function panelNavigate(key,numbered) {
+      if(document.hidden || appearanceDialog.open || !finder.hidden || !commands.hidden ||
+          state.picker || state.binding || deletion?.dialog) return;
+      const active=deepActive();
+      // A Studio input may still own the saved caret while Chrome directs
+      // the arrow to the sidebar. The input's own key handler is unchanged.
+      const fromField=!document.hasFocus() && key!=='Enter' && active?.closest('form.inputFields') &&
+        state.card && cardOf(active)===state.card;
+      if(!active || !fromField && !navigationTarget(active))return;
+      cancelFollow();
+      if(key==='ArrowUp'||key==='ArrowDown')navigate(key,numbered);
+      else if(key==='Enter'){
+        if(state.position) openPicker(state.position,state.choiceKind);
+        else if(active.matches(stageButton)) active.click();
+        else if(state.card?.isConnected) enterCard();
       }
     }
     const logicKeyups=new Set();
@@ -2441,6 +2494,13 @@
     }
     function findCardFields(origin) {
       const header=state.card.querySelector(studioHeader);
+      // Verify has already clicked the header. Reuse the form observer so a
+      // quick Enter neither collapses the step nor misses delayed controls.
+      if(header && diagram.openingCard===state.card && !editorEntries(state.card).length) {
+        expectForm(state.card,false,index().cards,true);
+        follow.origin=origin;
+        return;
+      }
       if(header && state.card.matches(actionCard+', '+logicCard) && !formInputs(state.card).length &&
           !Array.from(state.card.querySelectorAll('form.inputFields')).some(shown)) {
         clickStudioHeader(header);
@@ -2527,7 +2587,7 @@
     on(document,'input',diagram.input,true);on(document,'change',diagram.input,true);
     on(document,'focusin',diagram.selection,true);
     abort.signal.addEventListener('abort',diagram.close,{once:true});
-    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected),diagram,()=>diagramPalette,queueInputs,fillAnnotation,duplicateAction);
+    globalThis.flokyPanelBridge(ui,abort.signal,deepActive,()=>[state.position,lastCanvasFocus,state.field,state.card].find(el=>el?.isConnected && shown(el)),diagram,()=>diagramPalette,queueInputs,fillAnnotation,duplicateAction,panelNavigate,()=>keyMap.studio);
     session={arm,docked:()=>host.hasAttribute('data-native-panel'),end(){
       clearIdentities(state.picker);
       clearTimeout(deletion?.timer);clearTimeout(annotationTimer);

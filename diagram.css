@@ -24,11 +24,8 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 #fk-subflow-refresh:hover{background:var(--paper)}
 #fk-subflow-refresh:focus-visible{outline:2px solid var(--ring)}
 #fk-subflow-refresh:disabled{cursor:progress}
-#fk-subflow-refresh svg{width:15px;height:15px;stroke-linecap:round;stroke-linejoin:round}
-@media(prefers-reduced-motion:no-preference){
-  #fk-subflow-refresh[aria-busy=true] svg{animation:fk-refresh-turn .85s linear infinite}
-}
-@keyframes fk-refresh-turn{to{transform:rotate(360deg)}}
+#fk-subflow-refresh>svg{width:15px;height:15px;stroke-linecap:round;stroke-linejoin:round}
+#fk-subflow-refresh[aria-busy=true]>svg{display:none}
 .fk-path{display:flex;gap:2px 5px;align-items:center;flex-wrap:wrap;flex:1 1 100%;min-width:0;
   max-height:25vh;overflow:auto;scrollbar-width:thin;font-size:13px;line-height:1.4}
 #fk-diagram .fk-path button,.fk-path [aria-current=page]{max-width:100%;overflow:hidden;text-overflow:ellipsis;
@@ -156,11 +153,17 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
   @keyframes fk-select{from{box-shadow:0 0 0 4px color-mix(in srgb,var(--ring) 36%,transparent)}}
 }
 .fk-empty{padding:20px;text-align:center;color:var(--muted-ink)}
-.fk-diagram-loading{display:flex;align-items:center;justify-content:center;gap:9px;padding:32px 12px;color:var(--muted-ink)}
-.fk-diagram-loading::before{content:"";width:14px;height:14px;border:2px solid var(--line-soft);border-top-color:var(--ring);border-radius:50%}
-@media(prefers-reduced-motion:no-preference){
-  .fk-diagram-loading::before{animation:fk-read .8s linear infinite}
-  @keyframes fk-read{to{transform:rotate(360deg)}}
+.fk-diagram-loading,.fk-review-bar:has(> [role=status] > .fk-pulse) {
+  display:grid;grid-template-columns:minmax(0,1fr);place-items:center;align-content:center;text-align:center;min-height:min(100%,380px);
+  padding:12px;color:var(--muted-ink);font-size:13px;font-weight:500;line-height:1.6
+}
+.fk-review-bar:has(> [role=status] > .fk-pulse)>button:disabled{display:none}
+:is(.fk-diagram-loading,.fk-review-bar) .fk-pulse {
+  display:block;margin:0 auto 14px;height:clamp(38px,14cqi,58px);max-width:100%;stroke-width:1.6
+}
+@media(prefers-reduced-motion:no-preference) {
+  :is(.fk-diagram-loading,.fk-review-bar) .fk-pulse{animation:fl-appear .18s .1s backwards}
+  @keyframes fl-appear{from{opacity:0}}
 }
 
 .fk-diagram-scroll{cursor:grab;touch-action:pan-x pan-y;scrollbar-color:var(--rail) transparent}

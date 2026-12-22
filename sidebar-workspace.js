@@ -66,7 +66,7 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
       const action=target();
       if(!action||action.disabled)return;
       action.click();
-      focusFinder=performance.now()+2500;
+      expectFinder();
     };
     actions.push(()=>{
       const action=target();
@@ -79,6 +79,7 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
     });
   }
   let flow='',reader,proposal=null,selectionVersion,timeout,queuedReview=false,focusFinder=false;
+  function expectFinder(){focusFinder=performance.now()+2500;}
   const graph=()=>content.querySelector('#fk-diagram:not([hidden])');
   function updateReviewButton(){
     const map=graph(),checking=!!map?.querySelector('.fk-review:not([hidden])');
@@ -321,6 +322,6 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
        selectionVersion!==proposal.selectionVersion)endReview('chatExpired');
   }
   toolbar();updateInput();
-  return {toolbar,empty,bind,refresh,finish,updateReviewButton,codex:mcp.codex,openConnections:mcp.toggleConnections,
+  return {toolbar,empty,bind,refresh,finish,expectFinder,updateReviewButton,codex:mcp.codex,openConnections:mcp.toggleConnections,
     readResult:mcp.result,interpretGoal:mcp.interpretGoal};
 };

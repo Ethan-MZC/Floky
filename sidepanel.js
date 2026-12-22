@@ -19,7 +19,8 @@ content.id='panel-content';
 const toolbar=document.createElement('header');
 const resumeHint=document.createElement('div');
 resumeHint.id='resume-hint';resumeHint.hidden=true;
-const resumeText=chrome.i18n.getMessage('resumeStudio',/mac/i.test(navigator.platform)?'⌘+Option+↓':'Ctrl+F6');
+const shortcuts=globalThis.flowKeysShortcuts;
+let studioKey=shortcuts.defaults.studio,resumeReview=false;
 ui.append(toolbar,content,resumeHint);
 document.documentElement.lang=chrome.i18n.getMessage('languageTag');
 const params=new URLSearchParams(location.search);
@@ -32,7 +33,6 @@ let flowUrl='',armedStep=null,boundDocument=null,connection=0,restoreDiagram=fal
 let diagramFieldKey='',fieldOrigin=null;
 const fieldHint=document.createElement('div');
 fieldHint.id='fk-field-handoff';fieldHint.hidden=true;fieldHint.setAttribute('role','status');
-fieldHint.textContent=chrome.i18n.getMessage('fieldHandoff');
 ui.append(fieldHint);
 let hintTimer;
 window.addEventListener('blur',()=>{fieldHint.hidden=true;});
@@ -258,7 +258,10 @@ const buildStatus=document.createElement('div');
 buildStatus.setAttribute('role','status');buildStatus.className='plan-status';buildStatus.hidden=true;
 content.before(buildStatus);
 function buildMessage(key) {
-  buildStatus.hidden=false;buildStatus.textContent=chrome.i18n.getMessage(key);
+  const message=chrome.i18n.getMessage(key);
+  buildStatus.hidden=false;
+  if(key==='planWorking')globalThis.flokyLoading.show(buildStatus,message);
+  else buildStatus.textContent=message;
 }
 function dispatchEdit(draft) {
   if(draft.plan?.draft || build || ui.querySelector('.fk-sdk[open]')) throw Error('Busy');
@@ -376,7 +379,7 @@ function updateHint() {
   resumeHint.textContent=ui.activeElement?.matches('button.fk-subflow') ? ui.activeElement.title :
     ui.activeElement?.matches('button.fk-substep') ? ui.getElementById(ui.activeElement.id+'-open')?.title :
     armedStep && ui.activeElement?.id===armedStep && ui.getElementById(armedStep+'-open')
-    ? chrome.i18n.getMessage('diagramEnterHint') : resumeText;
+    ? chrome.i18n.getMessage('diagramEnterHint') : chrome.i18n.getMessage('resumeStudio',shortcuts.display(studioKey));
   resumeHint.hidden=!port || content.hidden || !ui.getElementById('layout') || !document.hasFocus() ||
     !!ui.activeElement?.matches('input[role=combobox]');
 }
@@ -463,6 +466,10 @@ async function connect() {
           if(message.selection) finder.setSelectionRange(...message.selection);
         }
         channel.postMessage({type:'ready'});
+        if(message.resume==='review' || message.resume==='diagram'){
+          resumeReview=message.resume==='review';
+          requestDiagram();
+        }
       }
       // Chrome can connect a newly created panel before it becomes visible.
       if(document.hidden) document.addEventListener('visibilitychange',ready,{once:true});
@@ -476,6 +483,7 @@ async function connect() {
     const design=message.palette?.design;
     const themeChanged=host.dataset.diagramScheme!==scheme || host.dataset.design!==design;
     host.dataset.scheme=message.scheme;
+    host.dataset.loading=message.loadingStyle || 'ribbon';
     host.dataset.diagramScheme=scheme;
     if(themeChanged) globalThis.flokyDesigns.apply(host,design,scheme);
     for(const name of ['surface','ink','focus']) {
@@ -485,6 +493,8 @@ async function connect() {
     }
     const focusedCard=armedStep && ui.activeElement?.id===armedStep;
     diagramFieldKey=message.fieldKey;
+    studioKey=message.studioKey || shortcuts.defaults.studio;
+    ui.getElementById('layout').dataset.studioKey=shortcuts.display(studioKey);
     const header=message.section.children.find(child=>child.tag==='header');
     if(header) {
       message.section.children=message.section.children.filter(child=>child!==header);
@@ -514,17 +524,29 @@ async function connect() {
     if(current && !current.hasAttribute('aria-current')) current.setAttribute('aria-current','step');
     const pane=ui.querySelector('.fk-diagram-scroll');
     explorer.update(flowUrl,panelGraph,current?.id,!!message.graph || message.cards.length>0,message.dependencies,message.reviewStructure);
+    if(resumeReview && message.graph){
+      resumeReview=false;
+      void explorer.resumeReview(message.reviewId);
+    }
     viewport.update(pane,!!message.graph || message.cards.length>0 || themeChanged);
     if(message.graph || lastStep!==current?.id || message.cards.length) viewport.highlight(current);
     if(pane) pane.tabIndex=0;
     const finder=ui.querySelector('#finder:not([hidden]) #fk-query');
-    if(fieldOrigin && (!showDiagram || fieldOrigin.flow!==flowUrl || fieldOrigin.id!==current?.id || content.hidden)) fieldOrigin=null;
-    if(fieldOrigin && finder && !fieldOrigin.open && ui.activeElement===current) {
+    // A Verify click and Enter can precede the first snapshot of the new
+    // Studio card. Keep the request while that exact number is focused.
+    const fieldAnchor=fieldOrigin?.anchor;
+    const fieldStep=fieldAnchor ? message.reviewId : current?.id;
+    const waitingForStep=fieldAnchor && !fieldOrigin.open && ui.activeElement===fieldAnchor;
+    if(fieldOrigin && (!showDiagram || fieldOrigin.flow!==flowUrl || content.hidden ||
+       fieldAnchor && !fieldAnchor.matches('[aria-current=step]') || !waitingForStep && fieldOrigin.id!==fieldStep))fieldOrigin=null;
+    const returnTarget=fieldOrigin?.anchor||current;
+    if(fieldOrigin && fieldOrigin.id===fieldStep && finder && !fieldOrigin.open && ui.activeElement===returnTarget) {
       fieldOrigin.open=true;
       finder.focus({preventScroll:true});finder.select();
     } else if(fieldOrigin?.open && !finder) {
-      if(fieldOrigin.escape && !ui.activeElement) current.focus({preventScroll:true});
-      if(fieldOrigin.chosen && document.hasFocus() && !/Mac/.test(navigator.platform)) {
+      if(fieldOrigin.escape && !ui.activeElement) returnTarget.focus({preventScroll:true});
+      if(fieldOrigin.chosen && document.hasFocus()) {
+        fieldHint.textContent=chrome.i18n.getMessage('fieldHandoff',shortcuts.display(studioKey));
         fieldHint.hidden=false;
         clearTimeout(hintTimer);hintTimer=setTimeout(()=>{fieldHint.hidden=true;},5000);
       }
@@ -535,7 +557,10 @@ async function connect() {
     if(message.graph) subflowRevision=change?.revision || 0;
     const followPreview=current && lastReveal!==message.reveal && current.id===change?.caller &&
       current.matches('button.fk-subflow[aria-expanded=true]');
-    if(!explorer.mapVisible) stopGlide();
+    if(!explorer.mapVisible) {
+      stopGlide();
+      if(current && lastReveal!==undefined && lastReveal!==message.reveal)explorer.followStudio(message.reviewId);
+    }
     else if(followPreview) revealSubflow(current,true,false,true);
     else if(anchor) revealSubflow(anchor,change.open,change.animate);
     // Studio follows a preview selection without pulling the panel back to
@@ -581,7 +606,7 @@ function waiting() {
   explorer.update('',null);
   if(refreshPending){clearTimeout(refreshPending.timer);refreshPending=null;}
   if(build)finishBuild(build.request,'unknown');
-  lastStep=null;panelGraph=null;armedStep=null;flowUrl='';boundDocument=null;
+  lastStep=null;lastReveal=undefined;panelGraph=null;armedStep=null;fieldOrigin=null;resumeReview=false;flowUrl='';boundDocument=null;
   adminPanel.invalidate();
   workspace.bind('', '');
   resumeHint.hidden=true;
@@ -728,14 +753,59 @@ ui.addEventListener('click',event=>{
 ui.addEventListener('input',event=>{
   if(event.target.matches('input[role=combobox]')) port?.postMessage({type:'input',control:event.target.flokyControl,value:event.target.value,revision:++revision});
 });
-ui.addEventListener('keydown',event=>{
-  if(event.target.closest('header,.fk-field-tools') && !event.defaultPrevented && !event.isComposing &&
-      !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey){
-    const key=globalThis.flowKeysShortcuts.eventKey(event);
-    const tool=Array.from(ui.querySelectorAll('.fk-field-tools:not([hidden]) button:enabled'))
-      .find(button=>button.getAttribute('aria-keyshortcuts')===key);
-    if(tool){event.preventDefault();if(!event.repeat)tool.click();return;}
+// Chrome gives the sidebar its own keyboard focus. Keep editing available
+// when the pane opens on its background, or a Verify number has been picked.
+function canvasKey(event){
+  if(!port||!flowUrl||content.hidden||event.defaultPrevented||event.isComposing||event.keyCode===229||
+     event.altKey||ui.querySelector('.mcp-box:not([hidden]),.chat-review:not([hidden]),.fk-sdk[open]'))return;
+  const target=event.composedPath()[0];
+  const background=target===document.body||target===document.documentElement||target===host||target===content;
+  const toolbar=target.closest?.('header,.fk-field-tools');
+  const number=target.closest?.('.fm-num[data-studio-step][aria-current=step]');
+  const studio=shortcuts.capture('studio',event)===studioKey;
+  if(event.shiftKey && !studio || ui.querySelector('#finder:not([hidden])'))return;
+  const plain=!event.metaKey&&!event.ctrlKey;
+  const numbered=globalThis.flowKeysShortcuts.isStepMove(event);
+  const onCanvas=background||toolbar||target.matches?.('.fk-diagram-scroll,.fk-node:not(.fk-substep)');
+  if(studio && (onCanvas||number) && !target.closest?.('.fk-subflow')){
+    event.preventDefault();
+    if(!event.repeat){
+      if(number)port.postMessage({type:'find-fields',control:number.dataset.studioStep,flowUrl,studio:true});
+      else port.postMessage({type:'studio',flowUrl,review:!!ui.querySelector('.fk-review:not([hidden])')});
+    }
+    return;
   }
+  const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
+  if(onCanvas && (numbered||plain&&arrow) || background&&plain&&event.key==='Enter'){
+    event.preventDefault();
+    if(event.key==='Enter'){
+      if(event.repeat)return;
+      workspace.expectFinder();
+    }
+    port.postMessage({type:'canvas-key',flowUrl,key:event.key,numbered});
+    return;
+  }
+  if(!plain||!number&&!background&&!toolbar)return;
+  const key=globalThis.flowKeysShortcuts.eventKey(event);
+  const tool=Array.from(ui.querySelectorAll('.fk-field-tools:not([hidden]) button:enabled'))
+    .find(b=>b.getAttribute('aria-keyshortcuts')===key);
+  if(number && (event.key==='Enter'||key===diagramFieldKey||tool?.dataset.tool==='field')){
+    event.preventDefault();
+    if(!event.repeat){
+      const id=number.dataset.studioStep;
+      fieldOrigin={flow:flowUrl,id,anchor:number};
+      port.postMessage({type:'find-fields',control:id,flowUrl});
+    }
+  }else if(tool && (!number||number.dataset.studioStep===lastStep)){
+    event.preventDefault();
+    if(!event.repeat)tool.click();
+  }
+}
+ui.addEventListener('keydown',canvasKey,true);
+window.addEventListener('keydown',event=>{
+  if(!event.composedPath().includes(ui))canvasKey(event);
+});
+ui.addEventListener('keydown',event=>{
   const card=event.target.closest('.fk-node');
   if(card && !event.defaultPrevented && !event.isComposing && event.keyCode!==229 &&
       !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
@@ -760,9 +830,16 @@ ui.addEventListener('keydown',event=>{
     if(!event.repeat) port?.postMessage({type:'open-step',control:card.id,flowUrl});
     return;
   }
-  if(event.isComposing || !event.target.matches('input[role=combobox]') || !['ArrowUp','ArrowDown','Escape','Enter'].includes(event.key)) return;
+  if(event.defaultPrevented || event.isComposing || event.keyCode===229 || !event.target.matches('#fk-query') ||
+      !['ArrowUp','ArrowDown','Escape','Enter'].includes(event.key))return;
+  const explicit=shortcuts.capture('studio',event)===studioKey;
+  if(!explicit && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey))return;
+  event.preventDefault();
+  if(event.key==='Enter' && event.repeat)return;
   if(fieldOrigin) {fieldOrigin.escape=event.key==='Escape';fieldOrigin.chosen=event.key==='Enter';}
-  event.preventDefault();port?.postMessage({type:'key',control:event.target.flokyControl,key:event.key});
+  const review=!!fieldOrigin?.anchor;
+  port?.postMessage({type:'key',control:event.target.flokyControl,key:event.key,flowUrl,review,
+    studio:event.key==='Enter' && (explicit || review)});
 });
 window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retry);port?.disconnect();});
 window.addEventListener('keydown',event=>{

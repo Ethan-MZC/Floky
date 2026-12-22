@@ -11,6 +11,7 @@ const root=process.env.FK_EXTENSION || __dirname;
       const errors=[];page.on('pageerror',e=>errors.push(String(e)));
       page.setDefaultTimeout(3000);
       await page.setContent('<html lang="'+lang+'"><main></main></html>');
+      await page.addScriptTag({path:path.join(root,'loading.js')});
       await page.addScriptTag({path:path.join(root,'sdk-panel.js')});
       await page.addScriptTag({path:path.join(root,'studio-builder.js')});
       const css=require('node:fs').readFileSync(path.join(root,'sidebar-workspace.css'),'utf8');

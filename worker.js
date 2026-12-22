@@ -1,5 +1,5 @@
 importScripts('storage-keys.js','shortcuts.js','subflow-reader.js');
-const editorFiles=['storage-keys.js','shortcuts.js','designs.js','panel-style.js','diagram-icons.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
+const editorFiles=['storage-keys.js','shortcuts.js','designs.js','loading.js','panel-style.js','diagram-icons.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
 const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
@@ -23,7 +23,7 @@ function migrateSettings() {
     const versionKey='floky.storageVersion';
     const storage=chrome.storage.local;
     if((await storage.get(versionKey))[versionKey]>=1) return;
-    const names=Object.values(keys).filter(name=>name!==keys.panelLayout);
+    const names=Object.values(keys).filter(name=>name!==keys.panelLayout && name!==keys.loadingStyle);
     const oldNames=names.map(name=>name.slice('floky.'.length));
     const state=await storage.get([...names,...oldNames]);
     const copies={}, obsolete=[];
@@ -249,7 +249,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         const saved=flowKeysShortcuts.read(current[keys.shortcuts]);
         if(Object.keys(saved).some(id=>saved[id]!==message.initialShortcuts?.[id])) return 'shortcutConflict';
       }
-      if(Object.keys(value).some(k=>![keys.library,keys.light,keys.dark,keys.panel,keys.modal,keys.panelLayout,keys.shortcuts].includes(k))) return 'error';
+      if(keys.loadingStyle in value && !['ribbon','branch','orbit'].includes(value[keys.loadingStyle]))return 'error';
+      if(Object.keys(value).some(k=>![keys.library,keys.light,keys.dark,keys.panel,keys.modal,keys.panelLayout,keys.shortcuts,keys.loadingStyle].includes(k))) return 'error';
       await chrome.storage.local.set(value);
       return 'saved';
     }).then(respond,()=>respond('error'));

@@ -15,7 +15,7 @@ const root=process.env.FK_EXTENSION || path.resolve(__dirname,'..');
     await page.setContent('<main></main>');
     const files=fs.readFileSync(path.join(root,'sidepanel.html'),'utf8');
     for(const [,file] of files.matchAll(/<script src="([^"]+)"/g))
-      if(/^(review-|verification-|flow-review)/.test(file)) await page.addScriptTag({path:path.join(root,file)});
+      if(/^(loading|review-|verification-|flow-review)/.test(file)) await page.addScriptTag({path:path.join(root,file)});
     const {tree,saved}=fixture();
     await page.evaluate(({tree,saved,ir,locale})=>{
       const host=document.querySelector('main');

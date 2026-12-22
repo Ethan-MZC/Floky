@@ -263,6 +263,9 @@ function locationValue(value,fallback) {
 #fk-appearance .fk-key-row button[aria-pressed=true]{border-color:var(--brand);background:var(--selected)}
 .fk-key-row button[aria-invalid=true]{outline:1px solid var(--error)}
 #fk-appearance select{padding:6px;width:100%}
+.fk-loading-choice{display:grid;grid-template-columns:minmax(0,1fr) min(36%,130px);align-items:center;gap:10px}
+#fk-loading-sample{display:grid;place-items:center;min-height:38px;border-radius:6px}
+#fk-loading-sample .fk-pulse{margin:0;height:30px;max-width:100%}
 .fk-colors{width:100%;border-spacing:4px;font-size:13px}
 .fk-colors th{text-align:start;font-weight:500}.fk-colors td{width:14%}.fk-colors td:last-child{width:26%}
 #fk-appearance .fk-colors input:invalid{border-color:var(--error)}
@@ -315,7 +318,10 @@ function locationValue(value,fallback) {
           <div id="fk-color-editor" hidden><label class="fk-field">${msg('paletteName')}<input id="fk-palette-name" maxlength="60"></label>
           <label class="fk-field">${msg('colorGroup')}<select id="fk-color-group"></select></label>
           <table class="fk-colors"><thead><tr><th scope="col">${msg('appearanceColors')}</th><th>R</th><th>G</th><th>B</th><th>HEX</th></tr></thead><tbody></tbody></table></div>
-          <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label></div>
+          <label class="fk-field">${msg('appearanceFont')}<select id="fk-font"></select></label>
+          <label class="fk-field">${msg('loadingStyle')}<span class="fk-loading-choice">
+            <select id="fk-loading-style"></select><span id="fk-loading-sample" aria-hidden="true"></span>
+          </span></label></div>
           <div data-page="position"><h3>${msg('positionSettings')}</h3>
           <label class="fk-field">${msg('panelPosition')}<select id="fk-panel-position"></select></label>
           <label class="fk-field">${msg('dialogPosition')}<select id="fk-modal-position"></select></label></div>
@@ -330,6 +336,11 @@ function locationValue(value,fallback) {
     const form = dialog.querySelector('form'), font = form.querySelector('#fk-font');
     const sample = form.querySelector('.fk-sample'), alert = form.querySelector('[role=alert]');
     const gallery=form.querySelector('.fk-gallery');
+    const loading=form.querySelector('#fk-loading-style'),mark=form.querySelector('#fk-loading-sample');
+    const effects={ribbon:'loadingRibbon',branch:'loadingBranch',orbit:'loadingOrbit'};
+    for(const [id,key] of Object.entries(effects))loading.add(new Option(msg(key),id));
+    const currentEffect=()=>Object.hasOwn(effects,stored[keys.loadingStyle])?stored[keys.loadingStyle]:'ribbon';
+    loading.onchange=()=>mark.replaceChildren(globalThis.flokyLoading.icon(loading.value));
     const editor=form.querySelector('#fk-color-editor'), paletteName=form.querySelector('#fk-palette-name');
     const groupSelect=form.querySelector('#fk-color-group');
     for(const group of Object.keys(colorGroups)) groupSelect.add(new Option(msg(group),group));
@@ -417,7 +428,8 @@ function locationValue(value,fallback) {
         const key=draftKeys[id], listening=id===recording;
         button.textContent=listening?msg('pressShortcut'):shortcuts.display(key);
         button.setAttribute('aria-pressed',String(listening));
-        button.setAttribute('aria-invalid',String(values.indexOf(key)!==values.lastIndexOf(key)));
+        // Studio completion and sidebar handoff run in different contexts.
+        button.setAttribute('aria-invalid',String(!shortcuts.enterChord(id) && values.indexOf(key)!==values.lastIndexOf(key)));
       }
     }
     function fillKeys(map) {draftKeys={...map};recording=null;renderKeys();}
@@ -434,7 +446,7 @@ function locationValue(value,fallback) {
         if(e.repeat || ['Shift','Control','Alt','Meta'].includes(e.key)) return;
         if(e.key!=='Escape') {
           const key=shortcuts.capture(id,e);
-          if(!key) {alert.textContent=msg(id==='finish'?'pressFinish':id==='fieldTyping'?'pressFunction':'pressLetter');return;}
+          if(!key) {alert.textContent=msg(shortcuts.enterChord(id)?'pressFinish':id==='fieldTyping'?'pressFunction':'pressLetter');return;}
           draftKeys[id]=key;
         }
         recording=null;renderKeys();alert.textContent=shortcuts.valid(draftKeys)?'':msg('shortcutDuplicate');
@@ -488,6 +500,8 @@ function locationValue(value,fallback) {
     let editMode, draft, saving=false;
     function render(edited=false) {
       const t=tokens(draft);
+      mark.style.backgroundColor=t.body;
+      mark.style.setProperty('--fk-focusRing',draft.focusRing);
       designs.decorate(sample,t.design);
       sample.style.setProperty('--heading',t.heading);
       for (const [key,val] of Object.entries({surface:t.body,primary:t.primary,header:t.header,accent:t.accent,type:t.font,text:t.text,label:t.label,title:t.title,link:t.link}))
@@ -514,7 +528,11 @@ function locationValue(value,fallback) {
       form.querySelector('.fk-colors').hidden=native;
       panel.value=typeof draft.panel==='string'?draft.panel:'dragged';modal.value=typeof draft.modal==='string'?draft.modal:'dragged';showView(view);
       for (const {inputs,hex} of rows) for (const input of [...inputs,hex]) input.disabled=native;
-      if (native) {for(const {p,button} of buttons) button.setAttribute('aria-pressed',String(p===studio));return;}
+      if (native) {
+        mark.style.backgroundColor=editMode==='dark'?'#202833':'#fff';
+        mark.style.setProperty('--fk-focusRing',editMode==='dark'?'#67d9c6':'#007869');
+        for(const {p,button} of buttons) button.setAttribute('aria-pressed',String(p===studio));return;
+      }
       font.value=draft.font;
       for (const {role,inputs,hex} of rows) {
         hex.value=draft[role];
@@ -553,6 +571,7 @@ function locationValue(value,fallback) {
     }
     function applyCurrent() {
       const pref=saved(activeMode);
+      ui.host.dataset.loading=currentEffect();
       apply(pref.mode==='studio' ? null : tokens(pref),activeMode);
       place(ui.host,pref.panel);
       place(dialog,pref.modal);
@@ -581,10 +600,11 @@ function locationValue(value,fallback) {
       applyShortcuts(shortcuts.read(stored[keys.shortcuts]));
       applyCurrent();
     }).catch(()=>{}).finally(()=>{opener.disabled=false;});
-    let initial;
+    let initial,initialEffect;
     opener.onclick=()=>{
       refreshMode();
       editMode=activeMode;initial=saved(editMode);
+      loading.value=initialEffect=currentEffect();loading.onchange();
       panel.disabled=ui.host.hasAttribute('data-native-panel');
       form.querySelector('#fk-edit-mode').textContent=msg(editMode==='light'?'lightAppearance':'darkAppearance');
       const savedLibrary=stored[keys.library];
@@ -673,7 +693,7 @@ function locationValue(value,fallback) {
     // Explicit defaults in both slots also override legacy and paired palettes.
     reset.onclick=()=>{
       if(view==='keys') {fillKeys(shortcuts.defaults);return;}
-      const value={[keys.light]:variant(defaultPreset,'light'),[keys.dark]:variant(defaultPreset,'dark')};
+      const value={[keys.light]:variant(defaultPreset,'light'),[keys.dark]:variant(defaultPreset,'dark'),[keys.loadingStyle]:'ribbon'};
       const savedLibrary=stored[keys.library];
       if(savedLibrary?.hidden?.length) {
         value[keys.library]={...savedLibrary,hidden:[],revision:crypto.randomUUID()};
@@ -697,6 +717,7 @@ function locationValue(value,fallback) {
         form.querySelector('[data-shortcut][aria-invalid=true]').focus();return;
       }
       if(JSON.stringify(draftKeys)!==JSON.stringify(initialShortcuts)) value[keys.shortcuts]={...draftKeys};
+      if(loading.value!==initialEffect)value[keys.loadingStyle]=loading.value;
       if(JSON.stringify(library)!==initialLibrary) value[keys.library]={...library,revision:crypto.randomUUID()};
       if(JSON.stringify(theme)!==JSON.stringify(oldTheme)) value[keys[editMode]]=theme;
       if(JSON.stringify(panel)!==JSON.stringify(oldPanel)) value[keys.panel]=panel;

@@ -6,7 +6,7 @@ Windows와 macOS용 Chrome에서 사이드바에 연결한 Flow를 자신의 에
 
 ## Flow 분석
 
-Floky 확장 0.29.0의 자동 조건 수집과 필드 검사는 Helper 없이 실행된다. 업무 그룹과 경로 이름은 직접 연결한 AI 또는 Map IR 1.1을 지원하는 Codex Helper로 생성한다. 이번 변경으로 프로토콜 버전을 바꾸지 않았다. [검증 범위](../docs/verification/long-flow-engine.md)를 참고한다.
+Floky 확장 0.29.0의 자동 조건 수집과 필드 검사는 Helper 없이 실행된다. 업무 그룹과 경로 이름은 직접 연결한 AI 또는 Helper로 연결한 Codex, Claude Code, Gemini CLI로 생성한다. [검증 범위](../docs/verification/long-flow-engine.md)를 참고한다.
 
 ## Core v1 실험 기능
 
@@ -81,11 +81,27 @@ Floky 확장 0.29.0과 Helper의 MCP 0.2.1을 함께 사용한다. 외부 MCP �
 | --- | --- | --- |
 | ChatGPT 계정으로 시작 | **ChatGPT로 로그인** | 공식 로그인 창에서 인증한다. 이 PC의 Codex 계정이 바뀔 수 있다. |
 | 저장본 분석 | **Codex 연결** | 검증에서 분석을 요청하면 그룹과 분기 설명, 대표 경로 이름을 받는다. |
+| 기존 CLI 로그인 사용 | **Claude Code** 또는 **Gemini CLI** | 설치된 CLI에서 인증하고 기본 모델을 사용한다. |
 | 외부 에이전트에서 호출 | **MCP 연결 → 이 Flow 연결** | 에이전트가 `get_flow`를 호출하면 8자리 코드로 연결한다. |
 | 기기에서만 조회 | 연결하지 않고 검증 | 단계 검색, 분기 경로 재생, 구조 검사를 로컬에서 처리한다. |
 
 한 패널에서 한 연결을 사용한다. 전환할 때는 **연결 해제**를 누른다.
 
+
+## Claude Code와 Gemini CLI 연결
+
+최신 Helper와 원하는 공식 CLI를 각각 설치한다. 새로 설치했다면 Chrome을 다시 시작한다.
+
+- [Claude Code](https://code.claude.com/docs/en/setup)는 터미널에서 `claude auth login`으로 Claude 계정에 로그인한다. 이미 로그인했다면 `claude auth status`로 확인할 수 있다.
+- [Gemini CLI](https://geminicli.com/docs/get-started/authentication/)는 터미널에서 `gemini` 실행 후 `/auth`에서 Google 로그인을 선택한다. 조직의 Code Assist Standard·Enterprise 권한과 Google Cloud 프로젝트를 확인한다. [Google 공지](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)에 따라 2026년 6월 18일부터 개인·AI Pro·Ultra 계정은 지원되지 않는다.
+
+**AI 연결 → Claude Code 또는 Gemini CLI → 테스트 후 연결**을 선택한다. 테스트는 Flow 없이 짧은 응답을 요청하며 사용량에 반영될 수 있다. 이름 생성을 누르면 구조와 일부 조건값을 보낸다. CLI는 계정과 모델을 관리한다. Helper는 API 키로 자동 전환하지 않는다.
+
+`com.floky.cli`는 한 패널에서 선택한 프로그램만 실행한다. Studio 조회, 편집 도구와 외부 MCP 페어링 권한이 없다. Windows 개발용으로 기존 등록을 유지하며 이 포트만 추가하려면 저장소 루트에서 다음 명령을 실행한다.
+
+```powershell
+.\mcp\install.ps1 -ExtensionId (Read-Host 'Chrome extension ID') -Register -CliOnly
+```
 
 ## 새 컴퓨터에 설치
 
@@ -99,7 +115,7 @@ Chrome 확장과 운영체제에 맞는 연결 프로그램 하나를 사용한�
 
 1. 개발용 확장 ZIP을 계속 사용할 폴더에 푼다. `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램을 로드합니다**로 `manifest.json`이 있는 폴더를 연다. 이미 설치한 개발본을 갱신할 때는 같은 폴더를 유지하고 Floky 카드의 새로고침을 누른다.
 2. **AI 연결 → 설치 안내**에서 확장 ID 32자를 복사한다. Chrome의 운영체제와 CPU 정보로 추천하는 기종을 확인하고 **Helper 다운로드**를 누른다. 감지되지 않거나 다른 기기에서 쓸 경우 직접 선택한다. ZIP 전체를 풀고 표의 설치 프로그램을 실행한다. 내장된 sdk.tar는 설치 프로그램이 푼다. ID를 붙여 넣고 현재 사용자에게 설치할지 확인한다. 이 개발본은 서명되지 않았으며 Mac 실기기 검증 전이다. 기기 정책에서 차단하면 보안 설정을 유지한다.
-3. 설치 프로그램이 찾은 Codex 경로를 확인한다. Codex가 없으면 동의한 경우에만 공식 CLI를 내려받고 SHA-256을 검사한다. Codex를 건너뛰면 MCP와 SDK만 설치할 수 있다. SDK 전용 포트의 인증은 실제 사용 시 별도로 진행한다. 로그인 정보는 설치 프로그램에 입력하지 않는다.
+3. 설치 프로그램이 찾은 Codex 경로를 확인한다. Codex가 없으면 동의한 경우에만 공식 CLI를 내려받고 SHA-256을 검사한다. Codex를 건너뛰어도 MCP, SDK 및 CLI 연결을 설치한다. SDK 전용 포트의 인증은 실제 사용 시 별도로 진행한다. 로그인 정보는 설치 프로그램에 입력하지 않는다.
 4. Windows는 `%LOCALAPPDATA%\Floky`, Mac은 `~/Library/Application Support/Floky` 아래에 설치된다. 설치 완료 시 표시되는 폴더를 기록한다. 확장 ID나 Codex 경로가 바뀌면 다시 설치하고 기존 등록을 교체할지 확인한다.
 
 ## Windows에서 MCP와 Codex만 소스로 직접 설치할 때
@@ -219,7 +235,7 @@ codex mcp get floky
 
 - 도구가 안 보이면 에이전트가 실행하는 Node 버전과 두 경로를 확인한다. 연결 오류가 나면 `mcp/build/com.floky.bridge.json`의 `allowed_origins`가 현재 확장 ID와 맞는지 확인하고 다른 패널의 연결을 끊는다.
 - 다이어그램이 닫혔거나 불러오는 중이면 그 상태에서 읽기를 보류한다. Studio가 선택한 단계를 확인한 후 다시 시도한다.
-- 제거할 때는 사이드바 연결을 끊고 등록한 에이전트 설정에서 `floky`를 삭제한다. Codex에서는 `codex mcp remove floky`를 실행한다. Windows는 `HKCU\Software\Google\Chrome\NativeMessagingHosts`의 `com.floky.bridge`, `com.floky.codex`, `com.floky.sdk` 키, Mac은 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts`의 같은 이름의 JSON 파일 중 이 설치 경로를 가리키는 항목만 제거한다. 이후 설치 완료 시 표시된 폴더를 정리할 수 있다.
+- 제거할 때는 사이드바 연결을 끊고 등록한 에이전트 설정에서 `floky`를 삭제한다. Codex에서는 `codex mcp remove floky`를 실행한다. Windows는 `HKCU\Software\Google\Chrome\NativeMessagingHosts`의 `com.floky.bridge`, `com.floky.codex`, `com.floky.cli`, `com.floky.sdk` 키, Mac은 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts`의 같은 이름의 JSON 파일 중 이 설치 경로를 가리키는 항목만 제거한다. 이후 설치 완료 시 표시된 폴더를 정리할 수 있다.
 
 ## 개발 검증
 

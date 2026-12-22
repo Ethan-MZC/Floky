@@ -103,6 +103,10 @@
   "mapFalse": { "message": "No" },
   "mapUnknown": { "message": "Condition unresolved" },
   "mapJump": { "message": "Open in Studio" },
+  "mapEditKeys": { "message": "$1 · Enter or $2 to find fields · $3 to edit in Studio · Space to play" },
+  "helpStudio": { "message": "Switch from the sidebar to Studio editing" },
+  "returnSidebar": { "message": "$1 to return to the sidebar" },
+  "helpNumbered": { "message": "Jump between numbered steps" },
   "workflowAssume": { "message": "If forEach.nodeItem refers to the current item, the conditional verdict is $1" },
   "workflowLimit": { "message": "Query limit $1. Actual record coverage is unknown." },
   "workflowPreview": { "message": "Custom table · Review outputs and ordering. Open the check to confirm." },
@@ -237,7 +241,7 @@
   "explorePills": { "message": "Data pills" },
   "diagramTab": { "message": "Diagram" },
   "diagramGuide": { "message": "More · Settings, diagram help and legend" },
-  "diagramHelp": { "message": "Press / to find a step. Enter locates it, then Enter opens it. F finds a field. If typing stays in Chrome, press Ctrl+F6 for Studio. For a read-only draft, use Edit flow in the Studio menu. V opens review, R checks again." },
+  "diagramHelp": { "message": "Press / to find a step. Enter locates it, then Enter opens it. F finds a field. Change the Studio editing shortcut in Settings. For a read-only draft, use Edit flow in the Studio menu. V opens review, R checks again." },
   "reviewQuestion": { "message": "Review tools" },
   "reviewIntro": { "message": "Review the saved flow without running it or changing it." },
   "reviewAll": { "message": "All checks" },
@@ -254,7 +258,7 @@
   "aiDataCare": { "message": "Use an approved account that excludes training and human review. Gemini’s unpaid quota may use inputs for model improvement and human review." },
   "aiSwitchHint": { "message": "Disconnect and choose another AI" },
   "aiSwitch": { "message": "Switch AI" },
-  "fieldHandoff": { "message": "Type in Studio. If focus stays here, press Ctrl+F6." },
+  "fieldHandoff": { "message": "Press $1 to edit in Studio." },
   "aiCodexHelp": { "message": "Group steps and explain branches" },
   "aiMcpHelp": { "message": "Read the Flow from an external MCP app via Helper" },
   "aiOffline": { "message": "Continue locally" },
@@ -270,6 +274,18 @@
   "aiModelHint": { "message": "Model ID on your server" },
   "aiPrivacy": { "message": "Keys stay in memory. Listing requests model metadata. Testing sends “OK”. Naming sends Flow structure to your chosen server. API calls may incur charges." },
   "aiTest": { "message": "Test and connect" },
+  "cliClaudeHelp": { "message": "Use your local Claude Code sign-in without an API key" },
+  "cliGeminiHelp": { "message": "Use Gemini CLI with a Code Assist Standard or Enterprise account" },
+  "cliClaudeConfirm": { "message": "First run claude auth login in your terminal. This short Claude Code test can count toward your usage. Naming groups and paths sends the Flow structure and some condition values." },
+  "cliGeminiConfirm": { "message": "Run gemini in your terminal and sign in with Google. Individual, AI Pro and Ultra accounts are ineligible. The test can count toward usage. Naming groups and paths sends Flow structure and some condition values." },
+  "cliConnected": { "message": "Connected · Using your local CLI’s default model" },
+  "cliHelper": { "message": "Could not connect to the CLI host. Install the latest Floky Helper with this extension ID and retry." },
+  "cliClaudeMissing": { "message": "Claude Code was not found. Install the official CLI, run claude auth login in a terminal and restart Chrome." },
+  "cliGeminiMissing": { "message": "Gemini CLI was not found. Install the official CLI, run gemini in a terminal, sign in with Google and restart Chrome." },
+  "cliClaudeLogin": { "message": "Run claude auth login in your terminal and reconnect with your Claude account. Floky will not fall back to an API key." },
+  "cliGeminiLogin": { "message": "Run gemini and select Google sign-in in /auth. Use a Code Assist Standard or Enterprise account and project." },
+  "cliGeminiAccess": { "message": "Check your organization’s Code Assist access and Google Cloud project in Gemini CLI. Individual, AI Pro and Ultra accounts are ineligible." },
+  "cliFailed": { "message": "Could not verify the CLI response. Check the official CLI version and sign-in in your terminal and retry." },
   "aiTesting": { "message": "Waiting for the model…" },
   "aiConnected": { "message": "Connected" },
   "aiInvalid": { "message": "Check the model ID, key and address. HTTP is limited to localhost and 127.0.0.1." },
@@ -543,7 +559,7 @@
   "diagramPan": { "message": "Flow canvas. Drag the background or use the arrow keys to pan." },
   "diagramLegend": { "message": "Step types" },
   "diagramExpandBranch": { "message": "Expand this step’s branch in Studio, then select it again." },
-  "resumeStudio": { "message": "Return to Studio with $1 or click empty canvas space to resume editing." },
+  "resumeStudio": { "message": "↑↓ to move · $1 to edit in Studio" },
   "diagramOpenDetails": { "message": "Open details for $1" },
   "diagramHideDetails": { "message": "Hide diagram details for $1" },
   "diagramNoDetails": { "message": "No properties are visible for this step." },
@@ -797,6 +813,10 @@
   "appearancePreset": {
     "message": "Preset"
   },
+  "loadingStyle": { "message": "Loading effect" },
+  "loadingRibbon": { "message": "Neon ribbon" },
+  "loadingBranch": { "message": "Branching paths" },
+  "loadingOrbit": { "message": "Logo orbit" },
   "appearanceFont": {
     "message": "Font"
   },
@@ -1104,7 +1124,7 @@
     "message": "Step selected"
   },
   "cardKeys": {
-    "message": "↑↓ to move · Enter to edit"
+    "message": "↑↓ to move · $1 for numbered steps · Enter to edit"
   },
   "stepActions": {
     "message": "Step commands"

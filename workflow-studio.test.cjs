@@ -72,10 +72,18 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     const marked=page.locator('[data-flowkeys-card]');
     assert.equal(await marked.getAttribute('data-step-id'),'1');
     const canvasFocus=()=>page.evaluate(()=>document.querySelector('test-canvas').shadowRoot.activeElement?.getAttribute('aria-label'));
+    const stepMod=mac?'Meta':'Control';
+    await page.keyboard.press(stepMod+'+ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'2');
+    await page.keyboard.press(stepMod+'+ArrowUp');assert.equal(await marked.getAttribute('data-step-id'),'1');
+    await page.keyboard.press('ArrowDown');assert.equal(await canvasFocus(),'Add an action inside If');
+    await page.keyboard.press(stepMod+'+ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'2');
+    await page.keyboard.press(stepMod+'+ArrowUp');assert.equal(await marked.getAttribute('data-step-id'),'1');
     await page.keyboard.press('ArrowDown');assert.equal(await canvasFocus(),'Add an action inside If');
     await page.keyboard.press('ArrowDown');assert.equal(await canvasFocus(),'Add an action after If');
     await page.keyboard.press('ArrowDown');assert.equal(await marked.getAttribute('data-step-id'),'2');
     await page.keyboard.press('Enter');await page.keyboard.type('fn');
+    await page.keyboard.press(stepMod+'+ArrowUp');
+    assert.equal(await canvasFocus(),'Message');
     assert.equal(await page.getByRole('textbox',{name:'Message'}).inputValue(),'fn');
     await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('test-canvas').shadowRoot.activeElement?.dataset.stepId==='2');
     await page.keyboard.press('ArrowUp');
@@ -230,6 +238,8 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     console.log('PASS native diagram reconnects across Flow switches, execution return and explicit off');
     const rootFlow='a'.repeat(32);
     await page.goto(fixture+'?sysId='+rootFlow);
+    const focusSession=await ctx.newCDPSession(page);
+    await focusSession.send('Emulation.setUserAgentOverride',{userAgent:await page.evaluate(()=>navigator.userAgent),platform:mac?'MacIntel':'Win32'});
     await page.evaluate(()=>{
       document.body.innerHTML=`<main id="app-floweditor"><section class="trigger-section"><article class="componentInstance"><a id="flow_trigger_expand_form">Record Created</a></article></section>
         <div class="actionContainer"><div class="stage-container"><button id="addStageBtn-1">Review</button></div>
@@ -243,7 +253,6 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     });
     await dev.send('Extensions.triggerAction',{id,targetId:tabInfo.targetId});
     await panel.waitFor();const reason=page.locator('#reason');
-    const focusSession=await ctx.newCDPSession(page);
     await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await panel.locator('#layout').click();await page.locator('[data-native-panel]').waitFor({state:'attached'});
     await whenDiagram(g=>g.getRootNode().querySelector('#fk-input-preview dd')?.textContent==='review now');
@@ -257,6 +266,32 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       assert.deepEqual(layout,['Reason',width===320,true]);
     }
     await inSidePanel("document.querySelector('main').style.removeProperty('width')");
+    const floating=async()=>{
+      await inSidePanel(nativeUi+".querySelector('#layout').click()");
+      await page.locator('[data-native-panel]').waitFor({state:'detached'});
+    };
+    const sidebar=async()=>{
+      await panel.locator('#layout').click();
+      await page.locator('[data-native-panel]').waitFor({state:'attached'});
+      await whenDiagram(g=>!g.getRootNode().getElementById('layout').disabled);
+    };
+    await floating();
+    assert.deepEqual(await reason.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,2,5,'backward']);
+    await sidebar();
+    const paneArrow=key=>inSidePanel(async send=>{
+      const data={key,code:key,modifiers:mac?4:2,windowsVirtualKeyCode:key==='ArrowDown'?40:38};
+      await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...data});
+      await send('Input.dispatchKeyEvent',{type:'keyUp',...data});
+    },mac?'MacIntel':'Win32');
+    await paneArrow('ArrowDown');
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='decision');
+    await floating();
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.stepId),'decision');
+    await page.keyboard.press(stepMod+'+ArrowUp');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.stepId),'approval');
+    console.log('PASS first keyboard move in both layouts and preserved Studio caret');
+    await reason.evaluate(el=>{el.focus();el.setSelectionRange(2,5,'backward');});
+    await sidebar();
     // Chrome moves keyboard ownership to the native panel. Resume on blank canvas,
     // away from the original input, and verify where subsequent typing lands.
     await page.locator('.actionContainer').click({position:{x:180,y:240}});
@@ -275,12 +310,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const ui=${nativeUi};
       const pending=new MutationObserver(()=>{
         const loading=ui.querySelector('#fk-diagram[aria-busy=true] .fk-diagram-loading[role=status]');
-        if(loading) {pending.disconnect();resolve(loading.textContent);}
+        if(loading) {pending.disconnect();resolve([loading.textContent,!!loading.querySelector('svg.fl-ribbon[aria-hidden=true]')]);}
       });
       pending.observe(ui,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy']});
       ui.querySelector('#diagram').click();
     })`);
-    assert.equal(loadingText,ui('Reading the flow…','Flow를 읽는 중…'));
+    assert.deepEqual(loadingText,[ui('Reading the flow…','Flow를 읽는 중…'),true]);
     await panel.locator('#fk-diagram .fk-node').first().waitFor({state:'attached'});
     assert.deepEqual(await panel.locator('#fk-diagram .fk-node-title').allTextContents(),
       ['Record Created','Review','Ask For Approval','If: rejected','Log rejection','Else','Notify requester','Finish review']);
@@ -599,7 +634,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
 
       await inSidePanel("(()=>{const panel="+nativeUi+";window.qaReview={request:chrome.permissions.request,connect:chrome.runtime.connectNative,"+
         "disconnect(){},postMessage(msg){this.msg=msg},onMessage:{addListener(fn){qaReview.receive=fn}},onDisconnect:{addListener(){}}};"+
-        "chrome.permissions.request=async()=>true;chrome.runtime.connectNative=()=>qaReview;"+
+        "chrome.permissions.request=async()=>true;chrome.runtime.connectNative=name=>{qaReview.host=name;return qaReview};"+
         "panel.querySelector('.agent-quick').click()})()");
       await inSidePanel("qaReview.receive({type:'agentReady',chatgpt:true,models:[{model:'qa',label:'QA',efforts:['medium','high']}],mapIR:'1.1',goalReview:true,requirementIR:'1.0'})");
       assert(await inSidePanel("(()=>{const q=s=>"+nativeUi+".querySelector(s);"+
@@ -661,6 +696,30 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         window.fetch=qaReview.fetch;
         return qaReview.signal.aborted && !q('.ai-secret').value && !q('.fm-summary').textContent;
       })()`));
+      for(const [id,name] of [['claude','Claude Code'],['gemini','Gemini CLI']]){
+        assert(await inSidePanel(`(()=>{
+          const q=s=>${nativeUi}.querySelector(s);
+          qaReview.msg=null;q('[data-cli=${id}]').click();
+          if(qaReview.msg || q('.ai-secret').getClientRects().length || q('.chat-fill').hidden)return false;
+          q('.mcp-box .chat-fill').click();return true;
+        })()`));
+        assert.deepEqual(await whenDiagram(()=>qaReview.msg),{type:'connect',provider:id});
+        assert.equal(await inSidePanel('qaReview.host'),'com.floky.cli');
+        await inSidePanel("qaReview.receive({type:'connected',provider:'"+id+"'})");
+        await whenDiagram((g,n)=>g.querySelector('.fm-privacy').textContent.includes(n),name);
+        await inSidePanel(nativeGraph+".querySelector('.fm-ai').click()");
+        const goal=await whenDiagram(()=>qaReview.msg?.type==='goal' && qaReview.msg);
+        assert.equal(goal.kind,'map');assert.equal(goal.text,frame.text);
+        await inSidePanel("qaReview.receive({type:'result',request:qaReview.msg.request,text:"+JSON.stringify(grouped)+"})");
+        await whenDiagram(g=>g.querySelector('.fm-summary').textContent.includes('Grouped safely'));
+        await inSidePanel(nativeGraph+".querySelector('.fm-codex').click();"+nativeGraph+".querySelector('.fm-ai').click()");
+        await whenDiagram(()=>qaReview.msg?.type==='goal');
+        await inSidePanel(nativeGraph+".querySelector('.fm-ai').click()");
+        await whenDiagram(()=>qaReview.msg?.type==='stop');
+        await inSidePanel(nativeUi+".querySelector('.ai-switch').click();qaReview.msg=qaReview.receive=null");
+        assert(await inSidePanel("!"+nativeGraph+".querySelector('.fm-summary').textContent"));
+      }
+      console.log('PASS Claude Code and Gemini CLI consent, map results, cancellation and provider isolation');
       await inSidePanel(nativeUi+".querySelector('.agent-start').click()");
       await whenDiagram(()=>!!qaReview.receive);
       await inSidePanel("qaReview.receive({type:'agentReady',models:[],mapIR:'1.1'})");
@@ -739,12 +798,33 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       assert.equal(page.url(),editorUrl);
       await page.locator('#flow_action_2_expand_form').evaluate(header=>header.removeAttribute('href'));
       assert.equal(await inSidePanel(nativeGraph+".querySelector('.fm-caption .fm-num').textContent"),'#2');
+      const selectedNumber=()=>inSidePanel(nativeUi+".activeElement?.matches('.fm-step-row>.fm-num[aria-current=step]')&&"+nativeUi+".activeElement.textContent");
+      assert.equal(await selectedNumber(),'#2');
       await inSidePanel(`(()=>{
         const number=${nativeGraph}.querySelectorAll('.fm-step-row>.fm-num')[2];
         number.closest('details').open=true;
         number.click();
+        number.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
       })()`);
       await page.locator('#log-message').waitFor();
+      assert.equal(await selectedNumber(),'#3');
+      for(const key of [null,'f','Enter']){
+        if(key)await reviewKey(key);
+        await whenDiagram(g=>{
+          const ui=g.getRootNode();
+          return ui.activeElement?.id==='fk-query' && ui.querySelector('#fk-results').innerText.includes('Message');
+        });
+        await reviewKey('Escape');
+        await whenDiagram(g=>g.getRootNode().activeElement?.matches('.fm-num[aria-current=step]'));
+        assert.equal(await selectedNumber(),'#3');
+      }
+      await paneArrow('ArrowUp');
+      await page.waitForFunction(()=>document.activeElement.dataset.stepId==='decision');
+      assert.equal(await selectedNumber(),'#2');
+      await page.keyboard.press(stepMod+'+ArrowDown');
+      await whenDiagram(g=>g.querySelector('.fm-step-row>.fm-num[aria-current=step]')?.textContent==='#3');
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.stepId),'log');
+      console.log('PASS paused and numbered Verify steps enter field search and return to the same row');
       assert(await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num')[2].getClientRects().length>0"));
       // Read-only Studio can announce collapse by changing only the header label.
       await page.evaluate(()=>{
@@ -768,6 +848,43 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await reviewKey('Escape');
       assert(await inSidePanel(nativeGraph+".querySelector('.fk-review').hidden"));
       assert.equal(await inSidePanel(nativeGraph+".querySelector('.fk-data-wire').hasAttribute('d')"),false);
+      // Keep Chrome's actual focus ownership. No click, page.focus or
+      // focus emulation between picking the number and editing its field.
+      await inSidePanel(nativeUi+".getElementById('fk-flow-review').click()");
+      await reviewReady();
+      await inSidePanel(nativeGraph+".querySelectorAll('.fm-step-row>.fm-num')[2].click()");
+      const handoff=()=>inSidePanel(async send=>{
+        const data={key:'Enter',code:'Enter',modifiers:mac?4:2,windowsVirtualKeyCode:13};
+        await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...data});
+        await send('Input.dispatchKeyEvent',{type:'keyUp',...data});
+      },mac?'MacIntel':'Win32');
+      const editing=page.locator('[data-studio-edit]');
+      const backToReview=async()=>{
+        await page.keyboard.press(stepMod+'+Enter');
+        await page.locator('[data-native-panel]').waitFor({state:'attached',timeout:4000});
+        await whenDiagram(g=>g.getRootNode().activeElement?.matches('.fm-num[aria-current=step]'));
+        assert.equal(await selectedNumber(),'#3');
+      };
+      await handoff();
+      await editing.waitFor({state:'attached',timeout:4000});
+      await page.waitForFunction(()=>document.hasFocus() && document.querySelector('[data-flowkeys-panel]').shadowRoot.activeElement?.id==='fk-query');
+      await page.keyboard.type('message');
+      await page.keyboard.press('Enter');
+      assert(await page.locator('#log-message').evaluate(el=>el===document.activeElement));
+      await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+      await backToReview();
+      await reviewKey('f');
+      await whenDiagram(g=>g.getRootNode().activeElement?.id==='fk-query');
+      await reviewKey('Enter');
+      await editing.waitFor({state:'attached',timeout:4000});
+      await page.waitForFunction(()=>document.hasFocus()&&document.activeElement.id==='log-message');
+      await page.keyboard.type('42');
+      assert.match(await page.locator('#log-message').inputValue(),/42/);
+      await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+      await backToReview();
+      await reviewKey('Escape');
+      await whenDiagram(g=>g.querySelector('.fk-review').hidden);
+      console.log('PASS Studio shortcut, typed Verify field and keyboard return to the same number');
       // Two visually identical stage decorations can surround different
       // branches. Neither may invalidate the review on subsequent redraws.
       await page.evaluate(()=>{
@@ -836,6 +953,15 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       return list.querySelector('[data-group][aria-expanded=true]') &&
         list.querySelector('[aria-current=step]')?.dataset.step===id && g.getRootNode().activeElement?.dataset.step===id;
     },logRowId));
+    await inSidePanel(nativeGraph+".querySelector('.fk-view-list [data-group]').click()");
+    await paneArrow('ArrowDown');
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='check-a');
+    await whenDiagram(g=>g.getRootNode().activeElement?.textContent.includes('Check reason') &&
+      g.querySelector('.fk-view-list [data-group][aria-expanded=true]'));
+    await paneArrow('ArrowDown');
+    await paneArrow('ArrowDown');
+    await page.waitForFunction(()=>document.activeElement.dataset.stepId==='log');
+    await whenDiagram((g,id)=>g.querySelector('.fk-view-list [aria-current=step]')?.dataset.step===id,logRowId);
     await page.evaluate(()=>document.querySelectorAll('#reject-path [data-step-id^="check-"]').forEach(step=>step.remove()));
     assert(await whenDiagram((g,id)=>!g.querySelector('.fk-view-list [data-group]') &&
       g.getRootNode().activeElement?.dataset.step===id,logRowId));
@@ -2451,6 +2577,15 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     const addKey=keyDialog.locator('[data-shortcut=add]');
     const recordKey=async(button,key)=>{await button.click();assert.equal(await button.textContent(),ui('Press a key','키를 입력하세요'));await button.press(key);};
+    const studioKey=keyDialog.locator('[data-shortcut=studio]');
+    await openKeys();
+    assert.equal(await studioKey.getAttribute('aria-invalid'),'false');
+    await recordKey(studioKey,stepMod+'+Shift+Enter');
+    await keyDialog.locator('[type=submit]').click();
+    await keyDialog.waitFor({state:'hidden'});
+    await openKeys();
+    assert.equal(await studioKey.textContent(),mac?'⌘+Shift+Enter':'Ctrl+Shift+Enter');
+    await keyDialog.locator('#fk-cancel').click();
     await openKeys();await recordKey(addKey,'f');await keyDialog.locator('[type=submit]').click();
     assert(await keyDialog.isVisible());assert.equal(await addKey.getAttribute('aria-invalid'),'true');
     await recordKey(addKey,'Escape');assert.equal(await addKey.textContent(),'F');
@@ -2977,6 +3112,12 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await page.keyboard.press('ArrowUp');
     const stageSlot=page.locator('button[id^=addStageBtn-]');
     assert(await stageSlot.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press(stepMod+'+ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.stepId),'stage-action');
+    await page.keyboard.press(stepMod+'+ArrowUp');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.stepId),'stage-action');
+    await page.keyboard.press('ArrowUp');
+    assert(await stageSlot.evaluate(el=>el===document.activeElement));
     const appearanceButton=panel.getByRole('button',{name:ui('Settings','설정'),exact:true});
     const appearanceModal=panel.getByRole('dialog',{name:ui('Settings','설정')});
     await appearanceButton.click();await appearanceModal.getByRole('button',{name:'Stratosphere Light',exact:true}).click();
@@ -3036,6 +3177,21 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     }
     await appearanceButton.click();assert.equal(await selected.textContent(),'Floky');
     assert.equal(await font.inputValue(),'outfitInter');
+    const effect=appearanceModal.locator('#fk-loading-style');
+    assert.equal(await effect.inputValue(),'ribbon');
+    for(const style of ['orbit','ribbon','branch']){
+      await effect.selectOption(style);
+      const preview=appearanceModal.locator('#fk-loading-sample .fl-'+style);
+      assert.equal(await preview.getAttribute('aria-hidden'),'true');
+      assert(await preview.evaluate(svg=>svg.clientHeight>0&&svg.clientWidth<=svg.parentElement.clientWidth));
+    }
+    await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await appearanceButton.click();assert.equal(await effect.inputValue(),'branch');
+    await effect.selectOption('orbit');await appearanceModal.locator('#fk-cancel').click();
+    await appearanceButton.click();assert.equal(await effect.inputValue(),'branch');
+    await effect.selectOption('ribbon');await save.click();await appearanceModal.waitFor({state:'hidden'});
+    await appearanceButton.click();
+    console.log('PASS loading preview, persistence and cancel across all three styles');
     assert.equal(await selected.locator('.fk-tile-name').getAttribute('data-default'),ui('Default','기본값'));
     const builtIns=await appearanceModal.locator('.fk-tile-name').allTextContents();
     const designSpecs={

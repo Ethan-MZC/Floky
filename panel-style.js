@@ -88,4 +88,4 @@ globalThis.flokyPanelStyle = `:host{all:initial;--fk-ui-font:"Floky UI",system-u
         :host([data-design]) output .fk-field-value{background:var(--fk-pillBackground);color:var(--fk-pillText);border-radius:var(--fk-pillRadius);font-weight:500}
         :host([data-design="Tailwind CSS"]) output .fk-field-value{font-family:var(--fk-mono);border-color:transparent}
         @media(prefers-reduced-motion:reduce){button{transition:none}}
-        @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}`;
+        @media(forced-colors:active){[aria-selected=true]{outline:2px solid Highlight;outline-offset:-2px}}`+globalThis.flokyLoading.css;

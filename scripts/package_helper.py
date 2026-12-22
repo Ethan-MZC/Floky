@@ -115,6 +115,8 @@ def windows_hosts(binaries=None):
                 files[name] = target.read_bytes()
     if "FlokySdk.exe".encode("utf-16-le") not in files["FlokyCodex.exe"]:
         raise ValueError("Host lacks SDK dispatch. Rebuild CodexHost.cs before packaging.")
+    if "FlokyCli.exe".encode("utf-16-le") not in files["FlokyCodex.exe"]:
+        raise ValueError("Host lacks CLI dispatch. Rebuild CodexHost.cs before packaging.")
     return files
 
 
@@ -141,7 +143,8 @@ def package(target, dependencies, binaries, sdk_dependencies):
         add("app/LICENSE", (ROOT / "LICENSE").read_bytes())
         add("app/NODE-LICENSE", license_text)
         add("README.txt", (MCP / "INSTALL.txt").read_bytes())
-        for name in ["agent-host.mjs", "codex.mjs", "server.mjs", "tools.mjs", "package.json", "package-lock.json"]:
+        for name in ["agent-host.mjs", "codex.mjs", "cli-host.mjs", "cli.mjs",
+                     "server.mjs", "tools.mjs", "package.json", "package-lock.json"]:
             add("app/" + name, (MCP / name).read_bytes())
         if windows:
             for name, binary in hosts.items():

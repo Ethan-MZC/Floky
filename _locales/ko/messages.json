@@ -103,6 +103,10 @@
   "mapFalse": { "message": "거짓" },
   "mapUnknown": { "message": "조건 미확인" },
   "mapJump": { "message": "Studio에서 열기" },
+  "mapEditKeys": { "message": "$1 · Enter 또는 $2 필드 검색 · $3 Studio 편집 · Space 재생" },
+  "helpStudio": { "message": "사이드바에서 Studio 편집으로 전환" },
+  "returnSidebar": { "message": "$1 사이드바 복귀" },
+  "helpNumbered": { "message": "번호가 있는 단계만 이동" },
   "workflowAssume": { "message": "참고 · forEach.nodeItem을 현재 항목으로 가정한 경우 $1" },
   "workflowLimit": { "message": "조회 한도 $1건. 실제 데이터 전체를 조회했는지는 확인하지 않았습니다." },
   "workflowPreview": { "message": "전용 테이블 · 출력과 순서를 확인한 후 검사 결과 보기에서 검증하세요." },
@@ -237,7 +241,7 @@
   "explorePills": { "message": "데이터 필" },
   "diagramTab": { "message": "다이어그램" },
   "diagramGuide": { "message": "더보기 · 설정, 사용법, 범례" },
-  "diagramHelp": { "message": "/ 키로 단계 번호나 이름을 검색하세요. Enter로 이동하고 다시 Enter로 연 뒤 F로 필드를 찾습니다. 입력이 안 되면 Ctrl+F6으로 Studio로 이동하세요. 읽기 전용일 때는 Studio의 ⋯에서 Edit flow를 선택합니다. V는 검사, R은 재검사입니다." },
+  "diagramHelp": { "message": "/ 키로 단계 번호나 이름을 검색하세요. Enter로 이동하고 다시 Enter로 연 뒤 F로 필드를 찾습니다. Studio 편집 전환 키는 설정의 단축키에서 바꿀 수 있습니다. 읽기 전용일 때는 Studio의 ⋯에서 Edit flow를 선택합니다. V는 검사, R은 재검사입니다." },
   "reviewQuestion": { "message": "상세 검사" },
   "reviewIntro": { "message": "실행이나 수정 없이 저장된 Flow를 확인합니다." },
   "reviewAll": { "message": "검사 목록" },
@@ -254,7 +258,7 @@
   "aiDataCare": { "message": "업무 정보의 학습·사람 검토를 허용하지 않는 승인된 계정만 사용하세요. Gemini 무료 할당량에서는 입력을 학습 또는 검토에 사용할 수 있습니다." },
   "aiSwitchHint": { "message": "현재 연결을 끊고 다른 AI 선택" },
   "aiSwitch": { "message": "AI 전환" },
-  "fieldHandoff": { "message": "Studio에서 입력하세요. 포커스가 남아 있으면 Ctrl+F6을 누르세요." },
+  "fieldHandoff": { "message": "$1 키로 Studio 편집으로 전환합니다." },
   "aiCodexHelp": { "message": "저장된 Flow 그룹화와 분기 설명" },
   "aiMcpHelp": { "message": "Helper로 외부 MCP 앱에서 Flow 조회" },
   "aiOffline": { "message": "로컬로 계속" },
@@ -270,6 +274,18 @@
   "aiModelHint": { "message": "서버에 등록된 모델 ID" },
   "aiPrivacy": { "message": "키는 메모리에만 보관합니다. 목록 조회는 모델 정보만 요청하고 연결 테스트는 “OK”를 보냅니다. 이름 생성 시 선택한 서버에 Flow 구조가 전송되며 API 비용이 발생할 수 있습니다." },
   "aiTest": { "message": "테스트 후 연결" },
+  "cliClaudeHelp": { "message": "이 PC의 Claude Code 로그인 사용 · API 키 불필요" },
+  "cliGeminiHelp": { "message": "Gemini CLI에 로그인한 Code Assist Standard·Enterprise 계정 사용" },
+  "cliClaudeConfirm": { "message": "터미널에서 claude auth login으로 먼저 로그인하세요. Claude Code에 짧은 테스트만 보내며 계정 사용량에 반영될 수 있습니다. 이름 생성을 누르면 Flow 구조와 일부 조건값이 전송됩니다." },
+  "cliGeminiConfirm": { "message": "터미널에서 gemini를 실행해 Google로 로그인하세요. 개인·AI Pro·Ultra 계정은 지원되지 않습니다. 테스트는 계정 사용량에 반영될 수 있고, Flow 구조와 일부 조건값은 이름 생성을 누르면 전송됩니다." },
+  "cliConnected": { "message": "연결됨 · 이 PC의 CLI 기본 모델 사용" },
+  "cliHelper": { "message": "CLI용 Floky Helper에 연결하지 못했습니다. 이 확장 ID로 최신 Helper를 설치한 후 다시 시도하세요." },
+  "cliClaudeMissing": { "message": "Claude Code를 찾지 못했습니다. 공식 CLI를 설치하고 터미널에서 claude auth login으로 로그인한 후 Chrome을 다시 시작하세요." },
+  "cliGeminiMissing": { "message": "Gemini CLI를 찾지 못했습니다. 공식 CLI를 설치하고 터미널에서 gemini를 실행해 Google로 로그인한 후 Chrome을 다시 시작하세요." },
+  "cliClaudeLogin": { "message": "Claude 계정 로그인이 필요합니다. 터미널에서 claude auth login을 실행한 뒤 다시 연결하세요. API 키로 자동 전환하지 않습니다." },
+  "cliGeminiLogin": { "message": "터미널에서 gemini를 실행하고 /auth에서 Google 로그인을 선택하세요. Code Assist Standard·Enterprise 계정과 프로젝트가 필요합니다." },
+  "cliGeminiAccess": { "message": "Gemini CLI에서 조직의 Code Assist 권한과 Google Cloud 프로젝트를 확인하세요. 개인·AI Pro·Ultra 계정은 지원되지 않습니다." },
+  "cliFailed": { "message": "CLI 응답을 확인하지 못했습니다. 터미널에서 공식 CLI 버전과 로그인 상태를 확인한 뒤 다시 시도하세요." },
   "aiTesting": { "message": "모델 응답을 확인하고 있습니다…" },
   "aiConnected": { "message": "연결됨" },
   "aiInvalid": { "message": "모델 ID, 키와 주소를 확인하세요. HTTP는 localhost와 127.0.0.1만 허용합니다." },
@@ -543,7 +559,7 @@
   "diagramPan": { "message": "Flow 캔버스. 배경을 드래그하거나 방향키로 이동하세요." },
   "diagramLegend": { "message": "단계 유형" },
   "diagramExpandBranch": { "message": "Studio에서 이 단계가 속한 분기를 펼친 뒤 다시 선택하세요." },
-  "resumeStudio": { "message": "$1로 Studio로 이동하거나 캔버스의 빈 곳을 클릭해 편집을 이어가세요." },
+  "resumeStudio": { "message": "↑↓ 이동 · $1 Studio 편집" },
   "diagramOpenDetails": { "message": "$1 세부 정보 열기" },
   "diagramHideDetails": { "message": "$1 다이어그램 세부 정보 접기" },
   "diagramNoDetails": { "message": "이 단계에서 표시할 속성이 없습니다." },
@@ -797,6 +813,10 @@
   "appearancePreset": {
     "message": "프리셋"
   },
+  "loadingStyle": { "message": "로딩 효과" },
+  "loadingRibbon": { "message": "네온 리본" },
+  "loadingBranch": { "message": "분기 경로" },
+  "loadingOrbit": { "message": "로고 궤도" },
   "appearanceFont": {
     "message": "글꼴"
   },
@@ -1086,7 +1106,7 @@
     "message": "단계 선택됨"
   },
   "cardKeys": {
-    "message": "↑↓ 이동 · Enter 편집"
+    "message": "↑↓ 이동 · $1 번호 이동 · Enter 편집"
   },
   "stepActions": {
     "message": "단계 명령"

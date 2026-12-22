@@ -349,8 +349,10 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       const loopHeader=el.matches('.sandwich-bottom') && loopHeaders.get(el.id);
       // A Do Until renders a second control for its condition. Keep it on the
       // canvas, but count the matched pair only once in read-only review.
-      if(loopHeader && models.get(loopHeader).kind==='loop' && models.get(loopHeader).number===node.number)
+      if(loopHeader && models.get(loopHeader).kind==='loop' && models.get(loopHeader).number===node.number) {
         node.loopFooter=true;
+        node.loopOwner=models.get(loopHeader).id;
+      }
       let owner=loopHeader || explicit || hierarchy.get(level-1);
       if(!owner) {
         const container=ancestor(parent(el),n=>models.has(n) || n.matches('.instance-component-stage-container'));
@@ -622,7 +624,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     reload.disabled=busy;reload.setAttribute('aria-busy',String(busy));
     reload.title=chrome.i18n.getMessage('subflowRefreshTitle',level.label);
     reload.setAttribute('aria-label',reload.title);
-    reload.lastElementChild.textContent=msg(busy?'subflowRefreshing':done?'subflowRefreshed':'subflowRefresh');
+    if(busy)globalThis.flokyLoading.show(reload.lastElementChild,msg('subflowRefreshing'));
+    else reload.lastElementChild.textContent=msg(done?'subflowRefreshed':'subflowRefresh');
   }
   function renderPath() {
     tabs.hidden=previews.size<2;tabs.replaceChildren();
@@ -660,7 +663,8 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   }
   function activatePreview(level,id,animate=false) {
     path=routeTo(level);anchor=id;animatePreview=animate;
-    notice.textContent=pendingCalls.size?msg('subflowLoading'):'';
+    if(pendingCalls.size)globalThis.flokyLoading.show(notice,msg('subflowLoading'));
+    else notice.textContent='';
     subflowRevision++;renderPath();schedule();
   }
   function closePreview(level,removed=false,fromTab=false) {
@@ -804,7 +808,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     const request={parent};pendingCalls.set(id,request);
     const active=()=>pendingCalls.get(id)===request && location.href===activeUrl && !view.hidden;
     // Cached expansions finish before the next frame without flashing a loading banner.
-    const loading=setTimeout(()=>{if(active()) notice.textContent=msg('subflowLoading');},120);
+    const loading=setTimeout(()=>{if(active())globalThis.flokyLoading.show(notice,msg('subflowLoading'));},120);
     try {
       if(!root || !node.call) {notice.textContent=msg('subflowMissing');return;}
       const ref=await resolveCall(ancestors.at(-1),node,active);
@@ -852,6 +856,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     if(request.signal.aborted) return;
     if(request.openDetails && selected) {detailTarget=target;detailWasVisible=false;}
     jump=null;notice.textContent=selected ? '' : msg('diagramExpandBranch');
+    if(selected)selection();
     schedule();
   }
   function lane(title,nodes,kind='') {
@@ -1002,8 +1007,9 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     ui.getElementById('help').hidden=true;
     ui.getElementById('guide').setAttribute('aria-expanded','false');
     view.hidden=false;button.setAttribute('aria-pressed','true');
-    const loading=block('fk-diagram-loading',msg('diagramLoading'));loading.setAttribute('role','status');
+    const loading=block('fk-diagram-loading');loading.setAttribute('role','status');
     view.setAttribute('aria-busy','true');view.replaceChildren(loading);
+    globalThis.flokyLoading.show(loading,msg('diagramLoading'));
     ui.host.dispatchEvent(new Event('floky-diagram-loading'));
     // Let the panel paint the pending state before reading a large Studio board.
     openingFrame=requestAnimationFrame(()=>{openingFrame=requestAnimationFrame(()=>{
@@ -1055,6 +1061,11 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       return rows;
     },
     get ready(){return !view.hidden && !openingFrame && !scan && !jump && activeUrl===location.href;},
+    get openingCard(){return !detailWasVisible && detailTarget?.el;},
+    get reviewId(){
+      const id=jump?.step || selected?.id;
+      return history.get(id)?.node.loopOwner || id;
+    },
     get selectedCard(){
       const card=targets.get(selected?.id)?.el;
       return this.ready && selected?.isConnected && card?.isConnected && card===currentStep() ? card : null;

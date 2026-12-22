@@ -107,6 +107,11 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution
     if(detail) el.append(element('small',detail));
     list.append(el);return el;
   }
+  function actionGroup(item) {
+    let first=items.indexOf(item);
+    while(first>0 && items[first-1].action && items[first-1].stack===item.stack) first--;
+    return items[first].id;
+  }
   function outline() {
     let lastSection='';
     for(let i=0;i<items.length;) {
@@ -233,6 +238,23 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution
     }
     if(!el.matches('button') || !['ArrowDown','ArrowUp'].includes(event.key)) return;
     event.preventDefault();
+    if(mode==='outline' && !query() && globalThis.flowKeysShortcuts.isStepMove(event)) {
+      const direction=event.key==='ArrowDown'?1:-1;
+      const start=byId.get(el.dataset.step || el.dataset.group);
+      if(!start)return;
+      // The group heading sits just before its first (possibly hidden) step.
+      let i=items.indexOf(start)+(el.dataset.group && direction>0?0:direction);
+      while(items[i] && (!items[i].number || items[i].card.matches('.fk-substep')))i+=direction;
+      const next=items[i];
+      if(!next)return;
+      const group=next.action && actionGroup(next);
+      if(group && !groups.has(group)){
+        groups.add(group);redraw();
+      }
+      list.querySelector('[data-step="'+next.id+'"]')?.focus();
+      navigate(next.card,{keepList:true});
+      return;
+    }
     const rows=[...list.querySelectorAll('button')];
     rows[rows.indexOf(el)+(event.key==='ArrowDown'?1:-1)]?.focus();
   };
@@ -255,14 +277,13 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution
     if(!rebuild && selected===id) return;
     const moved=selected!==id;selected=id;
     if(byId.get(id)?.action) {
-      let first=items.indexOf(byId.get(id));
-      while(first>0 && items[first-1].action && items[first-1].stack===items[first].stack) first--;
-      const group=items[first].id;
+      const group=actionGroup(byId.get(id));
       if(moved || newFlow || selectedGroup!==group) groups.add(group);
       selectedGroup=group;
     } else selectedGroup=null;
     redraw();
     if(moved && mode==='outline' && !query()) list.querySelector('[aria-current=step]')?.scrollIntoView({block:'nearest'});
   }
-  return {update,reviewChat:review.reviewChat,get mapVisible(){return list.hidden && !review.visible;}};
+  return {update,reviewChat:review.reviewChat,followStudio:review.followStudio,resumeReview:review.resumeReview,
+    get mapVisible(){return list.hidden && !review.visible;}};
 };

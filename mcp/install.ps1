@@ -4,6 +4,7 @@ param(
     [switch]$Register,
     [switch]$WithCodex,
     [switch]$CodexOnly,
+    [switch]$CliOnly,
     [string]$NodePath,
     [string]$CodexPath,
     [string]$Destination = (Join-Path $PSScriptRoot 'build')
@@ -34,6 +35,35 @@ $manifest = [ordered]@{
     path = $exe
     type = 'stdio'
     allowed_origins = @("chrome-extension://$ExtensionId/")
+}
+if ($CliOnly) {
+    if ($WithCodex) { throw 'Use -CliOnly separately from Codex installation.' }
+    if (!$NodePath) { $NodePath = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source }
+    $NodePath = (Resolve-Path -LiteralPath $NodePath).Path
+    $key = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.floky.cli'
+    $file = Join-Path $dir 'com.floky.cli.json'
+    if ($Register -and (Test-Path -LiteralPath $key) -and (Get-Item -LiteralPath $key).GetValue('') -ne $file) {
+        throw "Another Floky installation is already registered at $key."
+    }
+    $exe = Join-Path $dir 'FlokyCli.exe'
+    & $compiler /nologo /target:exe /optimize+ "/out:$exe" (Join-Path $PSScriptRoot 'CodexHost.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to build FlokyCli.exe.' }
+    foreach ($name in 'cli-host.mjs', 'cli.mjs') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $dir
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\verification-contract.js') -Destination $dir
+    $config = @($ExtensionId, $NodePath, (Join-Path $dir 'cli-host.mjs'), '1')
+    [IO.File]::WriteAllLines((Join-Path $dir 'cli.txt'), [string[]]$config, $utf8)
+    $manifest.name = 'com.floky.cli'
+    $manifest.description = 'Floky local CLI connection for Claude Code and Gemini CLI'
+    $manifest.path = $exe
+    [IO.File]::WriteAllText($file, ($manifest | ConvertTo-Json), $utf8)
+    if ($Register) {
+        if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force | Out-Null }
+        Set-Item -LiteralPath $key -Value $file
+    }
+    Write-Output $file
+    return
 }
 if (!$CodexOnly) {
     if ($Register -and (Test-Path -LiteralPath $key) -and (Get-Item -LiteralPath $key).GetValue('') -ne $file) {

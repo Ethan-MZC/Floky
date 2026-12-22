@@ -4,7 +4,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   // map messages from the same bundled catalog when the browser lacks them.
   const nativeMessage=msg;
   let catalog;
-  if(!msg('mapDestination') && location.protocol==='chrome-extension:'){
+  if(!msg('mapEditKeys') && location.protocol==='chrome-extension:'){
     const lang=chrome.i18n.getUILanguage().startsWith('ko')?'ko':'en';
     fetch(chrome.runtime.getURL('_locales/'+lang+'/messages.json')).then(r=>r.json()).then(messages=>{
       catalog=messages;
@@ -44,6 +44,8 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   const next=control('fm-next','next',msg('mapNext'),()=>step(1));
   const replay=control('fm-replay','replay',msg('mapRestart'),()=>{restart();tick();});
   const position=el('span','fm-position'),line=el('div','fm-caption');
+  const editHint=el('div','fm-edit-hint');
+  editHint.hidden=true;
   const chooser=el('label','fm-chooser'),choice=el('span','fm-choice');
   chooser.append(choice,icon('down'),paths);
   const transport=el('div','fm-transport'),progress=el('div','fm-progress');
@@ -51,7 +53,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   line.setAttribute('aria-live','polite');
   row.append(play,chooser,prev,position,next);
   transport.append(line,replay,speed);
-  player.append(row,transport,progress);
+  player.append(row,transport,editHint,progress);
   const reasons=el('details','fm-reasons'),reasonHead=el('summary','',msg('mapReasons'));
   const filter=el('div','fm-filter'),total=el('span','fm-total');
   const pending=button('',()=>{
@@ -67,7 +69,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   schemaBox.hidden=true;
   root.append(meta,aiBox,notice,delta,schemaBox,filter,player,reasons,rail);
   const marker=components.tracker();
-  let map,report,semantic,request,timer,at=-1,byCard;
+  let map,report,semantic,request,timer,at=-1,byCard,selected;
   const entries=new Map(),arms=new Map();
   let includeUnknown=false,visible=[],targets=[],fields=[];
   const current=()=>visible[paths.selectedIndex];
@@ -103,10 +105,10 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   function stepNumber(n){
     const number=button('#'+n.stepNumber,event=>{
       event.preventDefault();
-      pause();
-      openStudio(n.card);
+      seek(n,true);
     });
     number.className='fm-num';
+    number.dataset.studioStep=n.card;
     number.title=msg('mapJump')+' · #'+n.stepNumber+' '+name(n);
     number.setAttribute('aria-label',number.title);
     return number;
@@ -235,6 +237,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
     for(const g of groups)rail.append(group(g,warnings));
     const end=el('div','fm-terminal');end.append(icon('end'),msg('mapFinish'));rail.append(end);
     if(at>=0)highlight(false);
+    if(selected)markSelected(selected);
   }
   function group(g,warnings){
     const block=el('div','fm-block'),detail=el('details','fm-group'),head=el('summary','fm-head');
@@ -298,7 +301,8 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
       if(notes.length)step.append(warning(notes.length));
       if(content.childElementCount)step.append(icon('chevron'));
       step.title=msg(content.childElementCount?'mapDetails':'mapJump');
-      stepRow.append(stepNumber(n),step);
+      const number=stepNumber(n);
+      stepRow.append(number,step);
       if(content.childElementCount){
         open.append(msg('mapJump'));
         content.append(open);
@@ -311,7 +315,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
         if(preview&&n===guards[0])arms.push(preview);
       }
       entry.append(content);detail.append(entry);
-      entries.set(n,{entry,detail,arms,reveal,step});
+      entries.set(n,{entry,detail,arms,reveal,number});
       if(arms.length)updateArms(n);
     }
     return block;
@@ -319,8 +323,57 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   function pause(){
     marker.clear();clearTimeout(timer);timer=null;label(play,'play',msg('mapPlay'));
   }
+  function markSelected(n){
+    const active=entries.get(n);
+    entries.get(selected)?.number.removeAttribute('aria-current');
+    selected=n;
+    if(!active)return;
+    if(current()?.frames[at]?.n!==n){
+      rail.querySelector('[data-play=now]')?.removeAttribute('data-play');
+      rail.querySelector('[data-current]')?.removeAttribute('data-current');
+      transport.hidden=true;
+    }
+    active.detail.open=true;
+    active.number.setAttribute('aria-current','step');
+    return active;
+  }
+  // Groups can be taller than the viewport. Follow just the title row,
+  // allowing for the actual wrapped height of the sticky player.
+  function follow(n,focus=false){
+    const active=markSelected(n);
+    if(!active)return;
+    if(focus)active.number.focus({preventScroll:true});
+    const pane=root.closest('.fk-review');
+    if(!pane?.clientHeight)return;
+    const bounds=pane.getBoundingClientRect(),rect=active.number.parentElement.getBoundingClientRect();
+    const top=bounds.top+player.offsetHeight+8,bottom=bounds.bottom-8;
+    if(rect.top<top || rect.bottom>bottom || focus){
+      const center=top+Math.max(0,bottom-top-rect.height)/2;
+      pane.scrollBy({top:rect.top-center,behavior:focus||Number(speed.value)>1||
+        matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    }
+  }
+  function readyToEdit(n,focus=true){
+    if(!n)return;
+    const ui=root.getRootNode();
+    const key=ui.querySelector('[data-tool=field]')?.getAttribute('aria-keyshortcuts')||'F';
+    const studio=ui.querySelector('#layout')?.dataset.studioKey||globalThis.flowKeysShortcuts.display('Mod+Enter');
+    editHint.textContent=msg('mapEditKeys',['#'+n.stepNumber,key,studio]);
+    editHint.hidden=false;
+    follow(n,focus);
+  }
+  function seek(n,open,focus=open||rail.contains(root.getRootNode().activeElement)){
+    if(!n)return;
+    pause();
+    // An off-route selection is still editable. Keep the chosen path and
+    // its resume position instead of substituting a different scenario.
+    const i=current()?.frames.findIndex(frame=>frame.n===n)??-1;
+    if(i>=0){at=i;highlight(false);}
+    readyToEdit(n,focus);
+    if(open)openStudio(n.card);
+  }
   function reset(){
-    pause();request?.abort();request=null;semantic=report=map=byCard=null;
+    pause();request?.abort();request=null;semantic=report=map=byCard=selected=null;editHint.hidden=true;
     includeUnknown=false;visible=[];targets=[];fields=[];schemaBox.hidden=true;schemaBox.replaceChildren();pending.disabled=check.disabled=false;
     arms.clear();entries.clear();paths.replaceChildren();rail.replaceChildren();reasons.replaceChildren();reasons.open=false;
     summary.textContent=notice.textContent=line.textContent='';at=-1;root.hidden=heading.hidden=true;analysis.set(false);
@@ -510,6 +563,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
   }
   function restart(){
     pause();at=-1;indexArms();
+    markSelected(null);editHint.hidden=true;
     rail.lastElementChild?.removeAttribute('data-finished');
     showRouteName();
     transport.hidden=true;progress.style.width='0%';
@@ -520,7 +574,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
       entry.removeAttribute('data-play');detail.removeAttribute('data-current');
     }
   }
-  function highlight(scroll=true,previousIndex=-1){
+  function highlight(scroll=true,previousIndex=-1,editing=false){
     const route=current(),frame=route?.frames[at];
     if(!frame)return;
     const {n,taken}=frame;
@@ -550,20 +604,19 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
     marker.move(source,active.detail.parentElement,active.arms,scroll&&!reduced?Number(speed.value):0);
     // Only follow playback and explicit navigation, never a redraw after grouping.
     if(scroll){
-      active.entry.scrollIntoView({block:'nearest',behavior:reduced?'instant':'smooth'});
+      if(editing)readyToEdit(n);else follow(n);
       openStudio(n.card);
     }
   }
   function step(delta){
     pause();
     const before=at;
-    at=Math.min(current().frames.length-1,Math.max(0,at+delta));highlight(true,before);
+    at=Math.min(current().frames.length-1,Math.max(0,at+delta));highlight(true,before,true);
   }
   function go(route,n){
     if(!visible.includes(route))return;
     paths.selectedIndex=visible.indexOf(route);restart();
-    at=route.frames.findIndex(f=>f.n===n);highlight();
-    entries.get(n)?.step.focus({preventScroll:true});
+    at=route.frames.findIndex(f=>f.n===n);highlight(true,-1,true);
   }
   function tick(){
     if(!root.getClientRects().length||document.hidden||!current())return pause();
@@ -571,22 +624,45 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
       pause();
       const last=entries.get(current().frames[at].n),end=rail.lastElementChild;
       last.entry.dataset.play='done';
+      markSelected(null);
       last.detail.removeAttribute('data-current');
       end.setAttribute('data-finished','');
       marker.move(last.detail.parentElement,end,[],matchMedia('(prefers-reduced-motion: reduce)').matches?0:Number(speed.value));
       end.scrollIntoView({block:'nearest'});
       return;
     }
+    editHint.hidden=true;
     at++;highlight(true,at-1);
-    if(next.disabled&&current().truncated)return pause();
+    if(next.disabled&&current().truncated){pause();readyToEdit(selected,false);return;}
     label(play,'pause',msg('mapPause'));
     timer=setTimeout(tick,1500/Number(speed.value));
   }
   function toggle(){
-    if(timer)return pause();
+    if(timer){pause();readyToEdit(selected);return;}
     if(at===current().frames.length-1)restart();
     tick();
   }
+  root.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.altKey||e.shiftKey||
+       e.target.closest('input,select,textarea,[contenteditable]'))return;
+    const number=e.target.closest('.fm-num')||e.target.closest('.fm-step-row')?.querySelector('.fm-num');
+    const here=byCard?.get(number?.dataset.studioStep);
+    if(map && globalThis.flowKeysShortcuts.isStepMove(e)){
+      const nodes=map.flow.nodes,index=nodes.indexOf(here||selected);
+      e.preventDefault();
+      seek(nodes[index<0?0:index+(e.key==='ArrowDown'?1:-1)],true);
+      return;
+    }
+    if(!current()||e.metaKey||e.ctrlKey||!here||here!==selected||e.target!==entries.get(here)?.number)return;
+    if(e.key===' '){
+      e.preventDefault();
+      if(!e.repeat){play.focus({preventScroll:true});toggle();}
+    }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      const forward=e.key==='ArrowDown';
+      if(!(forward?next:prev).disabled)step(forward?1:-1);
+    }
+  });
   paths.onchange=restart;
   speed.onchange=()=>{if(timer){clearTimeout(timer);timer=setTimeout(tick,1500/Number(speed.value));}};
   function updateAction(){
@@ -619,7 +695,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
     ai.textContent=msg('goalAiStop');
     try{
       if(local){
-        pause();notice.textContent=msg('mapReading');
+        pause();globalThis.flokyLoading.show(notice,msg('mapReading'));
         const context=map.flow.nodes.map(n=>({id:n.id,number:n.stepNumber}));
         const result=await readConditions(targets,active.signal,context,fields);
         if(active!==request)return;
@@ -634,7 +710,7 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
         refreshRoutes();
         return;
       }
-      notice.textContent=msg('mapWorking',provider());
+      globalThis.flokyLoading.show(notice,msg('mapWorking',provider()));
       const input={...map,routes:map.routes};
       const raw=await interpretGoal(M.project(input,chrome.i18n.getUILanguage().split('-')[0]),active.signal,'map');
       if(active!==request)return;
@@ -664,7 +740,9 @@ globalThis.flokyFlowMapPanel=({components,button,msg,codex,readConditions,interp
     if(opened){opened.click();opened.focus();return true;}
     return false;
   }
-  return {root,heading,bind,reset,pause,focusTarget:analysis.toggle,compare,dismiss,showIssue(issue){
+  return {root,heading,bind,reset,pause,focusTarget:analysis.toggle,compare,dismiss,
+    followStudio(id,focus){seek(byCard?.get(id),false,focus);},
+    showIssue(issue){
     const n=byCard?.get(issue.step);
     const route=visible.includes(issue.route)?issue.route:visible.find(r=>r.frames.some(f=>f.n===n));
     if(route&&n){

@@ -1,9 +1,9 @@
-Floky Helper · Chrome · MCP + Codex + ServiceNow SDK 4.15.0
+Floky Helper · Chrome · MCP + Codex + Claude Code / Gemini CLI + ServiceNow SDK 4.15.0
 
 1. Floky → AI 연결 → 설치 안내에서 확장 ID 32자를 복사합니다.
 2. ZIP을 전부 압축 해제하고 Windows는 Install.cmd, Mac은 Install.command를 실행합니다.
 3. ID를 붙여 넣고 설치 경로와 Codex 실행 파일을 확인합니다. Codex가 없으면 공식
-   CLI를 받을지 묻습니다. 건너뛰면 MCP와 SDK만 설치할 수 있습니다.
+   CLI를 받을지 묻습니다. 건너뛰어도 MCP, SDK, Claude Code와 Gemini CLI 연결이 설치됩니다.
    이전 설치가 있으면 현재 확장 ID와 교체할 연결을 확인하세요.
 4. Workflow Studio를 새로고침하고 Floky → AI 연결 → Codex 연결을 누릅니다.
    로그인 요청이 나오면 ChatGPT 공식 페이지에서 인증하고 Studio로 돌아옵니다.
@@ -15,6 +15,11 @@ Floky Helper · Chrome · MCP + Codex + ServiceNow SDK 4.15.0
    일회용 코드는 전용 입력란에만 붙여 넣습니다. 기존 Log 수정은 AI 연결에서 SDK를 선택합니다.
    초안과 Update Set을 확인한 후 저장을 승인하면 실제 개발 인스턴스가 변경됩니다.
 
+Claude Code와 Gemini CLI는 공식 프로그램을 별도 설치하세요. 터미널에서 claude auth login 또는
+gemini → /auth → Google 로그인을 완료한 뒤 Floky → AI 연결에서 CLI 이름 → 테스트 후 연결을
+선택하세요. 테스트는 Flow를 보내지 않으며 사용량에 반영될 수 있습니다. Gemini CLI에는 조직의
+Code Assist Standard 또는 Enterprise 계정과 프로젝트가 필요합니다.
+
 Copy the 32-letter Floky ID from chrome://extensions. Extract this ZIP. Run Install.cmd
 on Windows or Install.command on macOS. Verify the path and approve setup. If needed,
 the installer offers a verified Codex CLI download from the OpenAI GitHub release.
@@ -25,7 +30,11 @@ Choose the model and reasoning level. Requested Flow details may go to
 the model provider. Review each change before applying. Connect MCP is for external
 agents. Their configuration is in mcp-config.json in the installed directory.
 
-Node.js and the ServiceNow SDK are included. Skipping Codex installs MCP and SDK only.
+Node.js and the ServiceNow SDK are included. CLI connections work even if you skip Codex.
+Install Claude Code or Gemini CLI separately and sign in from the terminal with
+claude auth login or gemini → /auth → Google. Choose Connect AI → the CLI → Test and connect.
+The test sends no Flow data and can count toward usage. Gemini CLI requires an eligible
+organization’s Code Assist Standard or Enterprise account and project.
 Verify the extension ID before replacing existing registrations. On an inactive Global
 development PDI draft, choose SDK under Connect AI to edit an existing Log. Authorize your own admin account.
 Paste the one-time code only in the dedicated field. Confirm the draft and Update Set

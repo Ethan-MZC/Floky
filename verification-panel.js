@@ -102,13 +102,13 @@ globalThis.flokyVerificationPanel=({element,button,msg,translate,factsLabel,prov
       if(!globalThis.flokyVerificationWorker)
         return render(report,flow,V.verify(flow,confirmed,cache));
       worker??=new Worker(chrome.runtime.getURL(globalThis.flokyVerificationWorker));
-      stop.hidden=false;busy=true;description.textContent=msg('verifyProgress','0');
+      stop.hidden=false;busy=true;globalThis.flokyLoading.show(description,msg('verifyProgress','0'));
       worker.onmessage=({data})=>{
         if(id!==job || data.id!==id) return;
         if(data.error) return failed(data.error);
         if(data.out) {
           busy=false;stop.hidden=true;render(report,flow,data.out);refresh('goal',true);
-        } else description.textContent=msg('verifyProgress',String(data.progress));
+        } else globalThis.flokyLoading.show(description,msg('verifyProgress',String(data.progress)));
       };
       worker.onerror=()=>{if(id===job) failed('verifyError');};
       worker.postMessage({id,flow,ir:confirmed});
@@ -142,7 +142,7 @@ globalThis.flokyVerificationPanel=({element,button,msg,translate,factsLabel,prov
     if(request) {cancel();return;}
     if(!previous) return;
     const active=request=new AbortController(),{out}=previous;
-    explain.textContent=msg('goalAiStop');info.textContent=msg('verifyWorking');
+    explain.textContent=msg('goalAiStop');globalThis.flokyLoading.show(info,msg('verifyWorking'));
     try {
       const response=await provider.explainResult(out,chrome.i18n.getUILanguage().split('-')[0],active.signal);
       if(request!==active) return;

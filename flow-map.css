@@ -34,6 +34,8 @@
 .fm-delta:not(:empty){color:var(--muted-ink)}
 /* Simulation controls stay attached to the top of the scroll region. */
 .fm-player{position:sticky;top:0;z-index:2;padding:8px 0;background:var(--surface)}
+.fm-edit-hint{padding:4px 5px 0;color:var(--fm-muted);font-size:12px;line-height:1.4}
+.fk-review:has(.fm-rail){overflow-anchor:none}
 .fm-controls{border-radius:var(--fm-radius);background:var(--paper);padding:8px;gap:2px}
 .fm-controls .fm-play,.fm-controls .fm-play:hover{color:var(--surface);background:var(--action);border-radius:50%;margin-right:4px}
 .fm-play:hover{filter:brightness(.92)}
@@ -90,7 +92,7 @@ details[open]>summary>.fm-i-chevron,.fm-step[aria-expanded=true] .fm-i-chevron{t
 .fm-group[open]+.fm-preview{display:none}
 .fm-block:not([data-arriving]):has(>.fm-group[data-current]){box-shadow:0 0 0 1.5px var(--action)}
 .fm-terminal[data-finished]:not([data-arriving]){color:var(--action)}
-.fm-entry{position:relative;margin:0 8px 0 calc(8px + var(--depth)*12px);scroll-margin:132px 0 48px;border-radius:9px}
+.fm-entry{position:relative;margin:0 8px 0 calc(8px + var(--depth)*12px);border-radius:9px}
 .fm-step-row{gap:0;border-radius:9px}
 .fm-entry .fm-step{display:flex;align-items:center;flex:1;min-width:0;gap:8px;text-align:start;color:var(--text);white-space:normal;min-height:40px;padding:4px 8px}
 .fm-step-row>.fm-num{min-width:36px;min-height:34px;background:var(--fm-tint)}
@@ -103,6 +105,9 @@ details[open]>summary>.fm-i-chevron,.fm-step[aria-expanded=true] .fm-i-chevron{t
 .fm-entry[data-play=skip] .fm-name{color:var(--fm-muted)}
 .fm-block:not([data-arriving]) .fm-entry[data-play=now]{background:var(--fm-tint);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--action) 24%,transparent)}
 .fm-entry[data-play=done] .fm-num,.fm-block:not([data-arriving]) .fm-entry[data-play=now] :is(.fm-num,.fm-step){color:var(--action)}
+.fm-step-row:has(>.fm-num[aria-current=step]){background:var(--fm-tint);box-shadow:inset 3px 0 var(--action)}
+.fk-review .fm-entry .fm-step-row>.fm-num[aria-current=step]{background:var(--action);color:var(--surface);border-radius:8px}
+.fk-review .fm-step-row>.fm-num[aria-current=step]:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .fm-dot{position:absolute;left:50%;top:0;translate:-50% -50%;pointer-events:none;z-index:1;opacity:0;
   width:8px;height:8px;border-radius:50%;background:var(--action);box-shadow:0 0 0 3px color-mix(in srgb,var(--action) 14%,transparent)}
 .fm-more{font-size:12px;padding:0 10px 10px 40px}
