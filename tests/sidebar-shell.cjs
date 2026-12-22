@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.FK_PLAYWRIGHT||'playwright');
-const extension=process.env.FK_EXTENSION||path.resolve(__dirname,'..');
+const extension=process.env.FK_EXTENSION||path.resolve(__dirname,'../extension');
 const capture=process.env.FK_MAP_CAPTURE;
 (async()=>{
   const ctx=await chromium.launchPersistentContext('',{channel:'chromium',executablePath:process.env.FK_BROWSER,

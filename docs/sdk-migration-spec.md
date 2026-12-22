@@ -124,11 +124,11 @@ flowchart TD
 
 | 구성 요소 | 책임과 변경 위치 |
 |---|---|
-| 사이드바 | [sidebar-workspace.js](../sidebar-workspace.js), [mcp-panel.js](../mcp-panel.js)에서 계정·대상·모델 역할, 검토 카드, 저장 상태를 표시한다. 확장 전용 승인 채널을 사용한다. |
+| 사이드바 | [sidebar-workspace.js](../extension/sidebar-workspace.js), [mcp-panel.js](../extension/mcp-panel.js)에서 계정·대상·모델 역할, 검토 카드, 저장 상태를 표시한다. 확장 전용 승인 채널을 사용한다. |
 | 대화와 모델 | [mcp/codex.mjs](../mcp/codex.mjs)의 모델 목록과 스레드 처리를 활용한다. 현재 단일 모델 선택을 역할별 설정으로 확장한다. Luna는 요청, 리터럴, 금지 사항, 미확정 조건을 정리한다. 상위 모델은 확인된 정보와 최소 스키마로 목표를 만든다. 두 역할의 문맥을 분리한다. |
 | 도구 계약 | [mcp/tools.mjs](../mcp/tools.mjs)의 `get_flow → get_capabilities(engine=2) → search_actions / get_action_schema → validate_plan → propose_changes`를 유지한다. 제안은 검토 대기까지만 가능하다. 외부 MCP는 시작부터 같은 검증을 거치며 내장 모델을 다시 호출하지 않는다. |
-| 계획 및 검증 | [core-goals.js](../core-goals.js), [core-planner.js](../core-planner.js), [core-bindings.js](../core-bindings.js), [core-routes.js](../core-routes.js), [action-catalog.js](../action-catalog.js)의 목표·연산·출처·타입·분기 검사를 재사용한다. `before / operations / after / diff`를 공통 결과로 만든다. |
-| 저장 방식 분리 | [sidepanel.js](../sidepanel.js)의 `studio.compile`, `runCore`, [studio-builder.js](../studio-builder.js)의 입력 처리는 Studio 전용으로 격리한다. `core-storage.js`에서 저장 방식을 먼저 선택한다. SDK 지원 여부는 화면 카드 렌더링이나 선택기 유무에 의존하지 않는다. |
+| 계획 및 검증 | [core-goals.js](../extension/core-goals.js), [core-planner.js](../extension/core-planner.js), [core-bindings.js](../extension/core-bindings.js), [core-routes.js](../extension/core-routes.js), [action-catalog.js](../extension/action-catalog.js)의 목표·연산·출처·타입·분기 검사를 재사용한다. `before / operations / after / diff`를 공통 결과로 만든다. |
+| 저장 방식 분리 | [sidepanel.js](../extension/sidepanel.js)의 `studio.compile`, `runCore`, [studio-builder.js](../extension/studio-builder.js)의 입력 처리는 Studio 전용으로 격리한다. `core-storage.js`에서 저장 방식을 먼저 선택한다. SDK 지원 여부는 화면 카드 렌더링이나 선택기 유무에 의존하지 않는다. |
 | SDK Helper | 제안 모듈 `mcp/sdk/`에 인증·대상 확인, 원본 조회, Fluent 생성, XML 보존, 패키지 검사, 설치, 재조회, 작업 기록을 둔다. SDK는 사용자 PC에서 실행한다. 모델 호출 장소는 연결한 모델 제공자 설정에 따른다. |
 
 내장 채팅에서 단순 질문은 설계 모델과 빌드를 생략한다. Luna가 없으면 역할 설정 오류와 재연결 방법을 표시한다. 설계 모델이 없으면 읽기와 질문은 유지하고 설계만 중단한다. 임의 모델 전환은 하지 않는다. 모델 역할 분리는 SDK 저장과 독립적으로 출시하며 기존 단일 모델 호환 모드도 같은 저장 검사를 거친다.

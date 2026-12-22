@@ -1,0 +1,1218 @@
+{
+  "pdiRequired": { "message": "ServiceNow PDI required" },
+  "pdiHelp": { "message": "Open a Flow in Workflow Studio on your PDI, then click Floky in that tab." },
+  "openStudio": { "message": "Open a Flow" },
+  "studioHelp": { "message": "Open a Flow in Workflow Studio and click Floky again." },
+  "sidebarVerify": { "message": "Verify" },
+  "sidebarModal": { "message": "Switch to floating window" },
+  "sidebarClose": { "message": "Close" },
+  "routeMailAssigned": { "message": "Email assignee" },
+  "routeMailManager": { "message": "Email group manager" },
+  "routeUnnamed": { "message": "Unknown condition" },
+  "routeEffect": { "message": "Predicted path" },
+  "routeUnique": { "message": "$1 · Path $2" },
+  "mapApproved": { "message": "Approved" },
+  "mapNotApproved": { "message": "Not approved" },
+  "mapOnce": { "message": "One iteration" },
+  "mapSkip": { "message": "Skip" },
+  "mapConvergence": { "message": "Branches rejoin at" },
+  "mapInputsFrom": { "message": "References" },
+  "mapCycle": { "message": "Part of a loop" },
+  "mapSameShape": { "message": "Same child roles in $1 public structures" },
+  "mapSimilarShape": { "message": "Similar child roles in $1 public structures" },
+  "mapInside": { "message": "Parent" },
+  "mapSampleOnly": { "message": "Sampled paths" },
+  "mapTitle": { "message": "Flow map" },
+  "mapCompact": { "message": "$1 steps · $2 groups" },
+  "mapOverview": { "message": "Flow summary" },
+  "mapSummaryButton": { "message": "Summary" },
+  "mapBadge": { "message": "Review $1" },
+  "mapDetails": { "message": "Details" },
+  "mapTriggerUnknown": { "message": "Saved trigger unavailable" },
+  "mapOrigin": { "message": "Start" },
+  "mapCreated": { "message": "$1 created" },
+  "mapFinish": { "message": "End" },
+  "mapEvidence": { "message": "From #$1" },
+  "mapAnalyze": { "message": "AI analysis" },
+  "mapStats": { "message": "$1 groups · $2 branch arms · $3 sample paths" },
+  "mapInference": { "message": "$1 interpretation" },
+  "mapAsk": { "message": "Name groups and paths" },
+  "mapSchema": { "message": "Fields · $1 warnings · $2 verified · $3 unknown" },
+  "mapMissingColumn": { "message": "Studio could not find this field on the table" },
+  "mapFieldVerified": { "message": "Definition verified" },
+  "mapFieldUnknown": { "message": "Definition unverified" },
+  "mapDictionaryEmpty": { "message": "No visible dictionary entry" },
+  "mapRouteWarning": { "message": "$1 field warning · execution needs review" },
+  "mapDestination": { "message": "Send to $1 · Naming shares the full step structure, standard actions and fields, selected condition values, warning flags and representative paths. Original step names and scripts are excluded." },
+  "mapWorking": { "message": "$1 · Interpreting groups and paths…" },
+  "mapFailed": { "message": "Could not verify the AI response. The current map is unchanged." },
+  "mapConnect": { "message": "Connect an AI provider to group these steps." },
+  "mapDelta": { "message": "Findings since baseline · $1 added · $2 no longer shown" },
+  "mapIssues": { "message": "Review $1 findings" },
+  "mapOverwrite": { "message": "Successive updates to the same field" },
+  "mapWait": { "message": "Wait for condition" },
+  "mapCreateTask": { "message": "Create catalog task" },
+  "mapNoNext": { "message": "No subsequent steps" },
+  "mapRuntime": { "message": "Runtime dependent" },
+  "mapRuntimeSteps": { "message": "Depends on script output at $1" },
+  "mapShowRuntime": { "message": "Show $1 conditional" },
+  "mapHideRuntime": { "message": "Hide conditional" },
+  "mapChecked": { "message": "Conditions match · $1" },
+  "mapShowUnknown": { "message": "Show $1 unknown" },
+  "mapHideUnknown": { "message": "Hide unknown" },
+  "mapCheck": { "message": "Check Studio" },
+  "mapCheckHelp": { "message": "Inspect conditions and assignments locally. No AI request." },
+  "mapScope": { "message": "Checks branches and assignments after start. External results are hypothetical. Loops are checked for one iteration." },
+  "mapBounded": { "message": "Bounded sample only." },
+  "mapRepeatAt": { "message": "Further iterations required at $1 are excluded." },
+  "mapReading": { "message": "Checking conditions and variable assignments…" },
+  "mapReadFailed": { "message": "Could not read conditions. Retry in read-only Studio." },
+  "mapUnknownSteps": { "message": "Unresolved · $1" },
+  "mapWriters": { "message": "Assigned at $1" },
+  "mapReasons": { "message": "Branch details" },
+  "mapSourceStep": { "message": "Output of #$1" },
+  "mapFlowVariable": { "message": "Flow variable" },
+  "mapNot": { "message": "$1 not met" },
+  "mapScenario": { "message": "Sample path" },
+  "mapSpeed": { "message": "Playback speed" },
+  "mapNoSample": { "message": "No sample follows this branch." },
+  "mapRestart": { "message": "Replay from start" },
+  "mapPrev": { "message": "Previous step" },
+  "mapNext": { "message": "Next step" },
+  "mapPlay": { "message": "Play" },
+  "mapPause": { "message": "Pause" },
+  "mapReplay": { "message": "View path" },
+  "mapVirtual": { "message": "Simulated path · No actions will run." },
+  "mapPlaybackStopped": { "message": "The path after this step is unknown" },
+  "mapAssumed": { "message": "Assumptions" },
+  "mapLinear": { "message": "Main path" },
+  "mapDecision": { "message": "Conditional branch" },
+  "mapIf": { "message": "If" },
+  "mapElseIf": { "message": "Else if" },
+  "mapElse": { "message": "Otherwise" },
+  "mapLoop": { "message": "Loop" },
+  "mapParallel": { "message": "Parallel actions" },
+  "mapLane": { "message": "Parallel lane $1" },
+  "mapTogether": { "message": "Each lane is previewed separately. Completion order and whether all lanes join depend on execution." },
+  "mapIteration": { "message": "Preview covers at most one iteration." },
+  "mapCall": { "message": "Subflow" },
+  "mapEnd": { "message": "End flow" },
+  "mapBreak": { "message": "Exit loop" },
+  "mapAction": { "message": "Action" },
+  "mapTrue": { "message": "Yes" },
+  "mapFalse": { "message": "No" },
+  "mapUnknown": { "message": "Condition unresolved" },
+  "mapJump": { "message": "Open in Studio" },
+  "mapEditKeys": { "message": "$1 · Enter or $2 to find fields · $3 to edit in Studio · Space to play" },
+  "helpStudio": { "message": "Switch from the sidebar to Studio editing" },
+  "returnSidebar": { "message": "$1 to return to the sidebar" },
+  "helpNumbered": { "message": "Jump between numbered steps" },
+  "workflowAssume": { "message": "If forEach.nodeItem refers to the current item, the conditional verdict is $1" },
+  "workflowLimit": { "message": "Query limit $1. Actual record coverage is unknown." },
+  "workflowPreview": { "message": "Custom table · Review outputs and ordering. Open the check to confirm." },
+  "workflowRange": { "message": "Saved definition · $1 simulated traces · 0–$2 items · $3 unresolved" },
+  "workflowNote": { "message": "Checks saved conditions and attempted calls. External success, actual locks and Subflow internals are unverified. The loop failure flag starts false." },
+  "workflowBinding": { "message": "Current item ID binding unconfirmed" },
+  "workflowExport": { "message": "Save verification evidence as JSON" },
+  "workflowEvidence": { "message": "Rules and local bindings" },
+  "workflowCount": { "message": "$1 checked · $2 possible violations" },
+  "workflowCodex": { "message": "Custom tables require a current Codex Helper connection." },
+  "verifyTable": { "message": "Select a saved Incident, Change Request or Requested Item trigger." },
+  "verifyMismatch": { "message": "The proposed table differs from the trigger. Specify $1 in the requirement." },
+  "checkApproval": { "message": "Request approval" },
+  "checkCreate": { "message": "Create record" },
+  "checkUpdate": { "message": "Update record" },
+  "verifyAfter": { "message": "After $1" },
+  "verifyWithin": { "message": "Within $1 min of flow start" },
+  "verifyRun": { "message": "Confirmed rules · one test execution" },
+  "verifyCancelled": { "message": "Check cancelled. Save and recheck with R." },
+  "verifyProgress": { "message": "Checking paths… $1%" },
+  "verifyBudget": { "message": "Analysis limit reached. Narrow the rule set." },
+  "verifyError": { "message": "Analysis stopped. Refresh the saved flow." },
+  "verify_cycle": { "message": "Circular subflow reference" },
+  "verify_budget": { "message": "Nested review limit reached" },
+  "verify_approval": { "message": "A unique prior approval result is unavailable" },
+  "verify_time": { "message": "Check timestamps in Test Run" },
+  "verify_late": { "message": "Completed after the deadline" },
+  "verify_order": { "message": "Missing required predecessor" },
+  "verify_orderUnknown": { "message": "Execution order cannot be established" },
+  "verify_evidence": { "message": "Insufficient runtime evidence" },
+  "verify_parallel": { "message": "Dependent or unresolved parallel paths" },
+  "verify_iteration": { "message": "Iteration count unknown" },
+  "verifyAdvanced": { "message": "Advanced · Rules, graph and evidence" },
+  "verifyConfirm": { "message": "Confirm and verify" },
+  "verifyExplain": { "message": "Explain with AI" },
+  "verifyPrivacy": { "message": "AI explanation shares rule IDs, outcomes and synthetic evidence." },
+  "verifyPreview": { "message": "Review every condition and recipient before confirming." },
+  "verifyClarify": { "message": "Add answers to your text and ask AI again." },
+  "verifyUnsupported": { "message": "Unsupported requirement. No rules were run." },
+  "verifyStatic": { "message": "Static check" },
+  "verifyCommentary": { "message": "AI commentary · See the engine verdicts below." },
+  "verifyWorking": { "message": "Preparing an explanation…" },
+  "verifyFailed": { "message": "Explanation unavailable. The static results remain below." },
+  "verifySensitive": { "message": "Remove credentials, record IDs and email addresses first." },
+  "verifyManual": { "message": "Only the selected options apply. Incident samples and run comparisons use these options." },
+  "verifyRules": { "message": "Confirmed requirements" },
+  "verifyRetry": { "message": "Save in Studio and press R in the review to recheck these rules locally." },
+  "verifyPathChanged": { "message": "Path changed" },
+  "verifyExcept": { "message": "Other than $1" },
+  "verifyObserved": { "message": "Observed recipient" },
+  "verify_atLeastOnce": { "message": "At least once" },
+  "verify_exactlyOnce": { "message": "Exactly once" },
+  "verify_atMostOnce": { "message": "At most once" },
+  "verify_mustNotExecute": { "message": "Must not run" },
+  "verify_PASS": { "message": "PASS" },
+  "verify_FAIL": { "message": "FAIL" },
+  "verify_MISSING": { "message": "MISSING" },
+  "verify_INCONCLUSIVE": { "message": "INCONCLUSIVE" },
+  "verify_NOT_APPLICABLE": { "message": "N/A" },
+  "verify_forbidden": { "message": "Prohibited action ran on this path" },
+  "verify_multiple": { "message": "Too many executions" },
+  "verify_recipient": { "message": "Recipient does not match" },
+  "verify_unknown": { "message": "Uncertain action or recipient" },
+  "verify_skipped": { "message": "Required action missing on this path" },
+  "verify_unavailable": { "message": "Recipient reference is empty" },
+  "verify_confirmed": { "message": "Rule satisfied on this path" },
+  "verify_trigger": { "message": "Trigger could not be verified" },
+  "verify_incomplete": { "message": "Incomplete inputs or references" },
+  "verify_opaque": { "message": "Unsupported step or action definition" },
+  "verify_condition": { "message": "Unknown branch condition" },
+  "verify_uncertain": { "message": "New uncertainty" },
+  "verify_resolved": { "message": "Resolved" },
+  "verify_new": { "message": "New issue" },
+  "verify_changed": { "message": "Verdict changed" },
+  "verify_same": { "message": "Same verdict" },
+  "refreshSkipped": { "message": "Saved. Studio could not be safely refreshed. Check for unsaved edits before reloading." },
+  "draftSaved": { "message": "Verified the inactive draft and Update Set. No execution or delivery." },
+  "draftRecovered": { "message": "Verified an earlier save. This proposal was not saved. Reload Studio." },
+  "adminLog": { "message": "SDK · Edit Log" },
+  "routeChoose": { "message": "Choose an outcome to preview the changes" },
+  "routeApprove": { "message": "Apply selected plan" },
+  "routeAll": { "message": "All incidents" },
+  "routeAlways": { "message": "Continue for all results" },
+  "routeAlwaysDetail": { "message": "Run subsequent steps regardless of the returned value." },
+  "routeOutcome_missing": { "message": "Only if missing" },
+  "routeOutcome_missingDetail": { "message": "Continue only when the reference is empty." },
+  "routeOutcome_approved": { "message": "Only if approved" },
+  "routeOutcome_approvedDetail": { "message": "Continue only for an approval." },
+  "routeOutcome_rejected": { "message": "Only if rejected" },
+  "routeOutcome_rejectedDetail": { "message": "Continue only for a rejection." },
+  "routeOutcome_error": { "message": "Only on an error result" },
+  "routeOutcome_errorDetail": { "message": "Run only if an error value is returned. Exceptions that stop execution need separate handling." },
+  "routeOutcome_success": { "message": "Only on success" },
+  "routeOutcome_successDetail": { "message": "Continue only for a successful result." },
+  "routeAllDetail": { "message": "Run the new steps regardless of priority." },
+  "routeReason_scope": { "message": "Recommended to limit which incidents are affected" },
+  "planCanceled": { "message": "Changes canceled. The draft is unchanged." },
+  "planExpired": { "message": "This preview expired. Review a fresh copy of the draft." },
+  "routePriority": { "message": "Only this priority" },
+  "routePriorityDetail": { "message": "Skip the new steps for every other priority." },
+  "routeContinue": { "message": "Continue to the next step" },
+  "routeContinueDetail": { "message": "After this branch, run the common steps below it." },
+  "routeStop": { "message": "Stop after this branch" },
+  "routeStopDetail": { "message": "Skip the remaining common steps when this branch runs." },
+  "routeReason_ends": { "message": "Recommended to keep later steps running" },
+  "routeReason_moves": { "message": "Recommended to move fewer existing steps" },
+  "routeReason_writes": { "message": "Recommended for fewer draft changes" },
+  "flowBefore": { "message": "Current flow" },
+  "flowAfter": { "message": "Proposed flow" },
+  "chooseCount": { "message": "What should happen if several items match?" },
+  "chooseOne": { "message": "Find one matching record" },
+  "chooseAll": { "message": "Find all matching records" },
+  "catalogAllow": { "message": "Find actions and requested field paths. Share names, scopes, input, output and reference metadata with this agent." },
+  "resumeGoal": { "message": "Copy the previous initial request into the composer" },
+  "discardGoal": { "message": "Discard" },
+  "nativeOnly": { "message": "Use built-in features only. Block generated scripts." },
+  "subjectScope": { "message": "Only when a match has an assignee. A fallback replaces null or empty text and preserves spaces. Saving does not run the calculation." },
+  "confirmedWrites": { "message": "Verified changes so far" },
+  "notifyScope": { "message": "Only the latest match by creation time. Skip if no match or no assignee. At most one notification per new incident. Saving does not send it." },
+  "lookupErrorScope": { "message": "Studio also continues on lookup errors. Email requires a nonempty address on the matched assignee." },
+  "undoBatch": { "message": "Undo the last saved batch" },
+  "redoBatch": { "message": "Redo the last saved batch" },
+  "recoveryHint": { "message": "Review every removed or restored step. This changes only the draft. External effects remain." },
+  "coreSaved": { "message": "Verified saved steps and existing inputs." },
+  "corePreview": { "message": "Before ↓ After" },
+  "exploreConditionUnknown": { "message": "Condition details unavailable" },
+  "exploreOutline": { "message": "Outline" },
+  "exploreOpenOutline": { "message": "Open outline" },
+  "exploreView": { "message": "Diagram view" },
+  "explorePath": { "message": "Selected path" },
+  "exploreCalls": { "message": "Subflow calls" },
+  "explorePills": { "message": "Data pills" },
+  "diagramTab": { "message": "Diagram" },
+  "diagramGuide": { "message": "More · Settings, diagram help and legend" },
+  "diagramHelp": { "message": "Press / to find a step. Enter locates it, then Enter opens it. F finds a field. Change the Studio editing shortcut in Settings. For a read-only draft, use Edit flow in the Studio menu. V opens review, R checks again." },
+  "reviewQuestion": { "message": "Review tools" },
+  "reviewIntro": { "message": "Review the saved flow without running it or changing it." },
+  "reviewAll": { "message": "All checks" },
+  "reviewPreview": { "message": "Show on diagram" },
+  "reviewGoalLabel": { "message": "Check a business rule" },
+  "reviewGoalLabelHelp": { "message": "Select an action and conditions to compare predicted paths." },
+  "reviewIssuesHelp": { "message": "Find missing inputs and branches that may never run." },
+  "reviewLinksHelp": { "message": "Trace an input back to the step that produced it." },
+  "reviewRunLabel": { "message": "Compare a test run" },
+  "reviewRunLabelHelp": { "message": "Compare a completed Studio test with the predicted path." },
+  "reviewChangesHelp": { "message": "See which steps and inputs changed since the first check." },
+  "aiConnect": { "message": "Connect AI" },
+  "aiUpdateNotice": { "message": "New in 0.29 · Naming sends Flow structure and selected conditions to your chosen AI. Standard checks stay local." },
+  "aiDataCare": { "message": "Use an approved account that excludes training and human review. Gemini’s unpaid quota may use inputs for model improvement and human review." },
+  "aiSwitchHint": { "message": "Disconnect and choose another AI" },
+  "aiSwitch": { "message": "Switch AI" },
+  "fieldHandoff": { "message": "Press $1 to edit in Studio." },
+  "aiCodexHelp": { "message": "Group steps and explain branches" },
+  "aiMcpHelp": { "message": "Read the Flow from an external MCP app via Helper" },
+  "aiOffline": { "message": "Continue locally" },
+  "aiOfflineHelp": { "message": "Search and review without AI" },
+  "chatOpenCheck": { "message": "Open review →" },
+  "chatCheckLimit": { "message": "Keep the goal under 401 characters." },
+  "chatCheckExample": { "message": "Check that only P1 incidents email the assignee or, if unassigned, the group manager. Always log." },
+  "aiOther": { "message": "OpenAI-compatible server" },
+  "aiService": { "message": "AI service" },
+  "aiSelect": { "message": "Choose a model for verification." },
+  "aiKey": { "message": "API key (optional locally)" },
+  "aiBase": { "message": "API base URL (include /v1)" },
+  "aiModelHint": { "message": "Model ID on your server" },
+  "aiPrivacy": { "message": "Keys stay in memory. Listing requests model metadata. Testing sends “OK”. Naming sends Flow structure to your chosen server. API calls may incur charges." },
+  "aiTest": { "message": "Test and connect" },
+  "cliClaudeHelp": { "message": "Use your local Claude Code sign-in without an API key" },
+  "cliGeminiHelp": { "message": "Use Gemini CLI with a Code Assist Standard or Enterprise account" },
+  "cliClaudeConfirm": { "message": "First run claude auth login in your terminal. This short Claude Code test can count toward your usage. Naming groups and paths sends the Flow structure and some condition values." },
+  "cliGeminiConfirm": { "message": "Run gemini in your terminal and sign in with Google. Individual, AI Pro and Ultra accounts are ineligible. The test can count toward usage. Naming groups and paths sends Flow structure and some condition values." },
+  "cliConnected": { "message": "Connected · Using your local CLI’s default model" },
+  "cliHelper": { "message": "Could not connect to the CLI host. Install the latest Floky Helper with this extension ID and retry." },
+  "cliClaudeMissing": { "message": "Claude Code was not found. Install the official CLI, run claude auth login in a terminal and restart Chrome." },
+  "cliGeminiMissing": { "message": "Gemini CLI was not found. Install the official CLI, run gemini in a terminal, sign in with Google and restart Chrome." },
+  "cliClaudeLogin": { "message": "Run claude auth login in your terminal and reconnect with your Claude account. Floky will not fall back to an API key." },
+  "cliGeminiLogin": { "message": "Run gemini and select Google sign-in in /auth. Use a Code Assist Standard or Enterprise account and project." },
+  "cliGeminiAccess": { "message": "Check your organization’s Code Assist access and Google Cloud project in Gemini CLI. Individual, AI Pro and Ultra accounts are ineligible." },
+  "cliFailed": { "message": "Could not verify the CLI response. Check the official CLI version and sign-in in your terminal and retry." },
+  "aiTesting": { "message": "Waiting for the model…" },
+  "aiConnected": { "message": "Connected" },
+  "aiInvalid": { "message": "Check the model ID, key and address. HTTP is limited to localhost and 127.0.0.1." },
+  "aiAuth": { "message": "Authentication failed. Check the key and model access." },
+  "aiQuota": { "message": "Request limit reached. Check usage and quota." },
+  "aiDenied": { "message": "Server access was declined. No connection was made." },
+  "aiUnavailable": { "message": "No usable response. Check the model ID, server URL and server status." },
+  "aiChatHelp": { "message": "Checks send selected information to the model. This connection cannot edit your Flow." },
+  "agentPreferences": { "message": "Connection settings" },
+  "goalLiveDetails": { "message": "Try an existing incident" },
+  "goalEditHelp": { "message": "Rule to check" },
+  "goalCasesHelp": { "message": "Predicted result" },
+  "diagramYes": { "message": "If true" },
+  "diagramNo": { "message": "Otherwise" },
+  "diagramNext": { "message": "Continue" },
+  "diagramSendTo": { "message": "To · $1" },
+  "diagramCommonLog": { "message": "Outside branches" },
+  "goalBrief": { "message": "Key cases" },
+  "goalExamples": { "message": "Live examples" },
+  "goalFull": { "message": "All checks ($1)" },
+  "goalAdvanced": { "message": "Set manually" },
+  "goalQuestion": { "message": "What should this flow do?" },
+  "goalFullToggle": { "message": "Key cases only" },
+  "reviewShortcutHelp": { "message": "Shortcuts" },
+  "diagramTaken": { "message": "Runs" },
+  "diagramSkip": { "message": "Skips" },
+  "diagramUnknown": { "message": "Unknown" },
+  "goalSourceActual": { "message": "From current incidents" },
+  "goalSourceSim": { "message": "Predicted paths" },
+  "reviewStart": { "message": "Flow review" },
+  "checkTaken": { "message": "On path" },
+  "checkOther": { "message": "Other recipient" },
+  "reviewPath": { "message": "Path" },
+  "reviewGoal": { "message": "Goal" },
+  "reviewRun": { "message": "Runs" },
+  "reviewContradiction": { "message": "Conflicting conditions" },
+  "reviewUnreachable": { "message": "Unreachable path" },
+  "reviewGuardUnknown": { "message": "Condition not evaluated" },
+  "reviewControlUnknown": { "message": "Path not fully modeled" },
+  "reviewLoopInvariant": { "message": "Check termination · trigger condition inside loop" },
+  "reviewLoopUnknown": { "message": "Loop termination unverified" },
+  "reviewLoopQuery": { "message": "Lookup inside loop" },
+  "reviewLoopMail": { "message": "Email may repeat in loop" },
+  "reviewDuplicateMail": { "message": "Same recipient and subject on a shared path" },
+  "reviewTypeRisk": { "message": "Check input type" },
+  "goalTarget": { "message": "Expected action" },
+  "goalPriority": { "message": "Priority" },
+  "goalAudience": { "message": "Expected recipient" },
+  "goalEvery": { "message": "All priorities" },
+  "goalOther": { "message": "Other or empty" },
+  "goalCommon": { "message": "Always log" },
+  "goalExample": { "message": "Example · Email the assignee for P1 incidents only. Always log the result." },
+  "goalHelp": { "message": "Select a rule to check locally. No model is needed." },
+  "goalApply": { "message": "Check rule" },
+  "goalEdit": { "message": "Edit" },
+  "goalReset": { "message": "Clear" },
+  "goalAi": { "message": "Ask AI" },
+  "goalSchemaOK": { "message": "Field types verified" },
+  "goalSchemaUnknown": { "message": "Field definitions unverified" },
+  "goalSchemaMismatch": { "message": "Read stopped because a field type or reference target differs." },
+  "goalAiHint": { "message": "Ctrl+Enter sends only your text to the selected AI. Omit personal data." },
+  "goalAiStop": { "message": "Stop" },
+  "goalAiConnect": { "message": "Connect a model, then ask AI again. You can also choose a rule manually." },
+  "goalAiBusy": { "message": "Wait for the active request to finish." },
+  "goalAiWorking": { "message": "AI is drafting the review rule…" },
+  "goalAiFailed": { "message": "Could not validate the response. Try again or choose a rule manually." },
+  "goalIncidentOnly": { "message": "To read examples, verify the saved Incident trigger and current account." },
+  "goalNumber": { "message": "INC number (optional)" },
+  "goalNumberError": { "message": "Use an incident number starting with INC." },
+  "goalSamples": { "message": "Read incidents" },
+  "goalSampleHelp": { "message": "Leave blank to sample up to five cases. Record data stays out of AI requests." },
+  "goalSampleLoading": { "message": "Reading current incidents…" },
+  "goalSampleNow": { "message": "Numbered rows show predictions using current data." },
+  "goalSampleNone": { "message": "No readable incidents found. Showing simulated cases." },
+  "goalSampleFailed": { "message": "Read failed. Check permissions and the saved Flow. Showing simulated cases." },
+  "goalContactpresent": { "message": "Email present" },
+  "goalContactempty": { "message": "Email missing" },
+  "goalContactunknown": { "message": "Email unverified" },
+  "withManager": { "message": "Group manager present" },
+  "withGroup": { "message": "Group present" },
+  "goalActive": { "message": "Active incident" },
+  "goalInactive": { "message": "Inactive incident" },
+  "withoutManager": { "message": "No group manager" },
+  "withoutGroup": { "message": "No group" },
+  "checkUnavailable": { "message": "No recipient" },
+  "resultBlocked": { "message": "No recipient available" },
+  "runConditionUnknown": { "message": "The test condition is unavailable. Path matches remain unverified." },
+  "runConditionChanged": { "message": "Test condition differs from the saved one. Reload Studio, check the condition and retest." },
+  "goalAiUpdate": { "message": "Update Floky Helper to use AI interpretation." },
+  "goalLimits": { "message": "Select a case, then show its predicted path on the diagram." },
+  "checkMail": { "message": "Email" },
+  "checkLog": { "message": "Log" },
+  "checkLookup": { "message": "Look up records" },
+  "checkAny": { "message": "Any recipient" },
+  "checkAssigned": { "message": "Assignee only" },
+  "checkFallback": { "message": "Assignee or group manager if unset" },
+  "checkManager": { "message": "Group manager" },
+  "checkRun": { "message": "Expect run" },
+  "checkSkip": { "message": "Expect skip" },
+  "checkSkipped": { "message": "Skipped" },
+  "checkFailed": { "message": "Failed or cancelled" },
+  "checkComplete": { "message": "Completed" },
+  "checkPending": { "message": "In progress" },
+  "checkUnknown": { "message": "Unknown" },
+  "withAssignee": { "message": "Assigned" },
+  "withoutAssignee": { "message": "Unassigned" },
+  "resultFailed": { "message": "Failed" },
+  "resultMismatch": { "message": "Mismatch" },
+  "resultMissing": { "message": "Missing" },
+  "resultMultiple": { "message": "Multiple matches" },
+  "resultMatch": { "message": "Match" },
+  "resultUnknown": { "message": "Unverified" },
+  "runContext": { "message": "Execution context" },
+  "runLoad": { "message": "Load runs" },
+  "runCompare": { "message": "Compare" },
+  "runPath": { "message": "Predicted vs observed" },
+  "runNoPriority": { "message": "Priority unknown" },
+  "runNoAssignee": { "message": "Assignee unknown" },
+  "runHelp": { "message": "Select a completed Studio test from the last 15 runs. Supply missing inputs if needed." },
+  "runTest": { "message": "Test run" },
+  "runManual": { "message": "Includes manual assumptions" },
+  "runDerived": { "message": "Includes evaluated conditions" },
+  "checkUnreported": { "message": "No step record" },
+  "runRoute": { "message": "Recipient path $1" },
+  "runUnmapped": { "message": "Unmatched steps" },
+  "runIterations": { "message": "Iteration details unverified" },
+  "runInput": { "message": "Saved vs runtime input" },
+  "runLimits": { "message": "Step states and selected inputs. Delivery and external effects are unverified." },
+  "runPending": { "message": "Choose a finished context." },
+  "runTestOnly": { "message": "Only Studio test runs are compared." },
+  "runNoReport": { "message": "No step report available. Completion alone does not verify a path." },
+  "runStale": { "message": "Check the saved version and select a later test. The timestamps could not establish a current run." },
+  "runMismatch": { "message": "Execution identity mismatch. No comparison made." },
+  "runFailed": { "message": "Cannot read or verify this report. Check the account, permissions and Studio version." },
+  "runLoading": { "message": "Reading execution metadata…" },
+  "runNone": { "message": "No visible runs for this Flow." },
+  "runSelect": { "message": "Select a test run" },
+  "runSummary": { "message": "$1 saved steps · Execution comparison" },
+  "reviewAgain": { "message": "Recheck" },
+  "reviewBaseline": { "message": "Set baseline" },
+  "reviewIssues": { "message": "Find problems" },
+  "reviewLinks": { "message": "Trace inputs" },
+  "reviewChanges": { "message": "Review changes" },
+  "reviewLink": { "message": "Reference" },
+  "reviewSource": { "message": "Source" },
+  "reviewUse": { "message": "Used here" },
+  "reviewReading": { "message": "Reading saved steps…" },
+  "reviewMismatch": { "message": "Cannot match the map to saved steps. Check the draft in Studio and recheck." },
+  "reviewChangedDocument": { "message": "The flow changed during review. Retry once Studio has loaded." },
+  "reviewUnsupported": { "message": "Could not verify the format or order of saved steps." },
+  "reviewDenied": { "message": "Studio denied access to the saved flow. Check your session and read permissions." },
+  "reviewAnalysisFailed": { "message": "The saved flow loaded, but its map could not be built." },
+  "reviewFailed": { "message": "Cannot read this saved Flow. Check the active tab and read access." },
+  "reviewErrorLane": { "message": "Error handlers cannot be matched." },
+  "reviewCounts": { "message": "Steps on screen $1, saved $2." },
+  "reviewTriggers": { "message": "Triggers on screen $1, saved $2." },
+  "reviewNumbers": { "message": "Order differs at #$1 on screen and #$2 in the saved flow." },
+  "reviewIdentity": { "message": "Step ID differs at #$1." },
+  "reviewKind": { "message": "Type differs at #$1. On screen $2, saved $3." },
+  "reviewParent": { "message": "Parent differs at #$1. On screen $2, saved $3." },
+  "reviewTotals": { "message": "Static review · $1 data links · $2 findings · $3 unverified" },
+  "reviewCallInputs": { "message": "Subflow call inputs matched" },
+  "reviewProtected": { "message": "Protected required reference format checked" },
+  "reviewProperty": { "message": "Current system flag read" },
+  "reviewPropertyUnknown": { "message": "Boolean property unavailable" },
+  "reviewScriptRef": { "message": "Trigger reference checked · actual value depends on the run" },
+  "reviewGroup": { "message": "Approval rule and active group checked" },
+  "reviewInactiveGroup": { "message": "Approval group is inactive" },
+  "reviewGroupUnknown": { "message": "Approval group status unavailable" },
+  "reviewAssignment": { "message": "Variable assignment checked" },
+  "reviewVariableLink": { "message": "Variable writer" },
+  "reviewWriters": { "message": "Variable sources" },
+  "reviewUntilCases": { "message": "Simulated loop exit" },
+  "reviewGuardCases": { "message": "Simulated branch" },
+  "reviewSingleOutcome": { "message": "Only one outcome in sampled cases" },
+  "reviewBudgetUnknown": { "message": "Case budget exceeded" },
+  "reviewSimulated": { "message": "Simulated $1 of $2 cases · $3 repeat after one pass" },
+  "reviewBranchCounts": { "message": "True $1 · False $2" },
+  "reviewEvidenceHelp": { "message": "Review $1 items and $2 supporting checks. Branch counts use simulated inputs only." },
+  "reviewEvidenceLink": { "message": "Open results for $1 supporting checks. No Flow was executed." },
+  "reviewSchedule": { "message": "Schedule structure checked" },
+  "reviewAssumedCases": { "message": "Assumed type · branch simulation" },
+  "reviewCasesUnknown": { "message": "Some paths unresolved" },
+  "reviewUnassigned": { "message": "Reachable without variable assignment" },
+  "reviewSchemaRisk": { "message": "Check output and comparison types" },
+  "reviewRank": { "message": "AI test priorities" },
+  "reviewRankHelp": { "message": "Send only simulated step numbers and outcomes to the connected AI." },
+  "reviewSampleTitle": { "message": "AI suggestions · locally simulated routes" },
+  "reviewRepeat": { "message": "Repeat" },
+  "reviewEnd": { "message": "End Flow" },
+  "reviewFinish": { "message": "Fallthrough" },
+  "reviewRankFailed": { "message": "Could not verify AI suggestions. Local results remain." },
+  "reviewPropertyRecordUnknown": { "message": "System property missing or not visible" },
+  "reviewPropertyTypeUnknown": { "message": "System property type unknown or needs conversion" },
+  "reviewPropertyValueUnknown": { "message": "Cannot establish a true or false property value" },
+  "chatTools": { "message": "Quick actions" },
+  "chatCheckNow": { "message": "Check this entire flow" },
+  "chatCheckDraft": { "message": "Insert a sample check" },
+  "chatFocus": { "message": "What would you like to check?" },
+  "chatFlowHint": { "message": "Current Flow" },
+  "aiFetchModels": { "message": "Load models" },
+  "aiFetchHint": { "message": "Request the model list from the selected server." },
+  "aiManual": { "message": "Enter model ID" },
+  "aiFetched": { "message": "Received $1 models. Choose one and test the connection." },
+  "aiRecommended": { "message": "Suggested models. Enter a key and load the list to see server models." },
+  "aiLoadingModels": { "message": "Loading models…" },
+  "aiNoModels": { "message": "No chat models found. You can enter a model ID manually." },
+  "aiBadRequest": { "message": "Request rejected. Check the key and whether the model supports chat. (400/422)" },
+  "aiModelMissing": { "message": "Model or API path not found. Refresh the model list or check the server URL. (404)" },
+  "aiServer": { "message": "Service unavailable. Please retry later. (5xx)" },
+  "aiTimeout": { "message": "Request timed out. Check your connection and retry." },
+  "aiEmpty": { "message": "No text in the response. Select a chat model." },
+  "aiNetwork": { "message": "Cannot reach the server. Check the URL, network and browser site access." },
+  "aiKeyRequired": { "message": "Enter the API key for the selected provider." },
+  "aiBilling": { "message": "Check your API credit balance or billing settings." },
+  "reviewSummary": { "message": "$1 saved steps" },
+  "reviewLimited": { "message": "Partial review" },
+  "reviewKeys": { "message": "↑↓ or N/P to move · ←→ switch checks · G source · Enter open step · R recheck · V switch view · Esc back" },
+  "reviewEmpty": { "message": "No saved steps to check." },
+  "reviewClear": { "message": "No issues found in the checked inputs. Execution has not been tested." },
+  "reviewNoLinks": { "message": "No readable data pill references." },
+  "reviewNoAccount": { "message": "Comparison requires a verified account and saved step IDs." },
+  "reviewLimitedBase": { "message": "Some baseline inputs were unavailable." },
+  "reviewFirst": { "message": "Baseline set. Save in Studio, then recheck here to compare." },
+  "reviewNoChanges": { "message": "No changes detected in the compared fields." },
+  "reviewPartial": { "message": "Some inputs unavailable" },
+  "reviewUnresolved": { "message": "Source unverified" },
+  "reviewOrder": { "message": "Self or later step" },
+  "reviewBranch": { "message": "Check branch scope" },
+  "reviewRequired": { "message": "Required input empty" },
+  "reviewAdded": { "message": "Added" },
+  "reviewRemoved": { "message": "Removed" },
+  "reviewMoved": { "message": "Position changed" },
+  "reviewUpdated": { "message": "Definition or note changed" },
+  "reviewInput": { "message": "Input changed" },
+  "exploreSearch": { "message": "Find a step…" },
+  "exploreTrue": { "message": "True" },
+  "exploreFalse": { "message": "False" },
+  "exploreLoop": { "message": "Loop body" },
+  "exploreGroup": { "message": "$1 actions" },
+  "exploreCollapseCall": { "message": "Collapse saved steps" },
+  "exploreExpandCall": { "message": "Expand saved steps" },
+  "exploreNoResults": { "message": "No matching steps." },
+  "exploreNoSelection": { "message": "Select a step in Studio or the diagram." },
+  "exploreNoPills": { "message": "Open a Subflow to see inputs that reference another saved step." },
+  "exploreNoCalls": { "message": "This flow has no visible Subflow calls." },
+  "flowDiagram": { "message": "Flow diagram" },
+  "subflowPath": { "message": "Subflow path" },
+  "subflowOpenList": { "message": "Open Subflows" },
+  "subflowRefresh": { "message": "Refresh" },
+  "subflowRefreshTitle": { "message": "Reload saved steps for $1 in all open previews of this Subflow" },
+  "subflowRefreshing": { "message": "Refreshing…" },
+  "subflowRefreshed": { "message": "Refreshed" },
+  "subflowRefreshFailed": { "message": "Refresh failed. The previous preview is still visible. Try again in a moment." },
+  "subflowClose": { "message": "Close $1 and its nested Subflows" },
+  "subflowDetails": { "message": "Show saved details for $1" },
+  "subflowUnavailable": { "message": "Some saved settings could not be read." },
+  "subflowExpand": { "message": "Double-click or press Ctrl/⌘ + Enter to expand this Subflow here." },
+  "subflowCollapse": { "message": "Double-click or press Ctrl/⌘ + Enter to collapse this Subflow." },
+  "subflowLoading": { "message": "Reading saved Subflow steps…" },
+  "subflowMissing": { "message": "Could not match this call to a saved Subflow. Save the parent Flow and try again." },
+  "subflowEmpty": { "message": "No saved steps are visible in this Subflow." },
+  "subflowFailed": { "message": "Could not read this Subflow. Check your access and double-click to retry." },
+  "subflowCycle": { "message": "This Subflow already appears in the current path." },
+  "diagramOverview": { "message": "Overview of the flow and the current viewport" },
+  "diagramZoomIn": { "message": "Zoom in" },
+  "diagramZoomOut": { "message": "Zoom out" },
+  "diagramZoomReset": { "message": "Reset zoom to 100%" },
+  "diagramLocate": { "message": "Center selected step" },
+  "diagramSelection": { "message": "Selection" },
+  "diagramPan": { "message": "Flow canvas. Drag the background or use the arrow keys to pan." },
+  "diagramLegend": { "message": "Step types" },
+  "diagramExpandBranch": { "message": "Expand this step’s branch in Studio, then select it again." },
+  "resumeStudio": { "message": "↑↓ to move · $1 to edit in Studio" },
+  "diagramOpenDetails": { "message": "Open details for $1" },
+  "diagramHideDetails": { "message": "Hide diagram details for $1" },
+  "diagramNoDetails": { "message": "No properties are visible for this step." },
+  "diagramEmpty": { "message": "No flow steps found in this editor." },
+  "diagramLoading": { "message": "Reading the flow…" },
+  "diagramIncomplete": { "message": "Some folded branches could not be read. Reopen the diagram to try again." },
+  "diagramReadFailed": { "message": "Could not read this flow. Close and reopen the diagram to retry." },
+  "panelOpenFailed": { "message": "Chrome could not open the side panel. Click the sidebar icon to try again." },
+  "panelWaiting": { "message": "Waiting for a flow in this Workflow Studio tab…" },
+  "diagramEnterHint": { "message": "Enter opens this step’s Studio properties." },
+  "workspaceWaiting": { "message": "Waiting for flow" },
+  "workspaceChat": { "message": "Chat" },
+  "stepInputs": { "message": "Step inputs" },
+  "diagramConditions": { "message": "Conditions" },
+  "chatSend": { "message": "Send" },
+  "chatCopyCode": { "message": "Copy code" },
+  "chatCopied": { "message": "Copied" },
+  "chatCopyFailed": { "message": "Select and copy manually" },
+  "chatPlaceholder": { "message": "Ask a question or type “Check…”" },
+  "chatSummary": { "message": "Flow summary" },
+  "chatSelection": { "message": "Selected step" },
+  "chatAnnotate": { "message": "Write annotation" },
+  "chatNotePrefix": { "message": "Annotation:" },
+  "chatNoteUsage": { "message": "Enter a single line, for example “Annotation: Check the on-call rotation”." },
+  "chatBefore": { "message": "Current annotation" },
+  "chatAfter": { "message": "New annotation" },
+  "chatNoAnnotation": { "message": "None" },
+  "chatFill": { "message": "Fill in Studio" },
+  "chatCommitHint": { "message": "Review the text, then press Enter in Studio to save." },
+  "chatFilled": { "message": "The text is in the Studio annotation field. Press Enter there to save. Floky hasn’t verified the save." },
+  "chatCanceled": { "message": "Canceled. The Studio field was left unchanged." },
+  "chatExpired": { "message": "The flow, selection or annotation changed. Check the step and request a new preview." },
+  "chatUnavailable": { "message": "Couldn’t fill the annotation. Open one editable annotation field on this step and check the text length." },
+  "chatUnknown": { "message": "Couldn’t verify the result. Check the annotation in Studio before retrying." },
+  "chatLocal": { "message": "Floky · local" },
+  "agentStart": { "message": "Analyze this Flow with Codex" },
+  "agentModel": { "message": "Model" },
+  "agentEffort": { "message": "Reasoning" },
+  "agentDefault": { "message": "Codex default" },
+  "agentModelError": { "message": "Check the selected model and reasoning level." },
+  "agentLoginRequired": { "message": "Sign in to Codex on this computer. Enter your password only on the official ChatGPT sign-in page." },
+  "agentSignIn": { "message": "Sign in with ChatGPT" },
+  "agentLoginWaiting": { "message": "Complete ChatGPT sign-in in the separate window, then return to Studio. Keep this panel open while connecting." },
+  "agentLoginDisclosure": { "message": "The official sign-in window will open. This can change the Codex account on this computer. Sent messages and requested Flow details may go to Codex. You approve each change." },
+  "agentChatGPT": { "message": "Signed in with ChatGPT · Codex" },
+  "agentSetup": { "message": "Setup guide" },
+  "agentSetupInfo": {"message": "Separate app for Codex, MCP and ServiceNow SDK. Copy the extension ID before installing. Local checks and direct APIs work without it."},
+  "helperPlatform": {"message": "Choose a computer"},
+  "helperDownload": {"message": "Download optional Helper ZIP"},
+  "helperManual": {"message": "Could not identify this device. Choose the computer you want to install on."},
+  "helperRun": {"message": "Extract the ZIP, run $installer$ and paste the extension ID.", "placeholders": {"installer": {"content": "$1", "example": "Install.cmd"}}},
+  "agentCopyId": { "message": "Copy extension ID" },
+  "agentUpdate": { "message": "Install the latest Floky Helper with this extension ID to enable the sign-in button." },
+  "effortNone": { "message": "None" },
+  "effortMinimal": { "message": "Minimal" },
+  "effortLow": { "message": "Low" },
+  "effortMedium": { "message": "Medium" },
+  "effortHigh": { "message": "High" },
+  "effortXHigh": { "message": "Extra high" },
+  "effortMax": { "message": "Max" },
+  "effortUltra": { "message": "Ultra" },
+  "effortPersistent": { "message": "Persistent" },
+  "agentDisclosure": { "message": "Requires optional Floky Helper and Codex. Naming sends Flow structure to Codex." },
+  "agentConnect": { "message": "Connect Codex" },
+  "agentActive": { "message": "Codex connected · This Flow only" },
+  "agentIntro": { "message": "Edit this Flow with Codex" },
+  "agentDetail": { "message": "Start with “Check that…” to compare the saved Flow with your goal without running it. You can also request edits." },
+  "agentPlaceholder": { "message": "Ask Codex a question or request a change…" },
+  "agentThinking": { "message": "Codex is working…" },
+  "agentStop": { "message": "Stop response" },
+  "agentStopped": { "message": "Response stopped. Check Studio for changes you already approved." },
+  "agentNoReply": { "message": "Codex could not finish. Inspect Studio before repeating the request." },
+  "agentFailed": {"message": "Could not connect to Codex. Check the extension ID and Codex path in Floky Helper."},
+  "agentLogin": { "message": "Sign-in did not finish. Reconnect Codex." },
+  "agentScope": { "message": "Other MCP tools were available in this conversation. Connection stopped. Check your Codex settings." },
+  "mcpStart": { "message": "Connect MCP" },
+  "coreHint": { "message": "Review the full batch. Studio may save each change separately. The Flow stays inactive." },
+  "mcpDisclosure": { "message": "Requires Floky Helper. Your agent may send Flow structure, names, selection, field metadata, choices and data pill paths to the cloud. Review each proposal here." },
+  "planChanges": { "message": "Items to add" },
+  "planNew": { "message": "Create new draft" },
+  "planApp": { "message": "Application" },
+  "planApply": { "message": "Add to draft" },
+  "planNewHint": { "message": "Creates a draft in the current default application. Switching editors ends pairing. Studio may save partial changes. The Flow stays inactive." },
+  "planHint": { "message": "Appends at the top level of the current inactive draft. Studio may save partial changes. The Flow stays inactive." },
+  "planWorking": { "message": "Building the draft in Studio. Interacting with the editor can interrupt it." },
+  "planSwitched": { "message": "The editor changed. Check the top of the sidebar and Studio for the result." },
+  "planCreated": { "message": "Confirmed the new steps and Log message in the draft. Check the save status in Studio." },
+  "planPartial": { "message": "Some changes may have been applied. Inspect the draft and save status in Studio before retrying." },
+  "planUnavailable": { "message": "Could not start. Check the inactive draft, default application and open forms in English Studio." },
+  "planUnknown": { "message": "Result unknown. Inspect the draft in Studio before repeating the operation." },
+  "mcpConnect": { "message": "Connect this Flow" },
+  "mcpStarting": { "message": "Connecting to the local bridge…" },
+  "mcpWaiting": { "message": "Ask your agent to call Floky’s get_flow tool." },
+  "mcpPair": { "message": "Enter the 8-digit code from the agent you requested within 2 minutes." },
+  "mcpCode": { "message": "8-digit pairing code" },
+  "mcpApprove": { "message": "Allow reads and proposals" },
+  "mcpActive": { "message": "MCP connected · Review each change" },
+  "mcpCopyHint": { "message": "Copy this action with its inputs directly below it. The same action could run twice. Check the copy before activating the Flow." },
+  "mcpCopy": { "message": "Duplicate one action" },
+  "mcpCreated": { "message": "A copy appeared below the selected action. Check its settings and save status in Studio." },
+  "mcpUnavailable": { "message": "Duplicate is unavailable for the selected action." },
+  "mcpUnknown": { "message": "Could not confirm duplication. Check the step count in Studio before trying again." },
+  "mcpStop": { "message": "Disconnect" },
+  "mcpDenied": { "message": "Permission to connect to local apps was denied." },
+  "mcpWrong": { "message": "Incorrect code. Check the code in your agent." },
+  "mcpExpired": { "message": "Code expired. Reconnect to get another code." },
+  "mcpFailed": { "message": "Check your Floky Helper installation and extension ID. Disconnect any other paired Flow first." },
+  "chatYou": { "message": "You" },
+  "chatIntro": { "message": "Explore this flow in chat" },
+  "chatIntroDetail": { "message": "Start with “Check that…” to review a goal locally. Connect AI for more complex wording." },
+  "chatAmbiguous": { "message": "Multiple steps match. Select one on the board, then choose “Selected step”." },
+  "chatMissingStep": { "message": "This diagram has no step with that number." },
+  "chatNoSelection": { "message": "Select a step on the board or diagram first." },
+  "chatSupported": { "message": "Try “Flow summary”, “Selected step”, a step name or #37. Use “Annotation: …” to preview a note for the selected step." },
+  "chatInterrupted": { "message": "The flow changed before the diagram finished loading. Send the question again to retry." },
+  "switchToFloating": {
+    "message": "Switch to floating window"
+  },
+  "switchToSidebar": {
+    "message": "Switch to right sidebar"
+  },
+  "appearanceBodyText": {
+    "message": "Body text"
+  },
+  "appearanceHeaderText": {
+    "message": "Header text"
+  },
+  "appearanceInputBackground": {
+    "message": "Input background"
+  },
+  "appearanceInputText": {
+    "message": "Input text"
+  },
+  "appearanceInputBorder": {
+    "message": "Control border"
+  },
+  "appearanceButtonBackground": {
+    "message": "Button background"
+  },
+  "appearanceButtonText": {
+    "message": "Button text"
+  },
+  "appearancePillBackground": {
+    "message": "Data pill background"
+  },
+  "appearancePillText": {
+    "message": "Data pill text"
+  },
+  "appearanceFocusRing": {
+    "message": "Focus outline"
+  },
+  "pressShortcut": {
+    "message": "Press a key"
+  },
+  "pressLetter": {
+    "message": "Press a letter from A to Z."
+  },
+  "pressFunction": {
+    "message": "Press a function key from F1 to F12."
+  },
+  "pressFinish": {
+    "message": "Press Ctrl or ⌘ with Enter. You can also hold Shift."
+  },
+  "shortcutSettings": {
+    "message": "Keyboard shortcuts"
+  },
+  "resetShortcuts": {
+    "message": "Restore default keys"
+  },
+  "shortcutDuplicate": {
+    "message": "Choose a different key for each command."
+  },
+  "shortcutConflict": {
+    "message": "Shortcuts changed in another tab. Reopen Settings to load them."
+  },
+  "lightAppearance": {
+    "message": "Light theme"
+  },
+  "darkAppearance": {
+    "message": "Dark theme"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "customPalette": {
+    "message": "Custom"
+  },
+  "addPalette": {
+    "message": "Add a custom palette"
+  },
+  "paletteName": {
+    "message": "Palette name"
+  },
+  "editPalette": {
+    "message": "Edit palette"
+  },
+  "copyPalette": {
+    "message": "Customize a copy"
+  },
+  "removePalette": {
+    "message": "Remove palette"
+  },
+  "paletteConflict": {
+    "message": "Palettes changed in another tab. Reopen Settings to load them."
+  },
+  "colorSettings": {
+    "message": "Colors"
+  },
+  "positionSettings": {
+    "message": "Window positions"
+  },
+  "panelPosition": {
+    "message": "Floating panel position"
+  },
+  "dialogPosition": {
+    "message": "Settings dialog"
+  },
+  "choosePalette": {
+    "message": "Choose a palette to edit its colors"
+  },
+  "appearancePrimary": {
+    "message": "Primary"
+  },
+  "appearanceSecondary": {
+    "message": "Secondary / text"
+  },
+  "center": {
+    "message": "Center"
+  },
+  "topleft": {
+    "message": "Top left"
+  },
+  "topright": {
+    "message": "Top right"
+  },
+  "bottomleft": {
+    "message": "Bottom left"
+  },
+  "bottomright": {
+    "message": "Bottom right"
+  },
+  "appearance": {
+    "message": "Appearance"
+  },
+  "appearanceStudio": {
+    "message": "ServiceNow"
+  },
+  "appearanceDefault": {
+    "message": "Default"
+  },
+  "appearancePreset": {
+    "message": "Preset"
+  },
+  "loadingStyle": { "message": "Loading effect" },
+  "loadingRibbon": { "message": "Neon ribbon" },
+  "loadingBranch": { "message": "Branching paths" },
+  "loadingOrbit": { "message": "Logo orbit" },
+  "appearanceFont": {
+    "message": "Font"
+  },
+  "appearanceColors": {
+    "message": "Color (RGB)"
+  },
+  "appearanceBody": {
+    "message": "Body"
+  },
+  "appearanceHeader": {
+    "message": "Header"
+  },
+  "appearanceAccent": {
+    "message": "Accent"
+  },
+  "appearancePreview": {
+    "message": "Selection preview"
+  },
+  "appearanceReset": {
+    "message": "Reset both themes"
+  },
+  "appearanceSave": {
+    "message": "Save"
+  },
+  "appearanceCustom": {
+    "message": "Custom"
+  },
+  "appearanceSaveFailed": {
+    "message": "Could not save. Try again."
+  },
+  "languageTag": {
+    "message": "en"
+  },
+  "description": {
+    "message": "Explore diagrams, trace paths, check fields and edit Flows in ServiceNow Workflow Studio."
+  },
+  "openCommands": {
+    "message": "Open Floky commands"
+  },
+  "commandDescription": {
+    "message": "Open Floky commands"
+  },
+  "needPdi": {
+    "message": "Open a flow editor on your service-now.com instance."
+  },
+  "needFlow": {
+    "message": "Open an existing flow for editing and try again."
+  },
+  "activeTitle": {
+    "message": "Floky is on · Open commands"
+  },
+  "cannotRun": {
+    "message": "Open the editor in its own tab and check the extension’s site access."
+  },
+  "help": {
+    "message": "Help"
+  },
+  "turnOff": {
+    "message": "Turn off"
+  },
+  "manualHelp": {
+    "message": "If a control is missing, choose what to link, then click it on the page."
+  },
+  "linkCard": {
+    "message": "Link step"
+  },
+  "linkInsertion": {
+    "message": "Link insertion point"
+  },
+  "linkField": {
+    "message": "Link field"
+  },
+  "helpNavigate": {
+    "message": "Move between steps, stages and insertion points"
+  },
+  "helpFindWhileTyping": {
+    "message": "Find fields while typing in a step"
+  },
+  "helpStageValue": {
+    "message": "Move to the next field after single-line text, or from Stage Name to Value"
+  },
+  "nextField": {
+    "message": "next field"
+  },
+  "helpFinish": {
+    "message": "Finish the current step or stage"
+  },
+  "stageFormKeys": {
+    "message": "Enter from Stage Name to Value · Tab next field · $1 Done · Esc back"
+  },
+  "addStep": {
+    "message": "Add step"
+  },
+  "pickField": {
+    "message": "Select field"
+  },
+  "findFields": {
+    "message": "Find fields"
+  },
+  "findFieldsHint": {
+    "message": "Search by field name or current value"
+  },
+  "searchNewField": {
+    "message": "Search for “$1” in a new field"
+  },
+  "resultsFound": {
+    "message": "Matches: $1"
+  },
+  "noMatches": {
+    "message": "No matches"
+  },
+  "findConditions": {
+    "message": "Find conditions and buttons"
+  },
+  "findConditionsHint": {
+    "message": "Search for a condition, AND, OR, or a button"
+  },
+  "editorChanged": {
+    "message": "The editor has changed. Press $1 to search again."
+  },
+  "listChanged": {
+    "message": "The list has changed. Search again."
+  },
+  "operatorsChanged": {
+    "message": "Available operators have changed. Press $1 to search again."
+  },
+  "enterConditionValue": {
+    "message": "Enter condition value"
+  },
+  "findValues": {
+    "message": "Find a value"
+  },
+  "pageChanged": {
+    "message": "The page has changed. Use ↑↓ to select a step again."
+  },
+  "dataPill": {
+    "message": "Data pill"
+  },
+  "fieldPicker": {
+    "message": "Field picker"
+  },
+  "beforeFirst": {
+    "message": "Before the first action"
+  },
+  "insideBranch": {
+    "message": "Inside the $1 branch"
+  },
+  "insideStep": {
+    "message": "Inside $1"
+  },
+  "afterStep": {
+    "message": "After $1"
+  },
+  "beforeStep": {
+    "message": "Before $1"
+  },
+  "firstStep": {
+    "message": "First step"
+  },
+  "insertion": {
+    "message": "Insertion point"
+  },
+  "quickInsertKeys": {
+    "message": "↑↓ to move · Enter or → to choose step type · Esc to cancel"
+  },
+  "chooseKeys": {
+    "message": "↑↓ to move · Enter to open · Esc to cancel"
+  },
+  "annotationKeys": {
+    "message": "Annotation · Enter to save · Esc to close"
+  },
+  "openAnnotation": {
+    "message": "Press Enter to open the annotation"
+  },
+  "deleteClosed": {
+    "message": "Deletion dialog closed."
+  },
+  "removed": {
+    "message": "Step removed."
+  },
+  "deleteKeys": {
+    "message": "← Cancel · → Delete · Enter to confirm · Esc to cancel"
+  },
+  "checkDelete": {
+    "message": "Check the selected step in Studio’s deletion dialog."
+  },
+  "commandUnavailable": {
+    "message": "$1 is unavailable for this step."
+  },
+  "currentStep": {
+    "message": "Current step"
+  },
+  "stepChanged": {
+    "message": "The step has changed. Open commands again."
+  },
+  "openDelete": {
+    "message": "Open deletion dialog"
+  },
+  "noInsertion": {
+    "message": "No insertion point found. Open Help and choose Link insertion point."
+  },
+  "field": {
+    "message": "Field"
+  },
+  "value": {
+    "message": "Value"
+  },
+  "rowGroup": {
+    "message": "Group $1"
+  },
+  "rowCondition": {
+    "message": "Condition $1"
+  },
+  "operator": {
+    "message": "Operator"
+  },
+  "newGroup": {
+    "message": "OR · Add a new condition group"
+  },
+  "removeCondition": {
+    "message": "Delete condition"
+  },
+  "conditionField": {
+    "message": "Condition field"
+  },
+  "conditionValue": {
+    "message": "Condition value"
+  },
+  "collapse": {
+    "message": "Collapse"
+  },
+  "expand": {
+    "message": "Expand"
+  },
+  "selectConditionStep": {
+    "message": "Select a step with conditions first."
+  },
+  "noFieldPicker": {
+    "message": "No field picker found. Open Help and choose Link field."
+  },
+  "targetChanged": {
+    "message": "The target has changed. Select the insertion point again."
+  },
+  "noTable": {
+    "message": "Could not find the table selector."
+  },
+  "chooseStep": {
+    "message": "Add step · Choose an item in the Studio picker."
+  },
+  "referenceDenied": {
+    "message": "You don’t have permission to search these records."
+  },
+  "referenceFailed": {
+    "message": "The record search failed."
+  },
+  "referenceEmpty": {
+    "message": "No records found."
+  },
+  "referenceLoading": {
+    "message": "Searching records…"
+  },
+  "referenceClearPending": {
+    "message": "Studio still has the previous reference. Check the field before choosing Done again."
+  },
+  "referenceKeys": {
+    "message": "Record search · ↑↓ to move · Enter to select · Esc to go back"
+  },
+  "missingUserId": {
+    "message": "Duplicate names · User IDs are unavailable for some results."
+  },
+  "categoryKeys": {
+    "message": "Step type · ← → to move · Enter to open · Esc for insertion point"
+  },
+  "typeToSearch": {
+    "message": "Type a name to search · ↓ for results · Enter to select"
+  },
+  "backToTypes": {
+    "message": "Esc for step types"
+  },
+  "studioListChanged": {
+    "message": "The Studio list has changed. Choose a value from the current list."
+  },
+  "selectedValue": {
+    "message": "Selected $1"
+  },
+  "logicKeys": {
+    "message": "↑↓ to move · Enter to add · Esc for step types"
+  },
+  "newStepFocused": {
+    "message": "Moved to the new step."
+  },
+  "editStep": {
+    "message": "Edit step"
+  },
+  "input": {
+    "message": "Input"
+  },
+  "positionChanged": {
+    "message": "The insertion point changed. Returned to the previous position."
+  },
+  "noStops": {
+    "message": "No steps or insertion points to navigate."
+  },
+  "selectedStep": {
+    "message": "Step selected"
+  },
+  "cardKeys": {
+    "message": "↑↓ to move · $1 for numbered steps · Enter to edit"
+  },
+  "stepActions": {
+    "message": "Step commands"
+  },
+  "finderKeys": {
+    "message": "↑↓ to move · Enter to select · Esc to go back"
+  },
+  "includePills": {
+    "message": "Include data pill pickers"
+  },
+  "colorGroup": {"message":"Color group"},
+  "colorSurfaces": {"message":"Body and header"},
+  "colorAccents": {"message":"Labels and accents"},
+  "colorInputs": {"message":"Inputs and focus"},
+  "colorControls": {"message":"Buttons and data pills"},
+  "inputKeys": {
+    "message": "Enter a value · Esc to return to the step"
+  },
+  "openWith": {
+    "message": "Press $1 to open commands"
+  },
+  "cancelled": {
+    "message": "Cancelled."
+  },
+  "linkFailed": {
+    "message": "Could not link the control. Choose a step or an available field button inside an expanded step."
+  },
+  "linked": {
+    "message": "Linked"
+  },
+  "moveKeys": {
+    "message": "Use ↑↓ to move."
+  },
+  "thenKey": {
+    "message": "Press $1, then $2."
+  },
+  "chooseLink": {
+    "message": "Click the control to link. Press Esc to cancel."
+  },
+  "commandKeys": {
+    "message": "Choose a command · Esc to close"
+  },
+  "stepUnrecognized": {
+    "message": "No step detected. Use Help to link a step or press $1 to find an insertion point."
+  },
+  "duplicate": {
+    "message": "Duplicate"
+  },
+  "annotation": {
+    "message": "Annotation"
+  },
+  "done": {
+    "message": "Done"
+  },
+  "cancel": {
+    "message": "Cancel"
+  },
+  "delete": {
+    "message": "Delete"
+  },
+  "pillPicker": {
+    "message": "Data Pill Picker"
+  },
+  "conditionLabel": {
+    "message": "Condition Label"
+  },
+  "fieldValues": {
+    "message": "Field Values"
+  },
+  "addFieldValue": {
+    "message": "Add field value"
+  },
+  "stageKeys": {
+    "message": "↑↓ move · Enter edit Stage"
+  },
+  "stageEditKeys": {
+    "message": "Tab between Stage controls · Esc back to Stage position"
+  },
+  "escTo": {
+    "message": "Esc back to $1"
+  },
+  "fieldList": {
+    "message": "field list"
+  },
+  "dragWindow": {
+    "message": "Drag to move"
+  },
+  "draggedPosition": {
+    "message": "Dragged position"
+  }
+}

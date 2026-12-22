@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: [manifest.json]
+    paths: [extension/manifest.json]
   workflow_dispatch:
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
           unzip -q dist/Floky-Helper-Mac-*.zip -d "$RUNNER_TEMP"
           export FK_MAC_SETUP="$RUNNER_TEMP/Floky-Helper/setup.mjs"
           export FK_HELPER_SETUP="$FK_MAC_SETUP"
-          node --test mcp/test/codex.test.mjs mcp/test/mac-native.test.mjs mcp/test/helper.test.mjs
+          node --test mcp/test/codex.test.mjs mcp/test/cli.test.mjs mcp/test/mac-native.test.mjs mcp/test/helper.test.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
@@ -65,7 +65,7 @@ jobs:
           python -m zipfile -e dist/Floky-Helper-Windows-x64.zip $env:RUNNER_TEMP
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:FK_HELPER_SETUP = "$env:RUNNER_TEMP/Floky-Helper/setup.mjs"
-          node --test mcp/test/server.test.mjs mcp/test/codex.test.mjs mcp/test/helper.test.mjs
+          node --test mcp/test/server.test.mjs mcp/test/codex.test.mjs mcp/test/cli.test.mjs mcp/test/helper.test.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
@@ -99,7 +99,7 @@ jobs:
       - name: Test release tooling and the flow reader
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
-          node --test core.test.cjs core-script.test.cjs flow-context.test.cjs local-engine.test.cjs flow-review.test.cjs ai-provider.test.cjs verification.test.cjs tests/workflow-model.test.cjs tests/flow-map.test.cjs
+          node --test tests/core.test.cjs tests/core-script.test.cjs tests/flow-context.test.cjs tests/local-engine.test.cjs tests/flow-review.test.cjs tests/ai-provider.test.cjs tests/verification.test.cjs tests/workflow-model.test.cjs tests/flow-map.test.cjs
       - name: Package only extension files
         id: build
         env:
@@ -115,15 +115,15 @@ jobs:
           "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps chromium
           export FK_PLAYWRIGHT="$RUNNER_TEMP/qa/node_modules/playwright"
           export FK_EXTENSION="$RUNNER_TEMP/floky"
-          node helper-download.test.cjs
-          node studio-builder.test.cjs
+          node tests/helper-download.test.cjs
+          node tests/studio-builder.test.cjs
           node tests/verification-panel.cjs
           node tests/flow-map-panel.cjs
           node tests/sidebar-shell.cjs
-          FK_LOCALE=en node workflow-studio.test.cjs
-          FK_LOCALE=ko node workflow-studio.test.cjs
-          FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=en node workflow-studio.test.cjs
-          FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=ko node workflow-studio.test.cjs
+          FK_LOCALE=en node tests/workflow-studio.test.cjs
+          FK_LOCALE=ko node tests/workflow-studio.test.cjs
+          FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=en node tests/workflow-studio.test.cjs
+          FK_BATCH_ONLY=1 FK_ENGINE_QA=1 FK_LOCALE=ko node tests/workflow-studio.test.cjs
 
   publish:
     needs: [verify, windows-mcp, macos-mcp]

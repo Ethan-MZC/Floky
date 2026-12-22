@@ -1,8 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-require('../verification-contract.js');
-require('../workflow-model.js');
-require('../workflow-verification.js');
+require('../extension/verification-contract.js');
+require('../extension/workflow-model.js');
+require('../extension/workflow-verification.js');
 const C=globalThis.flokyContract,V=globalThis.flokyWorkflowModel,W=globalThis.flokyWorkflow;
 const req='u_fork_request',work='u_node_work';
 const input=(key,value)=>({key,value,refs:[]});

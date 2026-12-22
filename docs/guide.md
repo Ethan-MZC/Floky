@@ -17,7 +17,7 @@ Use the [release QA checklist](../QA.md) to repeat these checks and record editi
 
 ## Get started
 
-1. Extract the extension ZIP. If working from a clone, run `python scripts/release.py preview` and select `dist/preview/extension`. Repeat the command after changing the source. Keep the same installation path to retain your extension ID and Helper pairing.
+1. Extract the extension ZIP. For a new install from a clone, select `extension/` directly. If you already load `dist/preview/extension`, run `python scripts/release.py preview` after changing the source and keep that path to retain your ID and Helper pairing.
 2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode**, and select **Load unpacked**. Choose the folder containing `manifest.json`.
 3. Open an editable flow on your `*.service-now.com` instance. Press **Ctrl+Shift+K** on Windows or **⌘+Shift+K** on macOS to activate Floky. You can also click its toolbar icon.
 
@@ -49,6 +49,8 @@ With an action selected, choose **Annotation** to open its Studio comment editor
 ## Appearance
 
 The **Floky** palette is selected by default. In **Settings → Appearance**, choose one of eight built-in palettes and select **Save**. Choose **ServiceNow** to keep Studio’s original step styling.
+
+In **Loading effect**, preview **Neon ribbon** (default), **Branching paths** or **Logo orbit**. **Save** applies your choice to the sidebar and floating window across both color schemes. Verify and diagram reads show a centered animation. Shorter operations such as reference searches use a small mark beside the status. With reduced motion enabled, the mark stays still.
 
 | Design | Appearance |
 | --- | --- |
@@ -94,7 +96,7 @@ The first expansion reads saved call references and the selected definition thro
 
 On a regular web page, Floky opens a panel with PDI instructions. In Workflow Studio, open the Flow and select Floky. **Verify** opens the saved design directly. **Find fields** (F) and **Add step** (N) remain available above the diagram and checks when Studio supports them.
 
-Press `/` on the diagram, type a step number, then press Enter twice to locate and open it. Press F to search fields, select a field and press Enter. If Chrome keeps focus in the sidebar on Windows, press Ctrl+F6 for Studio. Use Tab to reach **Done** and press Enter. Press R on the diagram to recheck and review changes.
+Press `/` on the diagram, type a step number, then press Enter twice to locate and open it. Press F to search fields. On a text field, press Ctrl+Enter on Windows or ⌘+Enter on macOS to start typing in Studio. Finish the step with the same default shortcut, then press it again on the closed card to return to the sidebar.
 
 Save any pending edits in Studio before checking. You can also press **V** from the diagram.
 
@@ -104,7 +106,9 @@ Expand **Fields** for a step-by-step list. The local reader checks direct column
 
 Choose a route or select a branch. **Play** follows the original cards without executing the Flow. Runtime choices remain conditional. **Show unknown** reveals unresolved samples. A warning icon marks routes that visit flagged fields. Expand the branch evidence for affected step numbers. A loop preview covers at most one iteration. Up to 24 paths are shown. Absence from this list does not establish impossibility.
 
-**Name groups and paths** works with a direct provider or a connected Codex Helper with Map IR 1.1. It sends ordered blocks, standard lifecycle categories, joins, schema warning flags and sampled control paths for group titles, branch explanations and a situation → action name for each representative path. Hover over the path selector to review the original decisions and a supporting step. Rechecking clears the generated labels. Open **Summary** for the overview, then expand a group for its purpose. Check the original steps behind each suggestion. If the Helper is offline, the local map still works. See [privacy details](../PRIVACY.md).
+Playback keeps the current row visible below the player. **Pause** or choose a **# number** to select the same step in Verify and Studio. In an editable flow, press **Enter** or your **Find fields** key (default **F**). Press **Esc** in field search to return to the number. From there, **↑ / ↓** follow the selected route and **Space** resumes playback. Choosing a step outside the route keeps the route's previous playback position.
+
+**Name groups and paths** works with a direct provider or with Codex, Claude Code or Gemini CLI through the Helper. It sends ordered blocks, standard lifecycle categories, joins, schema warning flags and sampled control paths for group titles, branch explanations and a situation → action name for each representative path. Hover over the path selector to review the original decisions and a supporting step. Rechecking clears the generated labels. Open **Summary** for the overview, then expand a group for its purpose. Check the original steps behind each suggestion. If the Helper is offline, the local map still works. See [privacy details](../PRIVACY.md).
 
 1. **Check a business rule** lets you select conditions and actions locally. Verify recipients and exclusions before confirming a rule.
 
@@ -140,9 +144,9 @@ Select a step in Studio. Use **Find fields** (F) to edit inputs, or press **A** 
 
 ### Choose an AI connection
 
-The arrow beside **Connect Codex** (labeled **Connect AI**) or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
+The arrow beside **Connect Codex** (labeled **Connect AI**) or **AI** on the diagram opens the complete list, including providers hidden at narrow widths. The [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg) logos are packaged locally under the [MIT license](../extension/vendor/lobe-icons/LICENSE). Selecting a logo does not send your draft.
 
-1. Choose Gemini, Claude, Ollama, LM Studio, OpenAI API or another OpenAI-compatible server. For a custom server, use a base URL ending in `/v1`. HTTPS is required except on localhost and 127.0.0.1.
+1. Choose Gemini API, Claude API, Ollama, LM Studio, OpenAI API or another OpenAI-compatible server. For a custom server, use a base URL ending in `/v1`. HTTPS is required except on localhost and 127.0.0.1.
 2. Enter the provider’s key in the key field only. Local servers can use an empty key. Choose a suggested model, select **Enter model ID**, or click **Load models** to query the server. Chrome may request access to that host. This lookup sends no chat or Flow data. Availability and generation permissions can differ even for listed models.
 3. Choose **Test and connect**. This sends “OK” and may be billed. If the model is unavailable, try another in the same form. The key stays in the field until you connect, cancel, change providers or edit the server address. After connecting, the key stays in memory for this session.
 
@@ -151,7 +155,16 @@ Model discovery uses the [Gemini models API](https://ai.google.dev/api/models), 
 4. Open **Verify**, select the connected provider, read the data notice and choose **Name groups and paths**. A model that passes the short connection test may still be unable to return a valid map. Floky validates the output locally and never retries on another service.
 5. To change providers, click the current provider name or the diagram’s **AI** button, then **Switch AI**. This ends the previous connection, cancels any pending naming request and clears its labels. Choose a provider and model again.
 
-Claude uses an Anthropic API key in the sidebar. An external MCP client can independently use the Helper to inspect the paired Flow. Pairing does not log the sidebar into that client. Direct connections cannot change Studio. Use only services authorized for your workflow data.
+**Claude API** uses an Anthropic API key. **Gemini API** uses a Google API key. An external MCP client can independently use the Helper to inspect the paired Flow. Pairing does not log the sidebar into that client. Direct connections cannot change Studio. Use only services authorized for your workflow data.
+
+### Use an existing CLI login
+
+Install the current [Floky Helper](../mcp/README.md) and your chosen CLI separately. Restart Chrome if the CLI was just added to your PATH.
+
+- For [Claude Code](https://code.claude.com/docs/en/setup), run `claude auth login` in a terminal if you have not signed in with your Claude account. Check it with `claude auth status`.
+- For [Gemini CLI](https://geminicli.com/docs/get-started/authentication/), run `gemini` and select Google sign-in in `/auth`. Configure your organization's Google Cloud project. [Google ended CLI access for individual, AI Pro and Ultra accounts](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals) on June 18, 2026. Use an eligible Code Assist Standard or Enterprise account.
+
+Open **Connect AI → Claude Code** or **Gemini CLI → Test and connect**. This short test uses the CLI's configured model and can count toward your quota. It sends no Flow data. Select **Name groups and paths** to send the map description. Floky gives these connections no Studio tools and never switches to the API key connection automatically. **Switch AI** closes the session without signing you out of the CLI.
 
 ### Connect Codex for Flow analysis
 
@@ -183,9 +196,9 @@ Sibling branches appear side by side below their parent. Follow **If true** into
 
 ![The selected Log error card with its annotation, Level and Message. Its true path reaches End Flow while the false path continues through Else If.](images/diagram-properties.png)
 
-When opening the sidebar from field search, continue typing in its search box. When editing a Studio field, click an empty part of the canvas to resume at your selection. You can also use Chrome’s pane navigation to return to Studio with **Ctrl+F6** on Windows or **⌘+Option+↓** to cycle panes on macOS. Once in Studio, the diagram shortcut keeps the caret in the editor.
+When you switch between the floating window and the sidebar, continue moving from the selected card with the arrow keys. Field search keeps its text selection across the switch. From Verify, choosing an editable text field with Enter automatically moves typing into Studio. To open field search directly in the floating window, use **Ctrl+Enter** on Windows or **⌘+Enter** on macOS on the highlighted number. On the closed card, press the shortcut again to reopen the sidebar. Verify reads the saved definition again and highlights the current step. A fresh review starts with the default scenario.
 
-The table shows the defaults. In **Settings → Keyboard shortcuts**, click the current key. When **Press a key** appears, press its replacement. The seven letter commands accept A–Z regardless of case and display uppercase. Each needs a different letter. Field search while typing accepts F1–F12. Finish accepts Ctrl+Enter on Windows or ⌘+Enter on macOS, optionally with Shift. **Esc** cancels recording. **Save** applies the keys across Studio tabs in this Chrome profile. To reassign the shortcut that opens Floky itself, use `chrome://extensions/shortcuts`.
+The table shows the defaults. In **Settings → Keyboard shortcuts**, click the current key. When **Press a key** appears, press its replacement. The seven letter commands accept A–Z regardless of case and display uppercase. Each needs a different letter. Field search while typing accepts F1–F12. **Switch from the sidebar to Studio editing** and **Finish** each accept Ctrl+Enter on Windows or ⌘+Enter on macOS, optionally with Shift. You can configure them independently. **Esc** cancels recording. **Save** applies the keys across Studio tabs in this Chrome profile. To reassign the shortcut that opens Floky itself, use `chrome://extensions/shortcuts`.
 
 | When | Keys | What happens |
 | --- | --- | --- |
@@ -193,7 +206,9 @@ The table shows the defaults. In **Settings → Keyboard shortcuts**, click the 
 | With the sidebar open | Option+Shift+G / Alt+Shift+G | Show or hide the live flow diagram. |
 | After clicking a diagram card | Enter | Open that step’s properties in Studio and show its details on the card. |
 | With a Subflow card focused | ⌘+Enter / Ctrl+Enter | Expand or collapse its saved steps in the diagram. |
+| On a selected Verify number | ⌘+Enter / Ctrl+Enter | Open the step's field search in Studio. |
 | On the canvas | ↑ / ↓ | Move between steps, stage positions, and insertion points, including empty branches. |
+| On the canvas or in Verify | Ctrl+↑ / ↓ (Windows), ⌘+↑ / ↓ (macOS) | Jump directly to the previous or next numbered step, skipping stages and insertion points. Text fields keep their normal editing keys. |
 | On a step | Enter / F | Open the step or search its fields and controls. |
 | On a collapsed or expanded action | D / A | Duplicate the action or edit its annotation. Both commands also appear as buttons in the Floky panel when Studio offers them. |
 | In a single-line text field | Enter | Move to the next available field. At the last field, return to the field list. |
@@ -219,12 +234,20 @@ Floky uses `activeTab` and `scripting` when you activate it. Duplicate assignee 
 
 ## Development
 
+Run commands from the repository root. Chrome loads the files under `extension/`. The release packager puts `manifest.json` at the top of the ZIP and leaves tests and local Helper builds out.
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_*.py'
+node --test tests/core.test.cjs tests/flow-review.test.cjs tests/verification.test.cjs tests/flow-map.test.cjs mcp/test/cli.test.mjs
+python3 scripts/release.py preview
+```
+
 Run the keyboard regression suite against a simulated Studio page with Node.js and npm. Set `FK_LOCALE=ko` for Korean or `FK_MAC=1` to exercise Command shortcuts.
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
-node workflow-studio.test.cjs
+node tests/workflow-studio.test.cjs
 ```
 
 ## Publishing a version

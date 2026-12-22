@@ -31,8 +31,8 @@
 npm ci --prefix mcp --ignore-scripts
 npm ci --prefix mcp/sdk --ignore-scripts --include=optional
 node --test mcp/sdk/*.test.mjs
-node sdk-chat.test.cjs
-node sdk-panel.test.cjs
+node tests/sdk-chat.test.cjs
+node tests/sdk-panel.test.cjs
 python3 scripts/release.py admin-qa
 python3 scripts/package_helper.py --target darwin-arm64
 ```

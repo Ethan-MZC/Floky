@@ -73,5 +73,5 @@ python3 scripts/corpus/fetch.py "$directory"
 python3 scripts/corpus/bpmn.py "$directory" > "$directory/bpmn.jsonl"
 node scripts/corpus/report.cjs "$directory" > "$directory/report.json"
 diff -u docs/verification/corpus-report.json "$directory/report.json"
-node --test tests/corpus.test.cjs verification.test.cjs
+node --test tests/corpus.test.cjs tests/verification.test.cjs
 ```

@@ -66,7 +66,7 @@ Phase 0~6의 첫 버전이다. 위의 대규모 평가와 현장 검증은 남�
 - **재현**은 저장소 루트에서 아래 명령으로 진행한다. 첫 두 줄은 로컬 단위 테스트와 Playwright 패널 시험이다. 마지막 줄은 설치된 Codex로 합성 구조를 전송하는 선택 시험이다.
 
 ~~~sh
-node --test tests/flow-map.test.cjs tests/workflow-model.test.cjs verification.test.cjs flow-review.test.cjs mcp/test/codex.test.mjs
+node --test tests/flow-map.test.cjs tests/workflow-model.test.cjs tests/verification.test.cjs tests/flow-review.test.cjs mcp/test/codex.test.mjs
 node tests/flow-map-panel.cjs
 node scripts/check-map-codex.mjs --run "$(command -v codex)"
 ~~~
@@ -85,9 +85,9 @@ node scripts/check-map-codex.mjs --run "$(command -v codex)"
 | 검토 배지 | 검토 항목 목록. 근거 경로가 있는 항목에서 경로 보기로 이동한다. |
 | 상세 검사 | 업무 목표, 문제, 데이터 출처, 실행 기록, 변경 내역, 단축키 |
 
-- **공통 요소**는 [flow-map-ui.js](../../flow-map-ui.js)에서 관리한다. 아이콘의 모양, 버튼 이름, 경고 개수, 펼침 상태를 한곳에서 정의한다. 그림만 있는 버튼에는 접근 가능한 이름과 툴팁이 필요하다.
-- **표현**은 [flow-map.css](../../flow-map.css)에서 관리한다. 기존 다이어그램 테마 색을 상속한다. 강조색은 선택한 경로, 보라색은 Codex, 황갈색은 검토 항목에 사용한다. 아이콘, 단계 번호, 테두리로도 상태를 구분한다.
-- **동작**은 [flow-map-panel.js](../../flow-map-panel.js)가 담당한다. 접힌 그룹에는 최상위 조건이 하나인 경우에만 분기를 표시한다. 복합 분기는 펼쳐서 원래 계층대로 보여준다. 모델이 만든 설명은 텍스트로 표시한다.
+- **공통 요소**는 [flow-map-ui.js](../../extension/flow-map-ui.js)에서 관리한다. 아이콘의 모양, 버튼 이름, 경고 개수, 펼침 상태를 한곳에서 정의한다. 그림만 있는 버튼에는 접근 가능한 이름과 툴팁이 필요하다.
+- **표현**은 [flow-map.css](../../extension/flow-map.css)에서 관리한다. 기존 다이어그램 테마 색을 상속한다. 강조색은 선택한 경로, 보라색은 Codex, 황갈색은 검토 항목에 사용한다. 아이콘, 단계 번호, 테두리로도 상태를 구분한다.
+- **동작**은 [flow-map-panel.js](../../extension/flow-map-panel.js)가 담당한다. 접힌 그룹에는 최상위 조건이 하나인 경우에만 분기를 표시한다. 복합 분기는 펼쳐서 원래 계층대로 보여준다. 모델이 만든 설명은 텍스트로 표시한다.
 - **회귀 확인**은 [패널 시험](../../tests/flow-map-panel.cjs)에서 진행한다. 합성 10단계 Flow에 대해 390×768에서 마지막 노드가 보이는지, 300px 폭에서 가로 스크롤이 생기는지, 다크 모드의 버튼이 읽히는지, 키보드로 단계 정보를 열고 닫을 수 있는지 확인한다.
 
 ### 경로를 구별하는 조건
@@ -104,7 +104,7 @@ Stage는 다이어그램에 표시하되 실행 단계 대조에서 제외한다
 
 ### 조건과 변수에 따른 대표 경로 필터
 
-[로컬 경로 계산](../../flow-map-paths.js)은 Flow가 시작됐다고 가정한다. 저장된 트리거 필터가 있으면 대조한다. 구형 Flow에서 트리거 자체를 못 읽은 경우 시작 여부는 확인 대상에서 제외하며 시작 카드에도 이를 표시한다.
+[로컬 경로 계산](../../extension/flow-map-paths.js)은 Flow가 시작됐다고 가정한다. 저장된 트리거 필터가 있으면 대조한다. 구형 Flow에서 트리거 자체를 못 읽은 경우 시작 여부는 확인 대상에서 제외하며 시작 카드에도 이를 표시한다.
 
 - **조건 일치**는 읽은 비교식과 변수 할당을 동시에 만족시키는 출력 조합이 하나 이상 존재한다는 뜻이다. 외부 액션의 실제 출력과 성공 여부는 보장할 수 없다. 같은 단계의 같은 출력은 재사용하고, 별개의 조회는 서로 다른 결과를 낼 수 있다고 본다.
 - **실행 조건부**는 불리언 스크립트의 반환값에 의존한다. 스크립트를 실행하지 않고 할당 시점마다 별도의 값으로 추적한다. 값을 덮어쓰기 전까지 같은 변수에 서로 다른 값이 필요한 후보는 제외한다. **분기 근거**에서 할당 단계를 볼 수 있다. 미확인 조건이 섞이면 미확인으로 분류한다.

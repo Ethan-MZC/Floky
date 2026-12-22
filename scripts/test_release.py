@@ -46,22 +46,23 @@ class VersionTests(unittest.TestCase):
     def test_prepare_and_package_in_isolation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            for path in release.ROOT.iterdir():
-                if path.suffix in {".js", ".css", ".html"} or path.name in {"manifest.json", "README.md", "CHANGELOG.md", "LICENSE"}:
-                    shutil.copy(path, root)
-            for folder in ("_locales", "fonts", "icons", "vendor"):
-                shutil.copytree(release.ROOT / folder, root / folder)
+            for name in ("README.md", "CHANGELOG.md", "LICENSE"):
+                shutil.copy(release.ROOT / name, root)
+            source = root / "extension"
+            shutil.copytree(release.ROOT / "extension", source, ignore=shutil.ignore_patterns("dist"))
             (root / "docs/releases").mkdir(parents=True)
             (root / ".env").write_text("unrelated")
-            (root / "local.js").write_text("unrelated")
+            (source / "local.js").write_text("unrelated")
+            (source / "dist").mkdir()
+            (source / "dist/helper.zip").write_bytes(b"local helper")
             (root / "old/dist").mkdir(parents=True)
             (root / "old/chat-markdown.js").write_text("archived")
             (root / "old/dist/backup.zip").write_bytes(b"private")
-            original = json.loads(release.read(root / "manifest.json"))
+            original = json.loads(release.read(source / "manifest.json"))
             target = release.bump(original["version"], "minor")
             with self.assertRaises(ValueError):
                 release.prepare(root, "minor", "Notes", ["v" + target])
-            self.assertEqual(json.loads(release.read(root / "manifest.json")), original)
+            self.assertEqual(json.loads(release.read(source / "manifest.json")), original)
             summary = "선택한 단계에서 주석 검토"
             self.assertEqual(release.prepare(root, "minor", summary, []), target)
             self.assertEqual(release.read(root / "docs/releases" / (target + ".md")).strip(), summary)
@@ -76,6 +77,7 @@ class VersionTests(unittest.TestCase):
             with ZipFile(root / "dist" / f"Floky-{target}.zip") as archive:
                 self.assertEqual(json.loads(archive.read("manifest.json")), dict(original, version=target))
                 self.assertIn("flow-context.js", archive.namelist())
+                self.assertFalse(any(name.startswith(("dist/", "extension/", "tests/")) for name in archive.namelist()))
                 self.assertIn("mcp-panel.js", archive.namelist())
                 for script in ("core-model", "core-planner", "core-routes", "core-fields", "core-bindings", "core-execution", "core-registry", "core-script", "core-goals", "core-recovery", "studio-core", "action-catalog"):
                     self.assertIn(script + ".js", archive.namelist())
@@ -88,7 +90,7 @@ class VersionTests(unittest.TestCase):
                 self.assertIn("fonts/OFL.txt", archive.namelist())
                 self.assertFalse({".env", "local.js", "CHANGELOG.md"} & set(archive.namelist()))
                 self.assertIsNone(archive.testzip())
-            (root / "flow-context.js").unlink()
+            (source / "flow-context.js").unlink()
             with self.assertRaisesRegex(ValueError, "Missing file"):
                 release.package(root)
 

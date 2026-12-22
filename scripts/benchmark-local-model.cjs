@@ -1,7 +1,7 @@
 // Explicit, sequential loopback benchmark. No model installation, endpoint
 // overrides, API keys, conversation history, gold answers or PDI inputs.
-require('../verification-contract.js');
-require('../ai-provider.js');
+require('../extension/verification-contract.js');
+require('../extension/ai-provider.js');
 const rows=require('../tests/requirements-ko.cjs'),score=require('./compiler-benchmark.cjs');
 async function benchmark(id,model,limit=rows.length) {
   if(!['lmstudio','ollama'].includes(id) || !model || !Number.isInteger(limit) || limit<1 || limit>rows.length)

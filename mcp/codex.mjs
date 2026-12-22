@@ -9,7 +9,7 @@ import {makeServer,toolReply,error} from './tools.mjs';
 // Separate, tool-free turns. Review never inherits chat, Flow content or MCP calls.
 // In the installed helper the shared contract is packed alongside this module.
 await import(existsSync(new URL('./verification-contract.js',import.meta.url))?
-  './verification-contract.js':'../verification-contract.js');
+  './verification-contract.js':'../extension/verification-contract.js');
 const contract=globalThis.flokyContract;
 
 const instructions=[

@@ -40,7 +40,7 @@ jobs:
           python3 scripts/release.py package
           branch="codex/release-$version"
           git switch -c "$branch"
-          git add -- manifest.json README.md CHANGELOG.md "docs/releases/$version.md"
+          git add -- extension/manifest.json README.md CHANGELOG.md "docs/releases/$version.md"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Release Floky $version"
           git push origin "HEAD:refs/heads/$branch"
           echo "Compare [$branch]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1)" >> "$GITHUB_STEP_SUMMARY"

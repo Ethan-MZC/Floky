@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tarfile
@@ -115,6 +116,8 @@ def windows_hosts(binaries=None):
                 files[name] = target.read_bytes()
     if "FlokySdk.exe".encode("utf-16-le") not in files["FlokyCodex.exe"]:
         raise ValueError("Host lacks SDK dispatch. Rebuild CodexHost.cs before packaging.")
+    if "FlokyCli.exe".encode("utf-16-le") not in files["FlokyCodex.exe"]:
+        raise ValueError("Host lacks CLI dispatch. Rebuild CodexHost.cs before packaging.")
     return files
 
 
@@ -137,11 +140,12 @@ def package(target, dependencies, binaries, sdk_dependencies):
         add("runtime/node.exe" if windows else "runtime/node", node, True)
         add("runtime/LICENSE", license_text)
         add("setup.mjs", (MCP / "setup.mjs").read_bytes())
-        add("app/verification-contract.js", (ROOT / "verification-contract.js").read_bytes())
+        add("app/verification-contract.js", (ROOT / "extension" / "verification-contract.js").read_bytes())
         add("app/LICENSE", (ROOT / "LICENSE").read_bytes())
         add("app/NODE-LICENSE", license_text)
         add("README.txt", (MCP / "INSTALL.txt").read_bytes())
-        for name in ["agent-host.mjs", "codex.mjs", "server.mjs", "tools.mjs", "package.json", "package-lock.json"]:
+        for name in ["agent-host.mjs", "codex.mjs", "cli-host.mjs", "cli.mjs",
+                     "server.mjs", "tools.mjs", "package.json", "package-lock.json"]:
             add("app/" + name, (MCP / name).read_bytes())
         if windows:
             for name, binary in hosts.items():
@@ -170,6 +174,12 @@ def package(target, dependencies, binaries, sdk_dependencies):
     pending.replace(out)
     checksum = hashlib.sha256(out.read_bytes()).hexdigest()
     out.with_suffix(".zip.sha256").write_bytes(f"{checksum}  {out.name}\n".encode("ascii"))
+    # Unpacked Chrome extensions can only download files under their own root.
+    if not os.environ.get("CI"):
+        local = ROOT / "extension" / "dist"
+        local.mkdir(exist_ok=True)
+        for artifact in (out, out.with_suffix(".zip.sha256")):
+            shutil.copyfile(artifact, local / artifact.name)
     print(out.name, out.stat().st_size, checksum)
 
 

@@ -70,7 +70,7 @@ async function install() {
   const id=check?'a'.repeat(32):(await ask.question('Chrome → chrome://extensions → Floky ID (32 letters): ')).trim();
   if(!/^[a-p]{32}$/.test(id)) throw Error('Invalid Chrome extension ID');
   if(!check) {
-    console.log('Floky · Chrome Native Messaging · MCP + ServiceNow SDK + Codex · '+target+'\n'+root+'\n'+id);
+    console.log('Floky · Chrome Native Messaging · MCP + ServiceNow SDK + Codex + Claude Code / Gemini CLI · '+target+'\n'+root+'\n'+id);
     if(!await confirm('현재 사용자에게 설치 / Install for the current user?')) return;
   }
   const installRoot=check?tmpdir():root;
@@ -83,7 +83,7 @@ async function install() {
     console.log('Codex · '+codex);
     if(!await confirm('이 Codex 실행 파일 사용 / Use this Codex executable?')) codex=null;
   }
-  if(!codex && !check && !await confirm('Codex 없이 MCP와 SDK 설치 / Install MCP and SDK without Codex?')) return;
+  if(!codex && !check && !await confirm('Codex 없이 MCP, SDK 및 CLI 연결 설치 / Install MCP, SDK and CLI support without Codex?')) return;
   if(codex && (!check || checkDownload)) {
     const result=spawnSync(codex,['--version'],{cwd:dir,windowsHide:true,encoding:'utf8',timeout:15000});
     const version=result.stdout?.match(/^codex-cli (\d+\.\d+\.\d+)/);
@@ -101,10 +101,12 @@ async function install() {
   write('bridge.txt',id+'\n'+randomUUID().replaceAll('-','')+'\n');
   if(codex) write('agent.txt',[id,runtime,join(dir,'agent-host.mjs'),codex].join('\n')+'\n');
   const registrations=[];
-  const roles=['bridge','sdk'];
+  write('cli.txt',[id,runtime,join(dir,'cli-host.mjs'),'1'].join('\n')+'\n');
+  const roles=['bridge','sdk','cli'];
   if(codex) roles.push('codex');
   if(win) {
     copyFileSync(join(dir,'FlokyCodex.exe'),join(dir,'FlokySdk.exe'));
+    copyFileSync(join(dir,'FlokyCodex.exe'),join(dir,'FlokyCli.exe'));
     write('sdk.txt',[id,runtime,join(dir,'sdk','host.mjs'),join(dir,'bridge.txt')].join('\n')+'\n');
   }
   execFileSync(runtime,['--input-type=module','-e',"await import('./sdk/session.mjs')"],
@@ -112,9 +114,9 @@ async function install() {
   for(const role of roles) {
     const name='com.floky.'+role;
     const filename=name+'.json';
-    const program=win?({bridge:'FlokyBridge.exe',codex:'FlokyCodex.exe',sdk:'FlokySdk.exe'})[role]:name;
+    const program=win?({bridge:'FlokyBridge.exe',codex:'FlokyCodex.exe',sdk:'FlokySdk.exe',cli:'FlokyCli.exe'})[role]:name;
     if(!win) {
-      const script=({bridge:'mac-bridge.mjs',codex:'agent-host.mjs',sdk:'sdk/host.mjs'})[role];
+      const script=({bridge:'mac-bridge.mjs',codex:'agent-host.mjs',sdk:'sdk/host.mjs',cli:'cli-host.mjs'})[role];
       write(program,'#!/bin/sh\ncd -P "$(dirname "$0")" || exit 1\nexec ./node ./'+script+' "$1"\n',0o755);
     }
     accessSync(join(dir,program),constants.X_OK);
@@ -147,7 +149,8 @@ async function install() {
   for(const register of registrations) register();
   console.log('설치 완료 / Installed · '+dir);
   console.log('Chrome · '+roles.map(role=>'com.floky.'+role).join(', '));
-  if(codex) console.log('Workflow Studio → Floky → 채팅 / Chat → ChatGPT로 로그인 / Sign in with ChatGPT');
+  console.log('Workflow Studio → Floky → AI 연결 / Connect AI → Claude Code · Gemini CLI');
+  if(codex) console.log('Workflow Studio → Floky → AI 연결 / Connect AI → ChatGPT로 로그인 / Sign in with ChatGPT');
   console.log('External agent settings · '+join(dir,'mcp-config.json'));
 }
 

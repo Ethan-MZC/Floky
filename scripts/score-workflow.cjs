@@ -1,8 +1,8 @@
 // Recompute the Codex batch against the exact typed snapshot exported by the sidebar.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
-require('../verification-contract.js');
-require('../workflow-model.js');
+require('../extension/verification-contract.js');
+require('../extension/workflow-model.js');
 const C=globalThis.flokyContract,V=globalThis.flokyWorkflowModel;
 const ref=require('../tests/requirements-dvt.cjs').slice(0,16);
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require(process.env.FK_PLAYWRIGHT||'playwright');
-const root=process.env.FK_EXTENSION||path.resolve(__dirname,'..');
+const root=process.env.FK_EXTENSION||path.resolve(__dirname,'../extension');
 const sample=require('./map-sample.cjs');
 const {tree,saved}=sample();
 const response=process.env.FK_MAP_RESPONSE?fs.readFileSync(process.env.FK_MAP_RESPONSE,'utf8'):
@@ -31,7 +31,7 @@ const names=JSON.parse(response).routes.sort((a,b)=>a.id-b.id).map(r=>r.situatio
     await page.evaluate(()=>{window.chrome??={};window.chrome.runtime={getURL:()=>"data:,"};});
     const html=fs.readFileSync(path.join(root,'sidepanel.html'),'utf8');
     for(const [,file] of html.matchAll(/<script src="([^"]+)"/g))
-      if(/^(review-|verification-|flow-review|lucide-icons|flow-map|diagram-review|panel-style)/.test(file))
+      if(/^(shortcuts|loading|review-|verification-|flow-review|lucide-icons|flow-map|diagram-review|panel-style)/.test(file))
         await page.addScriptTag({path:path.join(root,file)});
     // An editable or stale designer must never be opened by map analysis.
     // In read-only mode only structured comparison categories may leave it.
@@ -159,7 +159,10 @@ const names=JSON.parse(response).routes.sort((a,b)=>a.id-b.id).map(r=>r.situatio
           ui.querySelector('#fk-diagram').append(card);
         }
       }
-      const review=flokyDiagramReview(ui,{element,button,msg,readSaved:async()=>{data.reads++;return structuredClone(saved);},
+      const review=flokyDiagramReview(ui,{element,button,msg,readSaved:async()=>{
+          if(++data.reads===1)await new Promise(resolve=>data.finishRead=resolve);
+          return structuredClone(saved);
+        },
         readConditions:async(targets,signal,context,fields)=>{
           data.automatic=(data.automatic||0)+1;
           data.context=context.length;
@@ -178,7 +181,25 @@ const names=JSON.parse(response).routes.sort((a,b)=>a.id-b.id).map(r=>r.situatio
     const capture=async name=>{
       if(process.env.FK_MAP_CAPTURE)await page.screenshot({path:path.join(process.env.FK_MAP_CAPTURE,name+'.png')});
     };
+    const mark=find('.fk-review-bar [role=status] svg.fl-ribbon');
+    await mark.waitFor();
+    assert.equal(await mark.getAttribute('aria-hidden'),'true');
+    assert.equal(await mark.evaluate(n=>getComputedStyle(n).pointerEvents),'none');
+    assert(await mark.evaluate(n=>n.getAnimations({subtree:true}).length>0));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await mark.evaluate(n=>n.getAnimations({subtree:true}).length),0);
+    for(const width of [320,412]){
+      await page.setViewportSize({width,height:width===320?450:950});
+      assert(await mark.evaluate(n=>{
+        const r=n.getBoundingClientRect(),parent=n.closest('.fk-review').getBoundingClientRect();
+        return Math.abs(r.left+r.right-parent.left-parent.right)<2 && r.width<=parent.width && r.bottom<=parent.bottom;
+      }));
+    }
+    await capture('reading');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>sample.finishRead());
     await find('.fm-codex').waitFor();
+    assert.equal(await find('.fk-pulse').count(),0);
     await find('.fm-codex').evaluate(el=>el.blur());
     await capture('local');
     assert.equal(await find('.fm-privacy').isVisible(),false);
@@ -213,9 +234,15 @@ const names=JSON.parse(response).routes.sort((a,b)=>a.id-b.id).map(r=>r.situatio
     const approvalGroup=find('.fm-group').filter({has:page.locator('.fm-step-row>.fm-num').filter({hasText:/^#3$/})});
     const approvalHead=approvalGroup.locator('.fm-head');
     await approvalHead.locator('.fm-range .fm-num').last().click();
-    assert.equal(await find('.fm-group[open]').count(),0);
+    const selectedStep=find('.fm-step-row>.fm-num[aria-current=step]');
+    assert.equal(await selectedStep.count(),1);
+    assert.equal(await selectedStep.innerText(),await approvalHead.locator('.fm-range .fm-num').last().innerText());
+    assert(await selectedStep.evaluate(n=>n.matches(':focus')&&n.closest('details').open));
+    await approvalHead.click();
     await find('.fm-preview [data-arm=false]').first().locator('..').locator('.fm-num').click();
-    assert.equal(await find('[data-play=now]').count(),0);
+    assert(await selectedStep.evaluate(n=>n.matches(':focus')&&n.closest('details').open));
+    await selectedStep.evaluate(n=>n.closest('details').open=false);
+    await find('.fm-path').selectOption('0');
     assert.ok(await find('.fm-codex').isVisible());
     await page.locator('main').evaluate(host=>{host.dataset.diagramScheme=host.dataset.scheme='dark';});
     assert.ok(await find('.fm-preview button:visible').first().evaluate(node=>{
@@ -362,9 +389,11 @@ const names=JSON.parse(response).routes.sort((a,b)=>a.id-b.id).map(r=>r.situatio
     await page.evaluate(()=>sample.response='{}');
     await find('.fm-ai').click();
     await find('.fm-notice').filter({hasText:'응답'}).waitFor();
+    assert.equal(await find('.fm-notice .fk-pulse').count(),0);
     assert.deepEqual(await find('.fm-path option').allTextContents(),names);
     await page.evaluate(()=>sample.wait=true);
     await find('.fm-ai').click();
+    await find('.fm-notice .fk-pulse').waitFor();
     await page.evaluate(()=>sample.saved.steps[7].inputs[1].state='state=rejected');
     await find('.fm-refresh').click();
     assert.ok(await page.evaluate(()=>{sample.resolve('{}');return sample.signal.aborted&&sample.reads===2;}));
@@ -396,13 +425,35 @@ const names=JSON.parse(response).routes.sort((a,b)=>a.id-b.id).map(r=>r.situatio
     assert.ok(captions.some(s=>s.includes('#5 흐름 종료')));
     const deep=captions.findIndex(s=>s.includes('#40 흐름 종료'));
     assert.ok(deep>=0);
+    await page.setViewportSize({width:320,height:450});
     await find('.fm-path').selectOption(String(deep));
     await find('.fm-play').click();
     await page.waitForFunction(()=>document.querySelector('main').shadowRoot.querySelector('.fm-entry[data-play=now]')?.innerText.includes('#2'));
     await find('.fm-play').click();
     assert.ok(await find('.fm-next').isEnabled());
     await page.emulateMedia({reducedMotion:'reduce'});
-    for(let i=0;i<40&&await find('.fm-next').isEnabled();i++)await find('.fm-next').click();
+    const checkRow=async(playing=false)=>{
+      const [focused,top,bottom,number]=await selectedStep.evaluate((n,playing)=>{
+        const pane=n.closest('.fk-review'),row=n.parentNode.getBoundingClientRect();
+        return [(playing?pane.querySelector('.fm-play'):n).matches(':focus'),row.top-pane.querySelector('.fm-player').getBoundingClientRect().bottom,
+          pane.getBoundingClientRect().bottom-row.bottom,n.textContent];
+      },playing);
+      assert.ok(focused&&top>=-1&&bottom>=-1,JSON.stringify({focused,top,bottom,number}));
+    };
+    await checkRow();
+    const mod=await page.evaluate(()=>/mac/i.test(navigator.platform)?'Meta':'Control');
+    await selectedStep.press(mod+'+ArrowDown');
+    assert.equal(await selectedStep.innerText(),'#3');
+    await selectedStep.press(mod+'+ArrowUp');
+    assert.equal(await selectedStep.innerText(),'#2');
+    await selectedStep.press('Space');
+    await checkRow(true);
+    await page.keyboard.press('Space');
+    await checkRow();
+    for(let i=0;i<40&&await find('.fm-next').isEnabled();i++){
+      await selectedStep.press('ArrowDown');
+      await checkRow();
+    }
     assert.match(await find('[data-play=now]').innerText(),/#40/);
     assert.equal(await find('[data-play=done]>.fm-step-row>.fm-num').filter({hasText:/^#20$/}).count(),1);
     console.log('PASS 40-step flow, variable assignment, early exit and approval branch');

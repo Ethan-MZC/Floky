@@ -6,6 +6,7 @@
 /.env
 /.env.*
 /dist/
+/extension/dist/
 /scripts/__pycache__/
 .DS_Store
 

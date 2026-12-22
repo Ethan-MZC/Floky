@@ -40,7 +40,7 @@ assert.ok(logic.SET_FLOW_VARIABLES && Object.keys(actions).length>0);
 const license=read('sdk-core/license').trim();
 const output='/* Generated from @servicenow/sdk-core and sdk-api by mcp/sdk/review-schema.mjs\n'+license+
   '\n*/\nglobalThis.flokyReviewSchema='+JSON.stringify({version,logic,effects,actions},null,2)+';\n';
-const target=new URL('../../review-schema.js',import.meta.url);
+const target=new URL('../../extension/review-schema.js',import.meta.url);
 if(process.argv.includes('--check')) assert.equal(readFileSync(target,'utf8').replace(/\r\n/g,'\n'),output);
 else writeFileSync(target,output);
 console.log(version,Object.keys(actions).length,'core actions',Object.keys(logic).length,'logic definitions');
