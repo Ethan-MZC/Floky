@@ -1,5 +1,19 @@
 # Floky guide
 
+## Bottleneck
+
+In the Chrome sidebar, open the bar chart next to Verify. Leave the number blank and select **Analyze** to aggregate the selected period, initially 30 days. Select a count to load up to 25 matching records. Supported standard and custom record triggers show source records and runs separately. For catalog flows, **Browse a sample** reads up to 25 catalog requests and 25 runs. Use **Next batch** to extend a sample and **Inspect** to fetch up to five execution reports. A REQ, RITM or SCTASK number or a RITM or SCTASK sys_id opens a direct lookup regardless of date.
+
+From the overview, choose **Runs & versions**. Start with **Links** to see which source records ran more than once, then open **Queue**, **Step** or **Versions**. For more than 100 runs, Floky loads 25 at a time, up to 100. Use a narrower date range or isolate a snapshot for a closer look. A missing duration is excluded from timing statistics. See the [coverage and comparison guide](bottleneck-coverage.md) for the four PDI cases.
+
+Open **[Improvement priorities](bottleneck-impact.md)** to compare group residence, approval intervals and reassignment paths on the loaded records. Ranking excludes overlapping time and approval status without a matching approval record. Choose **Whole lifetime** to include earlier intervals. A reduction scenario applies only to the leading interval and offers no guarantee of a shorter request.
+
+Open **[Gaps](bottleneck-gaps.md)** to see when tasks were open, on hold, reopened or already closed while a request continued. Expand a category for record links and timestamps.
+
+Use **[Assignment](bottleneck-assignment.md)** to compare group residence and unassigned time on the same tasks. The default covers gaps past the threshold. Choose **All work** to include documented handoffs. Check each group for direct records, reconstructed history, current-value estimates and unknown periods. The two columns describe the same time. Parallel tasks count separately and their overlap is shown. The ranking stays unchanged.
+
+Choose **Show on diagram** and select a badge to see affected items, their evidence and links to ServiceNow. Overview badges count estimated long tasks out of matching tasks. Sample badges count flagged items out of observed items for each signal. Dashed marks include estimates. Task lifetime and Step runtime are separate measurements. The [usage guide](bottleneck.md) covers limits and the PDI tests.
+
 ## Tested environments
 
 Floky targets the editable Workflow Studio flow canvas on HTTPS `*.service-now.com` instances in Chrome 125 or later. The checks below cover the list of steps in an editable draft. Diagram view, read-only flows, and individual third-party spokes need separate verification.

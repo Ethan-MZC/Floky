@@ -8,6 +8,8 @@
 
 ## Install and activate
 
+In a development build, choose **Bottleneck** (the bar chart next to Verify) in the native sidebar. Enter a REQ, RITM or SCTASK number and choose **Analyze**, or leave it blank for period totals for the current Flow. Drill into a count for a bounded page of matching records. Select **Show on diagram** to trace flagged Steps to individual items. Open [Runs & versions](docs/bottleneck-coverage.md) to check repeated records, open work and changes across snapshots. Execution reports are opt-in. See the [worklist guide and PDI results](docs/bottleneck.md).
+
 1. Download the extension ZIP from the [latest release](https://github.com/Ethan-MZC/Floky/releases/latest) and extract it to a folder you can keep.
 2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`.
 3. Open a flow in Workflow Studio on your `*.service-now.com` instance. Click the Floky toolbar icon or press `Ctrl+Shift+K` on Windows or `⌘+Shift+K` on macOS.

@@ -218,8 +218,9 @@ async function readSubflow(flow,part,expected) {
           input.constant=raw;
         if(name==='values' && /^(?:state|status)=(?:approved|closed|complete|completed|failed|error|activation_wait|rolling|rejected|cancelled|aborted|blocked|manual_review|[0-9]{1,2})(?:\^EQ)?$/.test(raw))
           input.state=raw.replace(/\^EQ$/,'');
-        if(/^(?:sys_id|fork_request|fork_req)=\{\{[\w-]+\.[\w.-]+\}\}(?:\^EQ)?$/.test(raw) && refs.length===1)
-          input.equalField=raw.split('=')[0];
+        if(name==='conditions' && input.schemaFields?.length===1 && refs.length===1 &&
+           /^[a-z][a-z0-9_]{0,79}=\{\{[\w-]+\.[\w.-]+\}\}(?:\^EQ)?$/.test(raw))
+          input.equalField=input.schemaFields[0];
         if(name==='log_message' && /\bcanary\b/i.test(raw))input.canary=true;
         if(name==='condition' && context==='logic' && refs.length && refs.length<=8 &&
             /^\{\{[\w-]+\.[\w.-]+\}\}(?:!=|=)(?:true|false|approved|0)(?:\^(?:\{\{[\w-]+\.[\w.-]+\}\}(?:!=|=)(?:true|false|approved|0)))*(?:\^EQ)?$/.test(raw))

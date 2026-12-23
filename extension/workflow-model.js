@@ -5,6 +5,9 @@ globalThis.flokyWorkflowModel=(()=>{
   const value=(s,k)=>field(s,k)?.value;
   const direct=(s,k)=>{const f=field(s,k);return f?.direct&&f.refs.length===1?f.refs[0]:null;};
   const is=(ref,from,...names)=>ref && ref.from===from && names.includes(ref.output);
+  // Bind by the data pill path. Ambiguous or indirect inputs cannot prove identity.
+  const directRefs=s=>s.inputs.filter(i=>i.direct&&!i.missing&&i.refs.length===1).map(i=>i.refs[0]);
+  const alias=r=>r.from==='forEach'&&/^[a-zA-Z_]\w{0,79}\.sys_id$/.test(r.output);
   const branches=new Set(['IF','ELSEIF','ELSE']);
   const localFacts=new Set(['second','completed','canary','preFailed','executionFailed','executedOK','postFailed','clusterFailed']);
   const status=(fail,unknown)=>fail?'FAIL':unknown?'INCONCLUSIVE':'PASS';
@@ -43,36 +46,46 @@ globalThis.flokyWorkflowModel=(()=>{
       });
     }
     const request=s=>value(s,'table_name')===p.table||value(s,'table')===p.table;
-    const requests=new Set(nodes.filter(s=>s.effect==='lookup'&&request(s)&&field(s,'conditions')?.eq==='sys_id'&&
-      is(field(s,'conditions').refs[0],'trigger','current','current.sys_id')&&!s.partial).map(s=>s.n));
-    const linked=ref=>ref && requests.has(ref.from)&&['Record','Record.sys_id'].includes(ref.output);
+    const equality=s=>{
+      const fields=s?.inputs.filter(i=>i.key==='conditions')||[];
+      const f=fields[0];
+      return fields.length===1&&!s.partial&&f.refs.length===1&&!f.missing&&
+        typeof f.eq==='string'&&/^[a-z][a-z0-9_]{0,79}$/.test(f.eq)?f:null;
+    };
+    const current=ref=>is(ref,'trigger','current','current.sys_id');
+    const requests=new Set(nodes.filter(s=>s.effect==='lookup'&&request(s)&&
+      equality(s)?.eq==='sys_id'&&current(equality(s).refs[0])).map(s=>s.n));
+    const linked=(ref,n)=>current(ref)||ref&&ref.from<n&&requests.has(ref.from)&&['Record','Record.sys_id'].includes(ref.output);
     const list=by.get(direct(loop,'items')?.from);
     const boundList=list?.effect==='lookup' && direct(loop,'items')?.output==='Records' && list.n<loop.n;
-    const listFilter=field(list,'conditions');
-    const matching=boundList && !list.partial && ['fork_request','fork_req'].includes(listFilter?.eq) &&
-      linked(listFilter.refs[0]) && value(list,'table') && value(list,'table')!==p.table;
+    const listFilter=equality(list);
+    // This establishes a direct filter on the trigger ID, not a dictionary relationship.
+    const matching=boundList && listFilter && !listFilter.eq.startsWith('sys_') &&
+      linked(listFilter.refs[0],list.n) && value(list,'table') && value(list,'table')!==p.table;
     for(const s of nodes){
+      const refs=directRefs(s),items=refs.filter(r=>is(r,s.inside,'item.sys_id','item')||alias(r));
       const op=value(s,'operation'),gate=value(s,'gate_type'),ref=direct(s,'record');
       if(s.effect==='lookup')s.role=requests.has(s.n)?'lookupSame':s===list?'listWork':'lookup';
       else if(s.effect==='update'){
-        if(request(s)&&(linked(ref)||is(ref,'trigger','current','current.sys_id')))s.role='requestUpdate';
+        if(request(s)&&linked(ref,s.n))s.role='requestUpdate';
         else if(boundList && s.inside && value(s,'table_name')===value(list,'table') &&
             is(ref,loop.n,'item','item.sys_id') && ['state=completed','state=complete'].includes(value(s,'values')))s.role='completeNode';
         else {s.unknownUpdate=request(s)||!value(s,'table_name')&&!value(s,'table');limits.add('update #'+s.n);}
-      } else if(s.effect==='approval'&&linked(ref)&&request(s))s.role='approval';
+      } else if(s.effect==='approval'&&linked(ref,s.n)&&request(s))s.role='approval';
       else if(s.effect==='log')s.role='log';
       else if(['acquire','release'].includes(op)&&field(s,'lock_sys_id')&&s.def&&s.kind==='action')s.role=op;
       else if(s.kind==='subflow'&&s.outputs.has('all_compatible'))s.role='compatibility';
       else if(s.kind==='subflow'&&s.outputs.has('verification_passed'))s.role='verify';
       else if(s.inside&&s.kind==='subflow'&&s.outputs.has('gate_passed')&&['pre_node','post_node'].includes(gate))
         s.role=gate==='pre_node'?'preGate':'postGate';
-      else if(s.inside&&s.kind==='subflow'&&s.outputs.has('success')&&field(s,'node_work_sys_id'))s.role='executeNode';
+      else if(s.inside&&s.kind==='subflow'&&s.outputs.has('success')&&items.length&&
+        (field(s,'lock_sys_id')||refs.some(r=>linked(r,s.n))))s.role='executeNode';
       else if(s.inside&&s.kind==='action'&&s.outputs.has('passed')&&['cluster','cluster_level'].includes(gate))s.role='clusterGate';
-      if(['preGate','postGate','executeNode'].includes(s.role)&&!is(direct(s,'node_work_sys_id'),s.inside,'item.sys_id','item')){
-        s.unbound=true;limits.add('node_work_sys_id #'+s.n);
+      if(['preGate','postGate','executeNode'].includes(s.role)&&(items.length!==1||alias(items[0]))){
+        s.unbound=true;limits.add('item binding #'+s.n);
       }
       if(['acquire','release','compatibility','verify','preGate','postGate','executeNode','clusterGate'].includes(s.role)
-        && !linked(direct(s,'fork_request_sys_id'))){s.badRequest=true;limits.add('fork_request_sys_id #'+s.n);}
+        && refs.filter(r=>linked(r,s.n)).length!==1){s.badRequest=true;limits.add('request binding #'+s.n);}
       if(s.partial)limits.add('partial #'+s.n);
       if(s.role)bindings.push({step:s.n,role:s.role});
     }
@@ -83,6 +96,8 @@ globalThis.flokyWorkflowModel=(()=>{
     const {root,by,nodes,loop,list,matching,boundList,limits,bindings}=bind(p);
     const traces=[],queue=[[]];
     const maxResults=field(list,'max_results')?.limit??null;
+    const checksCanary=!!loop&&nodes.some(s=>!s.unknown&&s.checks?.some(c=>
+      c.from===loop.n&&c.output==='item.is_canary'));
     const bound=maxResults>0?Math.min(maxResults,maxItems):maxItems;
     let visits=0,unknown=0;
     function run(seed){
@@ -96,7 +111,8 @@ globalThis.flokyWorkflowModel=(()=>{
       const add=(name,n,extra={})=>events.push({name,n,index,...extra});
       const signal=name=>(index?items[index-1]:facts).add(name);
       const test=c=>{
-        const x=c.from==='variable'?failed:c.output==='item.is_canary'?items[index-1]?.has('canary'):out.get(key(c.from,c.output));
+        const x=c.from==='variable'?failed:c.from===loop?.n&&c.output==='item.is_canary'?
+          items[index-1]?.has('canary'):out.get(key(c.from,c.output));
         if(x===undefined)throw Error('unknown');
         return c.op.startsWith('!=')?String(x)!==c.op.slice(2):String(x)===c.op.slice(1);
       };
@@ -132,7 +148,7 @@ globalThis.flokyWorkflowModel=(()=>{
               index=j;visited++;
               const item=new Set();items.push(item);
               if(j===2)item.add('second');
-              if(choose(2))item.add('canary');
+              if(checksCanary&&choose(2))item.add('canary');
               const result=block(s.children);
               index=0;
               if(result==='end')return result;
@@ -186,7 +202,7 @@ globalThis.flokyWorkflowModel=(()=>{
           }
           if(role==='executeNode'){
             const lock=direct(s,'lock_sys_id');
-            if(!lock || lock.output!=='lock_sys_id'||locks.get(lock.from)!=='held')uncertain.add('lock');
+            if((lock||locks.size) && (!lock || lock.output!=='lock_sys_id'||locks.get(lock.from)!=='held'))uncertain.add('lock');
           }
           const gate={preGate:['gate_passed','preFailed'],executeNode:['success','executionFailed'],
             postGate:['gate_passed','postFailed'],clusterGate:['passed','clusterFailed']}[role];
@@ -307,8 +323,10 @@ globalThis.flokyWorkflowModel=(()=>{
     const copy=structuredClone(source),by=new Map(copy.steps.map(s=>[s.n,s]));
     let changed=false;
     for(const s of copy.steps){
-      const ref=direct(s,'node_work_sys_id');
-      if(s.kind!=='subflow'||ref?.from!=='forEach'||ref.output!=='nodeItem.sys_id')continue;
+      if(s.kind!=='subflow')continue;
+      const candidates=directRefs(s).filter(r=>alias(r)||is(r,loops[0].n,'item','item.sys_id'));
+      if(candidates.length!==1||!alias(candidates[0]))continue;
+      const ref=candidates[0];
       let parent=by.get(s.parent);
       for(let n=0;parent&&parent.n!==loops[0].n&&n<copy.steps.length;n++)parent=by.get(parent.parent);
       if(parent?.n!==loops[0].n)continue;

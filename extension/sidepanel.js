@@ -11,7 +11,7 @@ style.textContent=globalThis.flokyPanelStyle+`
 `;
 ui.append(style);
 globalThis.flokyVerificationWorker='verification-worker.js';
-for(const href of ['diagram.css','sidebar-workspace.css','flow-map.css']) {
+for(const href of ['diagram.css','sidebar-workspace.css','flow-map.css','bottleneck.css']) {
   const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href=href;ui.append(sheet);
 }
 const content=document.createElement('div');
@@ -329,6 +329,7 @@ async function refreshSaved(from,user){
 const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
   dispatchEdit,
   request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel);
+const bottleneck=globalThis.flokyBottleneckPanel(ui,content,tabId,workspace.updateReviewButton);
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
   trace:()=>viewport.trace(),
@@ -502,6 +503,7 @@ async function connect() {
     }
     render(content,content.firstChild,message.section,message.acknowledged);
     workspace.bind(flowUrl,message.title);
+    bottleneck.bind(boundDocument,flowUrl,message.title);
     const showDiagram=!!ui.querySelector('#fk-diagram:not([hidden])');
     if(first && restoreDiagram && !showDiagram) requestDiagram();
     else restoreDiagram=showDiagram;
@@ -573,6 +575,7 @@ async function connect() {
     lastPane=pane;
     lastStep=current?.id;lastReveal=message.reveal;
     workspace.refresh(message.selectionVersion,!!message.graph || message.cards.length>0 || !showDiagram);
+    bottleneck.sync(message.reviewStructure,showDiagram);
     if(message.readRequest) {
       const pane=ui.getElementById('fk-diagram');
       if(pane) pane.flokyStructure=message.structure;
@@ -609,6 +612,7 @@ function waiting() {
   lastStep=null;lastReveal=undefined;panelGraph=null;armedStep=null;fieldOrigin=null;resumeReview=false;flowUrl='';boundDocument=null;
   adminPanel.invalidate();
   workspace.bind('', '');
+  bottleneck.bind(null,'','');
   resumeHint.hidden=true;
   workspace.toolbar();
   if(!content.querySelector('.fk-empty-state'))workspace.empty(true);
@@ -841,7 +845,7 @@ ui.addEventListener('keydown',event=>{
   port?.postMessage({type:'key',control:event.target.flokyControl,key:event.key,flowUrl,review,
     studio:event.key==='Enter' && (explicit || review)});
 });
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retry);port?.disconnect();});
+window.addEventListener('pagehide',()=>{bottleneck.close();stopped=true;clearTimeout(retry);port?.disconnect();});
 window.addEventListener('keydown',event=>{
   const diagram=ui.getElementById('diagram');
   if(diagram && !diagram.hidden && globalThis.flowKeysShortcuts.isDiagram(event)) {

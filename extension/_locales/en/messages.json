@@ -107,7 +107,7 @@
   "helpStudio": { "message": "Switch from the sidebar to Studio editing" },
   "returnSidebar": { "message": "$1 to return to the sidebar" },
   "helpNumbered": { "message": "Jump between numbered steps" },
-  "workflowAssume": { "message": "If forEach.nodeItem refers to the current item, the conditional verdict is $1" },
+  "workflowAssume": { "message": "If the loop variable refers to the current item, the conditional verdict is $1" },
   "workflowLimit": { "message": "Query limit $1. Actual record coverage is unknown." },
   "workflowPreview": { "message": "Custom table · Review outputs and ordering. Open the check to confirm." },
   "workflowRange": { "message": "Saved definition · $1 simulated traces · 0–$2 items · $3 unresolved" },

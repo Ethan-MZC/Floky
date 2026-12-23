@@ -99,7 +99,7 @@ jobs:
       - name: Test release tooling and the flow reader
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
-          node --test tests/core.test.cjs tests/core-script.test.cjs tests/flow-context.test.cjs tests/local-engine.test.cjs tests/flow-review.test.cjs tests/ai-provider.test.cjs tests/verification.test.cjs tests/workflow-model.test.cjs tests/flow-map.test.cjs
+          node --test tests/core.test.cjs tests/core-script.test.cjs tests/flow-context.test.cjs tests/local-engine.test.cjs tests/flow-review.test.cjs tests/ai-provider.test.cjs tests/verification.test.cjs tests/workflow-model.test.cjs tests/flow-map.test.cjs tests/bottleneck-*.test.cjs tests/catalog-run-poc.test.cjs
       - name: Package only extension files
         id: build
         env:
