@@ -2,6 +2,8 @@
 
 ## Bottleneck
 
+Only an active ServiceNow `admin` can use Bottleneck. Opening the panel checks the current session and role on the active instance. Each analysis checks them again before reading records and before displaying the result. If the check fails, the panel clears its results. Sign in with an authorized account and choose **Check access again**. Diagram and Verify remain available under their own access rules.
+
 In the Chrome sidebar, open the bar chart next to Verify. Leave the number blank and select **Analyze** to aggregate the selected period, initially 30 days. Select a count to load up to 25 matching records. Supported standard and custom record triggers show source records and runs separately. For catalog flows, **Browse a sample** reads up to 25 catalog requests and 25 runs. Use **Next batch** to extend a sample and **Inspect** to fetch up to five execution reports. A REQ, RITM or SCTASK number or a RITM or SCTASK sys_id opens a direct lookup regardless of date.
 
 From the overview, choose **Runs & versions**. Start with **Links** to see which source records ran more than once, then open **Queue**, **Step** or **Versions**. For more than 100 runs, Floky loads 25 at a time, up to 100. Use a narrower date range or isolate a snapshot for a closer look. A missing duration is excluded from timing statistics. See the [coverage and comparison guide](bottleneck-coverage.md) for the four PDI cases.

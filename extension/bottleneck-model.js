@@ -217,6 +217,9 @@ globalThis.flokyBottleneckModel=(()=>{
           metrics:conflict?[]:metrics,metricConflict:!!metrics.length&&!!conflict,
           groupPresent:id(row.assignment_group),valid:until!=null&&span(start,until)!=null&&!reopened&&
           state!=='cancelled'&&!invalid.has('state')},
+        clocks:measured.map(s=>({definition:id(s.sla)?s.sla:null,name:s['sla.name'],stage:s.stage,breached:s.has_breached==='true',
+          elapsed:stamp(s.business_duration),pause:stamp(s.business_pause_duration),left:stamp(s.business_time_left),
+          updated:stamp(s.sys_updated_on)})),
         breaches,measured:measured.length,imminent:active&&imminent,paused:rows.filter(s=>s.stage==='paused').length};
     }
     const groups=new Map();

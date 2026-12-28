@@ -12,7 +12,7 @@ globalThis.flokyStepBottlenecks=(()=>{
     if(x?.version&&y?.version&&(x.version!==y.version||x.master!==y.master||x.updated!==y.updated||
         JSON.stringify(x.steps)!==JSON.stringify(y.steps)))throw Error('stale');
     const links={...(x?.version?x:y),different:(x?.different||0)+(y?.different||0)};
-    for(const k of ['confirmed','catalogOnly','uncertain','facts','queue','skipped'])
+    for(const k of ['confirmed','catalogOnly','uncertain','facts','queue','skipped','runs'])
       links[k]=[...x?.[k]||[],...y?.[k]||[]];
     const requests=[...mapBy([...a.requests,...b.requests],'sys_id').values()];
     // Observations from separate pages retain their own cutoffs, so live

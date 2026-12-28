@@ -4,7 +4,7 @@ const {catalogStates}=require('../extension/bottleneck-model');
 test('Runtime analysis does not embed the demo schema, Flow names, instance URLs or literal record IDs',()=>{
   const fs=require('node:fs'),path=require('node:path');
   const files=['bottleneck-reader.js','bottleneck-panel.js','bottleneck-model.js','bottleneck-steps.js','bottleneck-explorer.js','bottleneck-impact.js','bottleneck-assignment.js',
-    'verification-contract.js','workflow-model.js','subflow-reader.js','_locales/ko/messages.json','_locales/en/messages.json'];
+    'bottleneck-recurrence.js','bottleneck-patterns.js','verification-contract.js','workflow-model.js','subflow-reader.js','_locales/ko/messages.json','_locales/en/messages.json'];
   for(const file of files){
     const source=fs.readFileSync(path.join(__dirname,'../extension',file),'utf8');
     assert.doesNotMatch(source,/Ethereum|\bDVT\b|fork_req|node_work_sys_id|FLK-FORK-|forEach\.nodeItem|post-fork|dev\d+\.service-now\.com|\b[a-f\d]{32}\b/i,file);
@@ -28,11 +28,15 @@ function fixture(origin='https://dev123.service-now.com'){
     sys_audit:[{sys_id:id(20),fieldname:'assigned_to',tablename:'sc_task',documentkey:id(12),oldvalue:'',newvalue:id(45)}],
     sys_dictionary:[],sys_dictionary_override:[],metric_instance:[],task_sla:[],sys_user_group:[{sys_id:id(60),name:'Support'}]
   };
-  const setup={rows,calls,window};
+  const setup={rows,calls,window,auth:[],session:{user_sys_id:id(45)},roles:[{user:id(45),'role.name':'admin',state:'active'}]};
   const fetch=async(raw,opts)=>{
     const u=new URL(raw),table=u.pathname.split('/').at(-1),query=u.searchParams.get('sysparm_query');
     assert.equal(opts.method,'GET'); assert.equal(u.origin,origin);
     assert.equal(opts.cache,'no-store');assert.equal(opts.redirect,'error');
+    if(table==='current_user'||table==='sys_user_has_role'){
+      setup.auth.push(u);
+      return setup.accessResponse?.(table)||Response.json({result:table==='current_user'?setup.session:setup.roles});
+    }
     calls.push({table,query,offset:u.searchParams.get('sysparm_offset'),limit:u.searchParams.get('sysparm_limit')});
     if(u.pathname.includes('/processflow/'))return Response.json({result:setup.report});
     const match=query.match(/^(number=|request_itemIN|sys_idIN)([^ ^]+)/);
@@ -48,6 +52,57 @@ function fixture(origin='https://dev123.service-now.com'){
     {taskDone:catalogStates().task.done,...options});
   return setup;
 }
+test('Admin access uses the current session and an exact role row, even without g_user',async()=>{
+  const f=fixture('https://example.service-now.com');
+  delete f.window.g_user;
+  assert.deepEqual({...await f.run('',{accessOnly:true})},{admin:true,calls:2});
+  assert.equal(f.calls.length,0);
+  assert.deepEqual(f.auth.map(u=>u.pathname),['/api/now/ui/user/current_user','/api/now/table/sys_user_has_role']);
+  assert.equal(f.auth[1].searchParams.get('sysparm_query'),'user='+id(45)+'^role.name=admin^state=active');
+  assert.equal(f.auth[1].searchParams.get('sysparm_fields'),'user,role.name,state');
+  assert.equal(f.auth[1].searchParams.get('sysparm_limit'),'1');
+});
+test('Non-admin reads stop before any business query, including direct, drill-down and report paths',async()=>{
+  const f=fixture();
+  f.window.g_user.hasRole=()=>true;
+  f.roles=[{user:id(45),'role.name':'flow_admin',state:'active'}];
+  for(const input of ['REQ0001000','RITM0001000','SCTASK0001000',id(3),'FLKBN0000000001',''])
+    assert.equal((await f.run(input,{admin:true})).error,'admin');
+  for(const key of ['overview','target','history','measure','inspect','source','accessOnly']){
+    const denied=await f.run('',{[key]:true});
+    assert.deepEqual({...denied},{error:'admin',stage:'admin',calls:2});
+  }
+  assert.equal(f.calls.length,0);
+});
+test('Missing, mismatched or unverifiable admin access fails closed',async()=>{
+  const f=fixture();
+  const admin=f.roles[0];
+  for(const roles of [[],null,{},[{user:id(45)}],[{...admin,user:id(44)}],[{...admin,state:'inactive'}],[{...admin,state:null}]]){
+    f.roles=roles;
+    assert.equal((await f.run()).error,'admin');
+  }
+  f.roles=[admin];
+  f.window.g_user.hasRole=()=>false;
+  assert.equal((await f.run()).error,'admin');
+  f.accessResponse=t=>t==='sys_user_has_role'?new Response(null,{status:403}):null;
+  assert.deepEqual({...await f.run()},{error:'http403',stage:'admin',calls:2});
+  f.session={};
+  assert.equal((await f.run()).error,'session');
+  f.session.user_sys_id=id(44);
+  assert.equal((await f.run()).error,'stale');
+  assert.equal(f.calls.length,0);
+});
+test('Recheck before release discards business data on role loss or session switch',async()=>{
+  for(const change of ['role','user']){
+    const f=fixture();delete f.window.g_user;
+    f.respond=()=>{if(change==='role')f.roles=[];else f.session.user_sys_id=id(44);};
+    const result=await f.run();
+    assert.ok(f.calls.length);
+    assert.equal(result.error,change==='role'?'admin':'stale');
+    assert.deepEqual(Object.keys(result).sort(),['calls','error','stage']);
+    assert.equal(f.auth.length,change==='role'?4:3);
+  }
+});
 test('Flow combines current catalog and past contexts without per-request execution queries',async()=>{
   const f=fixture(),r=await f.run();
   assert.equal(r.error,undefined);assert.equal(r.items.length,2);assert.equal(r.tasks.length,2);
@@ -160,7 +215,7 @@ test('Full output vs Basic timing vs Off fallback, crossed parents and unzoned d
     const d=await f.run('',{inspect:r.links});
     assert.equal(d.facts[0].task,level==='FULL'?id(13):null);
     assert.equal(d.facts[0].ms,360000);
-    assert.ok(d.calls<=6);
+    assert.ok(d.calls<=6+4); // Six report reads plus two identity / role checks.
     assert.doesNotMatch(JSON.stringify(d),/operationsInput|operationsOutput/);
     f.entry.operationsCore.startTime='2026-01-02 00:00:00';
     if(level==='FULL')f.entry.operationsOutput.data['Catalog Task'].value.sys_id.value=id(12);
@@ -211,7 +266,7 @@ function aggregateFixture(origin){
   f.stats=(table,q,group)=>{
     if(table==='sys_flow_context')return [{flow,source_table:'sc_req_item',state:'COMPLETE',n:2}];
     if(table==='sc_req_item')return [{'flow_context.flow':flow,active:'true',approval:'requested',n:2}];
-    const row={'request_item.flow_context.flow':flow,assignment_group:'',short_description:'Access request',active:'false'};
+    const row={'request_item.flow_context.flow':flow,assignment_group:'',short_description:'Access request',active:'false',request_item:id(2)};
     if(group.includes('closed_at'))return [464,438,174,35].map(seconds=>({...row,sys_created_on:'2026-01-01 00:00:00',
       closed_at:new Date(Date.UTC(2026,0,1,0,0,seconds)).toISOString().slice(0,19).replace('T',' '),n:1}));
     return [{...row,n:4}];
@@ -225,6 +280,101 @@ function aggregateFixture(origin){
   };
   return f;
 }
+test('Recurring delays count distinct affected items, including an item with both aged and completed tasks',async()=>{
+  const f=aggregateFixture(),stats=f.stats;
+  f.stats=(table,q,keys)=>{
+    if(table!=='sc_task')return stats(table,q,keys);
+    const base=stats(table,q,keys)[0];
+    const rows=[{...base,active:'true',request_item:id(2),n:2},{...base,request_item:id(2),n:1},
+      {...base,request_item:id(3),n:1}].filter(r=>q.includes('^active=')?q.includes('^active='+r.active):true);
+    if(keys.includes('request_item'))return rows;
+    return rows.filter((r,i)=>i===rows.findIndex(x=>r.active===x.active)).map(r=>({...r,n:2}));
+  };
+  const {summary:s}=await f.run('',{overview:'run',minutes:60});
+  for(const row of [s.groups[0],s.steps[0]]){
+    assert.equal(row.delayedItems,2);
+    assert.equal(row.agedTasks+row.slowTasks,4);
+  }
+  assert.doesNotMatch(JSON.stringify(s),new RegExp(id(2)+'|'+id(3)));
+  assert.ok(f.calls.every(c=>!['sys_audit','task_sla'].includes(c.table)));
+});
+test('Inconsistent aggregate evidence never claims repetition or removes the baseline totals',async()=>{
+  const f=aggregateFixture(),stats=f.stats;
+  f.stats=(table,q,keys)=>keys.includes('request_item')?[]:stats(table,q,keys);
+  const r=await f.run('',{overview:'run',minutes:5});
+  assert.ok(r.notices.includes('repeat-partial'));
+  assert.equal(r.summary.groups[0].slowTasks,2);
+  assert.equal(r.summary.groups[0].delayedItems,undefined);
+});
+test('Large cohorts stay on low-cardinality server totals without fetching individual IDs',async()=>{
+  const f=aggregateFixture(),stats=f.stats;
+  f.stats=(table,q,keys)=>{
+    assert.equal(keys.includes('request_item'),false);
+    return stats(table,q,keys).map(r=>({...r,n:5000}));
+  };
+  const {summary:s}=await f.run('',{overview:'run',minutes:60});
+  assert.equal(s.groups[0].slowTasks,5000);
+  assert.equal(s.groups[0].delayedItems,undefined);
+});
+test('Saved wait settings survive Off and dynamic titles, but conflicting and dynamic inputs are not literals',async()=>{
+  for(const [first,second,want] of [[true,'true',true],['false',false,false],['0','1',null],
+      ['${script}','${script}',null],[{value:true,scriptActive:true},true,null],[true,{value:true,variable:'pill'},null]]){
+    const f=flowFixture('OFF');
+    for(const [i,row] of f.rows.sys_hub_action_instance_v2.entries()){
+      const value=[first,second][i];
+      row.values=JSON.stringify([{name:'ah_short_description',value:'${private}'},
+        {name:'ah_wait',...typeof value==='object'?value:{value}}]);
+    }
+    const r=await f.run();
+    assert.equal(r.links.steps[0].wait,want);assert.equal(r.links.runs[0].reporting,'OFF');
+    assert.equal(r.links.queue.length,0);assert.equal(r.links.facts.length,0);
+    assert.doesNotMatch(JSON.stringify(r),/private|scriptActive|ah_wait/);
+  }
+});
+test('Zero-count design overview uses saved-only definitions without creating links, hints or reports',async()=>{
+  const f=aggregateFixture();f.stats=()=>[];
+  const flow=f.rows.sys_hub_flow[0];
+  flow.master_snapshot='';flow.latest_snapshot='';
+  f.rows.sys_hub_action_instance_v2=f.rows.sys_hub_action_instance_v2.slice(0,1);
+  f.rows.sys_hub_flow_logic_instance_v2=[{flow:id(99),sys_id:id(51),logic_definition:id(98),parent_ui_id:'',ui_id:'loop',order:'2'}];
+  const r=await f.run('',{overview:'run',design:true,logic:{FOR_EACH:id(98)}});
+  assert.equal(r.summary.design.savedOnly,true);assert.equal(r.summary.design.version,null);
+  assert.equal(r.summary.design.steps[1].logic,'FOR_EACH');
+  assert.equal(r.summary.steps.length,0);assert.doesNotMatch(JSON.stringify(r),/Access request/);
+  assert.equal(f.calls.filter(c=>c.table==='sys_hub_flow').length,1);
+  const sample=await f.run();
+  assert.equal(sample.links.facts.length,0);assert.equal(sample.links.queue.length,0);
+});
+test('HTTP 404 is not labelled as a permission failure and partial definitions stay visible',async()=>{
+  const f=flowFixture();
+  f.respond=table=>table==='sys_audit'?new Response('',{status:404}):null;
+  f.rows.sys_hub_action_instance_v2[0].order='3';
+  const r=await f.run();
+  assert.ok(r.notices.includes('audit-missing'));assert.ok(!r.notices.includes('audit-denied'));
+  assert.ok(r.notices.includes('definition-partial'));assert.equal(r.links.steps.length,0);
+});
+test('Wait types come from shared operation metadata, not an action name or a fixed Flow ID',async()=>{
+  const {operations,dependencies}=require('../extension/bottleneck-evidence');
+  const f=flowFixture('OFF');
+  for(const action of f.rows.sys_hub_action_instance_v2)action['action_type_parent.internal_name']='wait_for_condition';
+  const r=await f.run('',{operations});
+  assert.equal(dependencies(r.links.steps)[0].type,'condition');
+  f.rows.sys_hub_action_instance_v2[0]['action_type_parent.internal_name']='different';
+  const bad=await f.run('',{operations});
+  assert.equal(dependencies(bad.links.steps)[0].type,'other');
+});
+test('Basic waiting requires both context and action. NOT_READY and iterations are not observations',async()=>{
+  const f=flowFixture();
+  f.rows.sys_flow_context[0].state=f.report.flowContext.state='WAITING';
+  const r=await f.run();
+  const run=()=>f.run('',{inspect:r.links});
+  f.entry.operationsCore.state='NOT_READY';assert.equal((await run()).facts.length,0);
+  f.entry.operationsCore.state='WAITING';
+  const result=await run();
+  assert.equal(result.facts[0].waiting,true);assert.equal(result.facts[0].ms,null);
+  f.report.flowReport.iterationOperationsReports={iteration:{}};
+  const skip=await run();assert.ok(skip.notices.includes('report-iteration'));assert.equal(skip.facts.length,0);
+});
 test('Aggregate counts from real PDI intervals match both long tasks without a minute date operator',async()=>{
   const f=aggregateFixture(),r=await f.run('',{overview:'run',minutes:5});
   const s=r.summary;
@@ -232,8 +382,48 @@ test('Aggregate counts from real PDI intervals match both long tasks without a m
   assert.equal(s.steps[0].slowTasks,2);
   assert.ok(f.calls.filter(c=>c.query.includes('short_descriptionIN')).every(c=>c.query.includes('flow_context.snapshot='+id(49))));
   assert.equal(s.groups[0].slowTasks,2);
+  assert.equal(s.groups[0].delayedItems,1);
+  assert.equal(s.steps[0].delayedItems,1);
   assert.ok(f.calls.every(c=>!c.query.includes('@minute')&&!['sys_audit','task_sla'].includes(c.table)));
   assert.doesNotMatch(JSON.stringify(r),/Access request|2026-01-01|short_description/);
+});
+test('Two catalog steps keep the same three delayed parents as the blocking tasks close, without execution details',async()=>{
+  // Measured durations in seconds. The two tasks of each request start together.
+  const pairs=[[77,96],[44,85],[68,6669],[63,6663],[41,6625]];
+  const names=['Initial check','Provision access'];
+  const f=aggregateFixture(),base=f.stats;
+  f.report=undefined;
+  f.rows.sys_hub_action_instance_v2=f.rows.sys_hub_action_instance_v2.flatMap((action,i)=>
+    names.map((name,j)=>({...action,sys_id:id(72+i+2*j),ui_id:'step-'+j,order:String(j+1),
+      values:JSON.stringify([{name:'ah_short_description',value:name},{name:'ah_table_name',value:'sc_task'},
+        {name:'ah_fields',value:''},{name:'ah_wait',value:j===1}])})));
+  const stamp=seconds=>new Date(Date.UTC(2026,0,1,0,0,seconds)).toISOString().slice(0,19).replace('T',' ');
+  for(const [open,minutes,delayed] of [[3,5,3],[2,5,3],[0,5,3],[0,60,3],[0,1440,0]]){
+    f.stats=(table,q,keys)=>{
+      if(table==='sys_flow_context')return [{state:'COMPLETE',n:pairs.length-open},{state:'WAITING',n:open}]
+        .filter(r=>r.n).map(r=>({...r,flow:id(99),source_table:'sc_req_item'}));
+      if(table==='sc_req_item')return [{...base(table,q,keys)[0],n:pairs.length}];
+      const hours=q.match(/@hour@before@(\d+)/);
+      const buckets=new Map();
+      pairs.forEach((pair,i)=>pair.forEach((duration,j)=>{
+        const active=String(j===1&&i>=pairs.length-open);
+        if(q.includes('^active=')&&!q.includes('^active='+active)||hours&&duration<=3600*Number(hours[1]))return;
+        const row={'request_item.flow_context.flow':id(99),active,assignment_group:'',short_description:names[j],
+          request_item:id(100+i),sys_created_on:stamp(i*60),closed_at:active==='true'?'':stamp(i*60+duration)};
+        const key=JSON.stringify(keys.map(k=>row[k]));
+        buckets.set(key,{...row,n:(buckets.get(key)?.n||0)+1});
+      }));
+      return [...buckets.values()];
+    };
+    const {summary:s}=await f.run('',{overview:'run',minutes});
+    assert.deepEqual([s.runs,s.waiting,s.items,s.tasks,s.openTasks],[5,open,5,10,open]);
+    const metrics=row=>[row.order,row.wait,row.tasks,row.agedTasks,row.slowTasks,row.delayedItems??0];
+    assert.deepEqual(metrics(s.steps.find(r=>r.order===1)),[1,false,5,0,0,0]);
+    assert.deepEqual(metrics(s.steps.find(r=>r.order===2)),[2,true,5,open,delayed-open,delayed]);
+    if(delayed)assert.equal(s.steps[0].order,2);
+    assert.equal(s.groups[0].delayedItems??0,delayed);
+  }
+  assert.ok(f.calls.every(c=>!['sys_audit','task_sla'].includes(c.table)&&!/^\w{32}$/.test(c.table)));
 });
 test('Catalog aggregate and detail use the same validated task completion state',async()=>{
   const f=aggregateFixture(),taskDone='90';
@@ -355,6 +545,16 @@ function recordFixture(table){
   f.stats=(name,q,g)=>name===table?[{state:'1',n:1}]:[{flow,source_table:table,snapshot:id(49),state:'COMPLETE',n:1}];
   return f;
 }
+test('Unsupported sources use a design-only overview and never substitute catalog totals',async()=>{
+  const f=recordFixture('unlisted_table');
+  const r=await f.run('',{overview:'run',design:true});
+  assert.equal(r.summary.cohort,'design');assert.equal(r.summary.runs,1);
+  assert.equal(r.summary.items,undefined);assert.ok(r.notices.includes('source-unsupported'));
+  assert.equal(r.summary.design.steps.length,1);
+  assert.ok(!f.calls.some(c=>['sc_task','sc_req_item','unlisted_table'].includes(c.table)));
+  const p=await f.run('',{source:{table:'unlisted_table',run:false}});
+  assert.equal(p.error,'scope');
+});
 test('Saved standard and custom triggers share scope checks, Basic clocks and verified record links',async()=>{
   for(const table of ['incident','change_request','change_task','problem','problem_task','u_service','x_demo_order']){
     const f=recordFixture(table);

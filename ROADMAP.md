@@ -2,6 +2,10 @@
 
 ## 다음 방향 · 업무 병목 분석
 
+- [x] **Bottleneck 관리자 전용** · 현재 인스턴스에서 활성 `admin` 역할이 확인된 세션에만 병목 분석을 제공한다. [도입 전 권한별 실험](docs/bottleneck-pdi-permissions.md)과 [개발 인수인계](docs/bottleneck-handoff.md)를 참고한다.
+- [x] **[Flow 대기 의존 관계 및 분석 가능 범위 진단](docs/bottleneck-waits.md)** · 완료 대기 설정, 분기와 호출 경로, 조회분별 근거를 Diagram과 연결했다. 7개 PDI Flow와 Off 일반 실행 10건을 확인했다.
+- [ ] **실제 대기와 해제 검증** · 관리자 전용 정책을 PDI에서 재확인하고, 진행 중인 Basic 실행에서 Step 시각과 연결된 Task의 겹침, 병렬 합류를 대조한다.
+
 사내 피드백에서 나온 첫 질문은 **“지금 어떤 요청이 어디서 기다리고 있고, 같은 지연이 어느 Flow 단계에서 반복되는가?”**다. Service Catalog를 첫 대상으로 삼아 기존 Chrome 확장과 사용자 권한으로 확인할 수 있는 범위를 검증한다.
 
 [실험 E · 완료 요청의 열린 작업](docs/bottleneck-pdi-experiment-e.md) · [실험 D · 업무 기록 대조](docs/bottleneck-pdi-experiment-d.md) · [실험 C · 후속 참조 없는 Full](docs/bottleneck-pdi-experiment-c.md) · [실험 B · Full 비교](docs/bottleneck-pdi-experiment-b.md) · [실험 A · Basic 후속 참조](docs/bottleneck-pdi-experiment-a.md) · [2차 확장 자동 수집 결과](docs/bottleneck-pdi-poc-2.md) · [1차 PDI 수작업 대조](docs/bottleneck-pdi-poc.md) · [제품 방향과 PoC 계획](docs/bottleneck-roadmap.md) · [데이터 수집 및 Step 매핑 상세 설계](docs/bottleneck-analysis.md)
@@ -19,7 +23,7 @@
 - [x] **[Flow별 병목과 Diagram](docs/bottleneck.md)** · 품목과 실행을 묶음으로 조회하고 관측한 Step의 주의 요청과 근거를 원본 업무까지 연결했다. 기존 PDI의 두 Step에서 직접 연결과 추정을 구분했고 모의 요청 5,000건으로 조회 한도를 검증했다.
 - [x] **[Flow별 고정 조건 정리](docs/bottleneck.md#설정과-분석-범위)** · 특정 테이블 접미사, Action ID, Verify의 업무명과 요청 입력명 의존성을 제거했다. RITM과 SCTASK의 상태 코드는 따로 설정한다.
 - [x] **[1·2. 실행 연결과 Record 트리거](docs/bottleneck-coverage.md)** · 원본, 반복 실행, 현재·다른·미확인 버전과 Step 근거를 구분한다. 표준 및 사용자 정의 테이블은 저장된 트리거로 범위를 검증한다.
-- [x] **3·4. 현재 대기와 반복 지연** · 승인·미배정·보류·인계 업무를 확인하고, 측정된 구간별 지연율, 중앙값, P90과 기준 초과 시간을 계산한다.
+- [x] **[3·4. 현재 대기와 반복 지연](docs/bottleneck-recurrence.md)** · 기간 전체에서 지연된 고유 RITM을 확인한다. 상세에서는 그룹 체류·미배정·승인·보류·Step 지연과 동일 SLA 위반이 반복되는 원본을 추적한다.
 - [x] **5·6. Diagram과 Verify** · Step 배지에서 근거가 된 업무로 이동하고, 의심되는 조건을 검토한 뒤 기존 분석으로 돌아온다.
 - [x] **7. 버전 비교** · 스냅샷별 오류율과 측정 가능한 실행 시간의 차이를 표시한다. 전체 실행을 확인하면 현재 품목 또는 우선순위로 좁힐 수 있다.
 - [x] **[개선 우선순위](docs/bottleneck-impact.md)** · 담당 그룹별 체류 시간, 미배정 구간, 승인 업무와의 대조, 재배정 경로와 복귀를 표시한다. 겹치는 시간을 제외하고 개선 후보를 원본에 연결했다.

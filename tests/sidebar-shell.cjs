@@ -57,8 +57,8 @@ const capture=process.env.FK_MAP_CAPTURE;
     await worker.evaluate(()=>chrome.storage.local.set({'floky.panelLayout':'sidebar'}));
     await page.goto('https://dev-test.service-now.com/now/workflow-studio/builder/flow/00000000000000000000000000000099');
     await page.evaluate(()=>{
-      document.title='Incident Mail';
-      document.body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="1" aria-label="1. Incident Created" tabindex="0">Incident Created<button role="combobox" aria-label="Priority">Priority</button><button role="combobox" aria-label="Assigned to">Assignee</button></article></section><section class="actionContainer"><button aria-label="Add an action after Incident Created">+</button><article data-step-id="2" tabindex="0">Send Email<input aria-label="Subject"></article></section></main>';
+      document.title='Access request';
+      document.body.innerHTML='<main id="app-floweditor"><section class="trigger-section"><article data-step-id="1" aria-label="1. Service Catalog" tabindex="0">Service Catalog<button role="combobox" aria-label="Priority">Priority</button><button role="combobox" aria-label="Assigned to">Assignee</button></article></section><section class="actionContainer"><button aria-label="Add an action after Service Catalog">+</button><article data-step-id="2" tabindex="0">Create Catalog Task<input aria-label="Short description"></article></section></main>';
     });
     await launch();
     await wait(()=>panel("!!root.querySelector('.fk-field-tools:not([hidden]) [data-tool=field]:enabled')"));
@@ -69,7 +69,9 @@ const capture=process.env.FK_MAP_CAPTURE;
     // The same extension target, with a deterministic Table API and no live browser account.
     const key=n=>n.toString(16).padStart(32,'0'),calls=[];
     const base={sys_created_on:'2026-01-01 00:00:00',active:'true',closed_at:'',state:'1'};
+    const admin=[{user:key(90),'role.name':'admin',state:'active'}],access=[];
     const data={
+      sys_user_has_role:[],
       sc_cat_item:[],sys_flow_context:[],sysapproval_approver:[],metric_instance:[],sys_dictionary:[],sys_dictionary_override:[],
       sc_request:[{sys_id:key(10),number:'REQ0001000'}],
       sc_req_item:[1,2,3].map(i=>({...base,sys_id:key(i),request:key(10),number:'RITM000100'+i,
@@ -83,16 +85,32 @@ const capture=process.env.FK_MAP_CAPTURE;
           oldvalue:key(32),newvalue:key(31),sys_created_on:'2026-01-01 00:05:00'},
         {sys_id:key(72),documentkey:key(3),tablename:'sc_req_item',fieldname:'approval',record_checkpoint:'1',
           oldvalue:'not requested',newvalue:'requested',sys_created_on:'2026-01-03 00:05:00'}
-      ],task_sla:[{sys_id:key(24),task:key(4),stage:'in_progress',has_breached:'true'}],
+      ],task_sla:[{sys_id:key(24),task:key(4),stage:'in_progress',has_breached:'true','sla.name':'Priority response',
+        business_duration:'1970-01-02 01:05:04',business_pause_duration:'1970-01-01 02:00:00'}],
       sys_user_group:[{sys_id:key(31),name:'Incident Management'},{sys_id:key(32),name:'Access Operations'}]
     };
     await ctx.route('https://dev-test.service-now.com/api/now/**',async r=>{
       const table=new URL(r.request().url()).pathname.split('/').at(-1);
       if(!data[table]&&table!=='current_user')return r.fallback();
-      assert.equal(r.request().method(),'GET');calls.push(table);
+      assert.equal(r.request().method(),'GET');
+      (['current_user','sys_user_has_role'].includes(table)?access:calls).push(table);
       await r.fulfill({json:{result:data[table]||{user_sys_id:key(90)}},headers:{Date:'Wed, 14 Jan 2026 10:00:00 GMT'}});
     });
-    await panel("root.getElementById('fk-bottleneck').click()");
+    const ready=()=>wait(()=>panel("!root.getElementById('fk-bottleneck-panel').hasAttribute('aria-busy')"));
+    const toggleBottleneck=async()=>{
+      await panel("root.getElementById('fk-bottleneck').click()");
+      await ready();
+    };
+    await toggleBottleneck();
+    assert.deepEqual(access,['current_user','sys_user_has_role']);
+    assert.equal(await panel("root.querySelector('.bn-search').hidden && !root.querySelector('.bn-samples')"),true);
+    assert.match(await panel("root.querySelector('.bn-warn').textContent"),/admin/);
+    await panel("root.querySelector('.bn-primary').click()");
+    assert.equal(calls.length,0);
+    data.sys_user_has_role=admin;
+    await panel("root.querySelector('.bn-retry').click()");
+    await ready();
+    assert.equal(await panel("root.querySelector('.bn-search').hidden"),false);
     assert.equal(await panel("root.getElementById('panel-content').hidden"),true);
     assert.equal(calls.length,0);
     await panel("(()=>{const f=root.querySelectorAll('.bn-code-row input')[3];f.value='4';f.dispatchEvent(new Event('input'));root.querySelector('.bn-primary').click()})()");
@@ -190,14 +208,39 @@ const capture=process.env.FK_MAP_CAPTURE;
     await inSidePanel(async send=>{await send('Emulation.clearDeviceMetricsOverride');});
     await panel("root.querySelector('.bn-group').click()");
     assert.equal(await panel("root.querySelectorAll('.bn-case').length"),1);
-    await panel("root.getElementById('fk-bottleneck').click()");
+    data.sys_audit.push({...data.sys_audit[2],documentkey:key(1),sys_id:key(73)});
+    data.sc_req_item[0].approval='requested';
+    await panel("root.querySelector('.bn-primary').click()");
+    await wait(()=>panel("!!root.querySelector('.bn-repeat-open')"));
+    const beforeRepeat=calls.length;
+    assert.match(await panel("root.querySelector('.bn-repeat-head').textContent"),/2 \/ 2/);
+    await panel("root.querySelector('.bn-repeat').scrollIntoView({block:'start'})");
+    await screenshot('bottleneck-repeats',360);
+    await panel("root.querySelector('.bn-repeat-open').click()");
+    assert.equal(await panel("root.querySelectorAll('.bn-case').length"),2);
+    await panel("root.querySelectorAll('.bn-case summary').forEach(s=>s.click())");
+    await wait(()=>panel("!!root.querySelector('.bn-native-sla')"));
+    assert.match(await panel("root.querySelector('.bn-native-sla').textContent"),/25:05:04.*02:00:00/);
+    assert.equal(calls.length,beforeRepeat);
+    assert.ok(!calls.some(t=>t.startsWith('cmn_schedule')));
+    data.sys_audit.pop();data.sc_req_item[0].approval='approved';
+    console.log('PASS repeated delays, affected items and stored SLA counters without extra reads');
+    data.sys_user_has_role=[];
+    await panel("root.querySelector('.bn-primary').click()");
+    await ready();
+    assert.equal(await panel("root.querySelector('.bn-search').hidden && !!root.querySelector('.bn-retry')"),true);
+    assert.equal(await panel("root.querySelectorAll('.bn-case,.bn-badge,.bn-samples').length"),0);
+    assert.equal(calls.length,beforeRepeat);
+    data.sys_user_has_role=admin;
+    console.log('PASS admin-only preflight, retry, role loss and no business reads on denial');
+    await toggleBottleneck();
     assert.equal(await panel("root.querySelector('.bn-results').childElementCount"),0);
     assert.equal(await panel("root.getElementById('panel-content').hidden"),false);
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     await panel("(root.querySelector('#bn-reference').value='REQ0001000',root.querySelector('.bn-primary').click(),root.querySelector('.bn-status button').click())");
     await wait(()=>panel("!!root.querySelector('.bn-start')"));
     assert.equal(await panel("root.querySelectorAll('.bn-case').length"),0);
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     console.log('PASS Bottleneck opt-in, native Table API fixture, ranking, original links, filters and reset');
     const flow=key(0x99);
     data.sc_cat_item.push({sys_id:key(50),flow_designer_flow:flow});
@@ -207,25 +250,36 @@ const capture=process.env.FK_MAP_CAPTURE;
     data.sys_hub_action_instance_v2=[flow,key(53)].map((owner,i)=>({
       sys_id:key(60+i),flow:owner,ui_id:'2',order:'1',parent_ui_id:'',action_type:key(70),
       'action_type_parent.internal_name':'create_catalog_task',
-      values:JSON.stringify([{name:'ah_short_description',value:'Create access'},
+      values:JSON.stringify([{name:'ah_short_description',value:'Create access'},{name:'ah_wait',value:'false'},
         {name:'ah_table_name',value:'sc_task'},{name:'ah_fields',value:''}])
     }));
     data.sys_hub_flow_logic_instance_v2=[];data.sys_hub_sub_flow_instance_v2=[];
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     await panel("root.querySelector('.bn-samples').click()");
     await wait(()=>panel("!!root.querySelector('.bn-map')"));
     const scanned=calls.length;
     assert.equal(await panel("root.querySelector('.bn-bucket').dataset.tone"),'hint');
     await screenshot('bottleneck-step');
+    await panel("root.querySelector('.bn-waits summary').click()");
+    assert.equal(await panel("root.querySelector('.bn-wait-row').dataset.status"),'independent');
+    assert.match(await panel("root.querySelector('.bn-wait-row').textContent"),/Wait = false/);
+    await panel("root.querySelector('.bn-coverage summary').click()");
+    assert.match(await panel("root.querySelector('.bn-coverage').textContent"),/1 \/ 1 Step/);
+    await screenshot('bottleneck-coverage',320);
+    await panel("root.querySelector('.bn-coverage summary').click()");
+    await screenshot('bottleneck-waits',400);
+    assert.equal(calls.length,scanned);
     await panel("root.querySelector('.bn-map').click()");
     await wait(()=>panel("!!root.querySelector('.bn-badge')"));
     assert.equal(await panel("root.querySelector('.bn-badge').dataset.tone"),'hint');
+    assert.equal(await panel("root.querySelector('.bn-badge').dataset.wait"),'independent');
     await screenshot('bottleneck-diagram');
     await panel("root.querySelector('.bn-badge').click()");
+    await ready();
     assert.equal(await panel("root.querySelectorAll('.bn-case').length"),1);
     assert.match(await panel("root.querySelector('.bn-reason').textContent"),/SCTASK0001001/);
     assert.equal(calls.length,scanned);
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     assert.equal(await panel("root.querySelectorAll('.bn-badge').length"),0);
     data.sc_req_item=data.sc_req_item.slice(0,1);
     data.sc_req_item[0].flow_context=key(98);
@@ -239,7 +293,7 @@ const capture=process.env.FK_MAP_CAPTURE;
         operationsInput:{data:{ah_table_name:{value:'sc_task'},ah_requested_item:typed('sc_req_item',key(1))}},
         operationsOutput:{data:{'Catalog Task':typed('sc_task',key(4))}}
       }}}};
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     await panel("root.querySelector('.bn-samples').click()");
     await wait(()=>panel("!!root.querySelector('.bn-inspect')"));
     assert.equal(calls.includes(key(98)),false);
@@ -256,6 +310,30 @@ const capture=process.env.FK_MAP_CAPTURE;
     assert.equal(await panel("root.querySelectorAll('.bn-badge').length"),0);
     await panel("root.getElementById('diagram').click()");
     await wait(()=>panel("!root.querySelector('#fk-diagram:not([hidden])')"));
+    // Two independent RITMs with four long-running tasks. Only aggregate
+    // buckets and design reads should be needed to find this location.
+    data.sys_hub_trigger_instance_v2=[];
+    const statsRoute='https://dev-test.service-now.com/api/now/stats/**';
+    const period=async r=>{
+      const u=new URL(r.request().url()),fields=u.searchParams.get('sysparm_group_by').split(',');
+      const task=u.pathname.endsWith('/sc_task');
+      const common={flow,state:'WAITING',source_table:'sc_req_item','flow_context.flow':flow,active:'true',
+        approval:'approved','request_item.flow_context.flow':flow,short_description:'Create access',assignment_group:''};
+      const parts=fields.includes('request_item')?[key(1),key(2)]:[null];
+      await r.fulfill({json:{result:parts.map(request_item=>({stats:{count:String((task?4:2)/parts.length)},
+        groupby_fields:fields.map(field=>({field,value:field==='request_item'?request_item:common[field]}))}))}});
+    };
+    await ctx.route(statsRoute,period);
+    const firstRead=calls.length;
+    await toggleBottleneck();
+    await panel("root.querySelector('.bn-primary').click()");
+    await wait(()=>panel("root.querySelectorAll('.bn-repeat-row').length===2"));
+    assert.ok(await panel("Array.from(root.querySelectorAll('.bn-repeat-row')).every(e=>e.textContent.includes('2 RITM')&&e.textContent.includes('4 / 4'))"));
+    assert.ok(!calls.slice(firstRead).some(t=>['sc_req_item','sc_task','sys_audit','task_sla'].includes(t)));
+    await screenshot('bottleneck-period-repeats',360);
+    await toggleBottleneck();
+    await ctx.unroute(statsRoute,period);
+    console.log('PASS distinct delayed items across the period before any task detail reads');
     const table='u_repair_order';
     data.sys_audit=[];
     data[table]=[{sys_id:key(110),number:'REPAIR0010007',state:'closed'}];
@@ -269,16 +347,22 @@ const capture=process.env.FK_MAP_CAPTURE;
       await r.fulfill({json:{result:[{stats:{count:record?'1':'2'},
         groupby_fields:groups.map(field=>({field,value:values[field]}))}]}});
     });
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     await panel("root.querySelector('.bn-primary').click()");
     await wait(()=>panel("root.querySelectorAll('.bn-flagged').length===2"));
+    await panel("root.querySelector('.bn-waits summary').click()");
+    await panel("root.querySelector('.bn-wait-map').click()");
+    await wait(()=>panel("!!root.querySelector('.bn-badge[data-wait=independent]:enabled')"));
+    await panel("root.querySelector('.bn-badge[data-wait=independent]').click()");
+    await ready();
+    assert.equal(await panel("root.querySelector('.bn-waits').open"),true);
     assert.match(await panel("root.querySelector('.bn-flagged').textContent"),/2$/);
     await panel("root.querySelectorAll('.bn-flagged')[1].click()");
     await wait(()=>panel("!!root.querySelector('.bn-case .bn-link')"));
     assert.match(await panel("root.querySelector('.bn-case .bn-link').href"),/u_repair_order\.do/);
     assert.match(await panel("root.querySelector('.bn-case').textContent"),/COMPLETE × 2/);
     await panel("root.querySelector('.bn-return').click()");
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     console.log('PASS custom trigger aggregate and linked source record');
     const oldVersion='a'.repeat(32);
     data.incident=[{...base,sys_id:key(110),number:'INC0002040',assigned_to:'',assignment_group:'',approval:'requested'}];
@@ -301,7 +385,7 @@ const capture=process.env.FK_MAP_CAPTURE;
       await r.fulfill({json:{result:items.map(v=>({stats:{count:String(v.count||1)},
         groupby_fields:keys.map(field=>({field,value:v[field]}))}))}});
     });
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     await panel("root.querySelector('.bn-primary').click()");
     await wait(()=>panel("!!root.querySelector('.bn-history')"));
     await panel("root.querySelector('.bn-impact-open').click()");
@@ -331,8 +415,9 @@ const capture=process.env.FK_MAP_CAPTURE;
     await wait(()=>panel("!!root.querySelector('.fk-review:not([hidden])')"));
     assert.equal(await panel("root.querySelector('.bn-handoff').hidden"),false);
     await panel("root.querySelector('.bn-handoff .bn-back').click()");
+    await ready();
     assert.equal(await panel("root.querySelector('#fk-bottleneck-panel').hidden"),false);
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     await panel("root.getElementById('diagram').click()");
     await wait(()=>panel("!!root.querySelector('.fk-review[hidden]')"));
     await panel("root.getElementById('diagram').click()");
@@ -351,7 +436,7 @@ const capture=process.env.FK_MAP_CAPTURE;
     await wait(()=>panel("!!root.querySelector('#finder[hidden]')"));
     await panel("root.getElementById('fk-flow-review').click()");
     await wait(()=>panel("!!root.querySelector('.fk-review:not([hidden])')"));
-    await panel("root.getElementById('fk-bottleneck').click()");
+    await toggleBottleneck();
     assert.equal(await panel("root.getElementById('fk-flow-review').getAttribute('aria-pressed')"),'false');
     await panel("root.getElementById('fk-flow-review').click()");
     assert.equal(await panel("root.getElementById('fk-bottleneck-panel').hidden"),true);

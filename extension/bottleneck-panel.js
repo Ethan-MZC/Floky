@@ -13,7 +13,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
   const nav=button('',null,()=>page.hidden?open():close());
   nav.id='fk-bottleneck';nav.disabled=true;
   nav.append(icon('chart-no-axes-column'));
-  nav.title=t('병목 분석 · Bottleneck','Bottleneck');
+  nav.title=t('병목 분석 · admin 전용','Bottleneck · admin only');
   nav.setAttribute('aria-label',nav.title);
   nav.setAttribute('aria-controls','fk-bottleneck-panel');
   nav.setAttribute('aria-pressed','false');
@@ -24,7 +24,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
   page.setAttribute('role','region');page.setAttribute('aria-label',nav.title);
   const x=button('bn-icon',null,()=>{close();nav.focus();});
   x.title=t('분석 닫기','Close analysis');x.setAttribute('aria-label',x.title);x.append(icon('x'));
-  head.append(title,el('span','bn-read',t('읽기 전용','Read only')),x);
+  head.append(title,el('span','bn-read',t('admin 전용 · 읽기 전용','Admin only · Read only')),x);
   const form=el('form','bn-search'),input=el('input'),go=el('button','bn-primary');
   const label=el('label','bn-label',t('조회 범위','Scope')),flowName=el('span','bn-scope');
   input.id='bn-reference';input.type='text';input.autocomplete='off';input.spellcheck=false;
@@ -92,7 +92,9 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
 
   const info=el('div','bn-status'),result=el('div','bn-results');
   info.setAttribute('role','status');
-  page.append(head,form,info,result);content.before(page);
+  const checking=el('div','bn-status',t('ServiceNow admin 권한 확인 중…','Checking ServiceNow admin access…'));
+  checking.hidden=true;checking.setAttribute('role','status');
+  page.append(head,checking,form,info,result);content.before(page);
   let context=null,job=null,filter='open',selectedGroup=null,report=null,sample=null;
   const labels={
     issues:t('주의 요청','Flagged'),open:t('미종료','Open'),residual:t('완료 후 잔여','Residual'),free:t('개인 미배정','Unassigned'),
@@ -117,6 +119,13 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
   const groupLabel=name=>name===''?t('그룹 미지정','No group'):name==='?'||!name?t('그룹 미확인','Unknown group'):name;
   const reviewNote=el('div','bn-handoff');reviewNote.hidden=true;content.before(reviewNote);
   let history=null,historyTab='links',historyStep=null;
+  let dependencies=[];
+  const insights=globalThis.flokyBottleneckInsights({t,el,button,elapsed,diagram:()=>ui.getElementById('diagram').click()});
+  function evidence(data){
+    const {group,rows}=insights.view(data);
+    dependencies=rows;
+    return group;
+  }
   function verify(label,advice){
     const line=el('div','bn-suggestion'),go=button('bn-verify',t('Verify 열기','Open Verify'),()=>{
       const review=ui.getElementById('fk-flow-review');
@@ -129,15 +138,17 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     });
     line.append(el('b','',label),el('span','',advice),go);return line;
   }
-  const explorer=globalThis.flokyBottleneckExplorer({t,el,button,metric,clock,elapsed,labels,stats,verify,
-    openLink:(table,key,label)=>{
-      const a=el('a','bn-link',label);
-      if(/^[a-z][a-z0-9_]{1,79}$/.test(table)&&/^[a-f0-9]{32}$/.test(key)){
-        a.href=new URL('/'+table+'.do?sys_id='+key,context.url).href;
-        a.target='_blank';a.rel='noopener noreferrer';a.append(icon('external-link'));
-      }
-      return a;
-    },diagram:()=>button('bn-map',t('Diagram에 표시','Show on diagram'),()=>ui.getElementById('diagram').click()),
+  const openLink=(table,key,label)=>{
+    const a=el('a','bn-link',label);
+    if(/^[a-z][a-z0-9_]{1,79}$/.test(table)&&/^[a-f0-9]{32}$/.test(key)){
+      a.href=new URL('/'+table+'.do?sys_id='+key,context.url).href;
+      a.target='_blank';a.rel='noopener noreferrer';a.append(icon('external-link'));
+    }
+    return a;
+  };
+  const patterns=globalThis.flokyPatterns({t,el,button,openLink,since,elapsed,targetFor,groupLabel});
+  const explorer=globalThis.flokyBottleneckExplorer({t,el,button,metric,clock,elapsed,labels,stats,verify,openLink,
+    diagram:()=>button('bn-map',t('Diagram에 표시','Show on diagram'),()=>ui.getElementById('diagram').click()),
     load:(mode,version)=>load(mode,null,null,version),back:showOverview});
   function historyButton(){
     const b=button('bn-history',t('실행·버전 분석','Runs & versions'),()=>load('history'));
@@ -149,7 +160,13 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     info.replaceChildren(el('b','',h.table+' · GET '+h.calls+' · '+h.seconds.toFixed(2)+'s'),
       el('div','bn-clock',clock(h.until)));
     if(h.notices.length)info.append(el('div','bn-warn',t('일부 근거 미확인 · ','Incomplete · ')+h.notices.join(', ')));
-    steps=explorer.paint(result,h,since(),tab,paintHistory,key);page.scrollTop=0;
+    steps=explorer.paint(result,h,since(),tab,paintHistory,key);
+    const saved=overview.summary.design;
+    const design=h.steps?h:saved?.version&&saved.version===h.latest&&saved.updated===h.updated?saved:null;
+    result.firstElementChild.after(evidence({history:h,design,notices:h.notices}));
+    if(steps.some(s=>s.buckets.length))result.firstElementChild.after(patterns.details(
+      h.records.map(item=>({item,children:[]})),steps,h.table,t('실행 상세 조회분','Inspected runs')));
+    page.scrollTop=0;
   }
   function acceptHistory(data,mode,options){
     if(mode==='measure'){
@@ -188,9 +205,10 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     const old=job;job=null;
     if(old)chrome.scripting.executeScript({target:{tabId,documentIds:[old.doc]},world:'MAIN',
       func:key=>window.dispatchEvent(new Event(key)),args:[old.key]}).catch(()=>{});
-    history=null;historyTab='links';historyStep=null;reviewNote.hidden=true;reviewNote.replaceChildren();
+    history=null;historyTab='links';historyStep=null;dependencies=[];reviewNote.hidden=true;reviewNote.replaceChildren();
     overview=target=sample=report=pick=sessionKey=null;steps=[];overlay=false;origins.clear();affected.clear();clearMarks();busy(false);
     info.replaceChildren();result.replaceChildren();
+    checking.hidden=true;info.hidden=result.hidden=false;
     go.disabled=input.disabled=false;
     filter='open';selectedGroup=null;page.removeAttribute('aria-busy');
   }
@@ -220,25 +238,37 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     if(!show||!page.hidden||content.querySelector('.fk-review:not([hidden])')){
       clearMarks();return;
     }
-    const matches=stats.match(steps,structure);
+    const byKey=new Map(dependencies.map(d=>[d.key,d]));
+    const visible=[...steps,...dependencies.filter(d=>!steps.some(s=>s.key===d.key))];
+    const matches=stats.match(visible,structure);
     let linked=0;
     const used=new Set();
     for(const {node,step} of matches){
       const target=ui.getElementById(node.id),box=target?.closest('.fk-card-box');
       if(!box)continue;
       linked++;
-      const b=step.primary;
-      const label=b?sources[b.kind]+' '+b.hits+'/'+b.n:t('미측정','No data');
+      const b=step.primary,d=byKey.get(step.key);
+      const label=[d&&insights.label(d),b&&sources[b.kind]+' '+b.hits+'/'+b.n].filter(Boolean).join(' · ')||t('미측정','No data');
       let tag=box.querySelector(':scope > .bn-badge');
       if(!tag){tag=button('bn-badge');box.append(tag);}
       used.add(tag);
-      tag.disabled=!b;
+      tag.disabled=!b&&!d;
+      tag.dataset.wait=d?.status||'';
       if(tag.textContent!==label)tag.textContent=label;
       tag.dataset.tone=tone(b);
       tag.dataset.heat=!b?.hits?'none':b.rate>=.5?'high':b.rate>=.2?'mid':'low';
       tag.dataset.estimate=String(estimated(b));
       tag.title='Step '+(node.number||step.order)+' · '+label+(b?' · '+Math.round(100*b.rate)+'%':'');
-      tag.onclick=e=>{e.stopPropagation();open();
+      tag.onclick=async e=>{e.stopPropagation();if(!await open())return;
+        if(!b&&d){
+          const box=result.querySelector('.bn-waits');
+          if(box){
+            box.open=true;
+            const row=Array.from(box.querySelectorAll('.bn-wait-row')).find(r=>r.dataset.step===d.key);
+            row?.focus();row?.scrollIntoView({block:'center'});
+          }
+          return;
+        }
         if(history){paintHistory('steps',step.key);return;}
         if(overview&&!sample){
           const kind=step.agedTasks?'agedTasks':step.slowTasks?'slowTasks':'tasks';
@@ -247,7 +277,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     }
     for(const b of content.querySelectorAll('.bn-badge'))if(!used.has(b))b.remove();
     legend.hidden=false;
-    const label=linked?(overview&&!sample&&!history?t('장기 / Task','Long / tasks'):t('현재 목록 · 주의 / 관측','Loaded · flagged / seen'))+' · '+threshold.field.selectedOptions[0].text+' · '+linked+'/'+steps.length+' Step':
+    const label=linked?(!steps.length?t('현재 설계','Design'):overview&&!sample&&!history?t('장기 / Task','Long / tasks'):t('현재 목록 · 주의 / 관측','Loaded · flagged / seen'))+' · '+threshold.field.selectedOptions[0].text+' · '+linked+'/'+visible.length+' Step':
       t('화면과 일치하는 Step ID 없음','No matching Step IDs');
     if(legend.dataset.label!==label){
       legend.dataset.label=label;
@@ -272,14 +302,31 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     page.hidden=true;content.hidden=false;nav.setAttribute('aria-pressed','false');
     ui.host.removeAttribute('data-bottleneck');refreshToolbar();
   }
-  function open(){
-    if(!context||nav.disabled)return;
+  async function read(turn,key,options){
+    const [reply]=await chrome.scripting.executeScript({target:{tabId,documentIds:[turn.doc]},world:'MAIN',
+      func:readBottleneck,args:[turn.url,key,turn.key,options]});
+    return reply?.result;
+  }
+  function lock(reason){
+    job=null;reset();input.value='';form.hidden=true;
+    info.replaceChildren(el('div','bn-warn',messages[reason]||messages.session));
+    result.append(button('bn-retry',t('권한 다시 확인','Check access again'),open));
+  }
+  async function open(){
+    if(!context||nav.disabled||job)return false;
     reviewNote.hidden=true;
     overlay=false;clearMarks();
     ui.host.setAttribute('data-bottleneck','');
     page.hidden=false;content.hidden=true;nav.setAttribute('aria-pressed','true');refreshToolbar();
+    const turn=job={...context,key:sessionKey||crypto.randomUUID()};
+    form.hidden=info.hidden=result.hidden=true;checking.hidden=false;busy(true);
+    const access=await read(turn,'',{accessOnly:true,binding:sample?.binding??overview?.binding}).catch(()=>null);
+    if(job!==turn)return false;
+    if(access?.admin!==true){lock(accessError(access));return false;}
+    job=null;busy(false);checking.hidden=true;form.hidden=info.hidden=result.hidden=false;
     if(!report&&!overview)home();
     input.focus({preventScroll:true});
+    return true;
   }
   function close(){
     if(page.hidden&&!overlay&&!history&&!sample&&!overview&&reviewNote.hidden)return;
@@ -299,7 +346,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     if(page.hidden){if(overlay)close();return;}
     const map=content.querySelector('#fk-diagram:not([hidden])');
     const same=map&&b.id===(map.querySelector('.fk-review:not([hidden])')?'fk-flow-review':'diagram');
-    if(!job&&b.id==='diagram'&&steps.length){
+    if(!job&&b.id==='diagram'&&(steps.length||dependencies.length)){
       reveal();overlay=true;
       if(same)sync(undefined,true);
     }else close();
@@ -308,7 +355,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
   page.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!e.isComposing){
       e.preventDefault();e.stopPropagation();
-      if(job){home();input.focus();}else{close();nav.focus();}
+      if(job&&!form.hidden){home();input.focus();}else{close();nav.focus();}
     }
   });
   input.oninput=()=>{if(!job)home();};
@@ -345,6 +392,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     if(row.measured||row.paused)box.append(metric(t('SLA 위반 / 판정 가능 · 일시 정지','Breached / assessed · paused'),
       row.breaches+' / '+row.measured+' · '+row.paused));
     if(row.imminent)box.append(chip('imminent'));
+    patterns.sla(box,row);
     if(row.hold!=null)box.append(metric(t('보류 경과','Time on hold'),elapsed(row.hold)));
     if(row.firstAssignment!=null)box.append(metric(t('첫 배정까지','First assignment'),elapsed(row.firstAssignment)));
     if(row.active&&row.assigned===false)box.append(metric(t('현 미배정 경과','Current unassigned'),elapsed(row.unassignedAge)));
@@ -483,7 +531,8 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       pick=selection;
       const s=steps.find(v=>v.key===pick?.key);
       const bucket=pick?.kind==='mixed'?s?.combined:s?.buckets.find(b=>b.kind===pick.kind);
-      const rids=bucket?new Set(bucket.hits?bucket.issues:bucket.examples.map(x=>x.rid)):null;
+      const repeat=pick?.repeat&&globalThis.flokyRecurrence.details(report.cases,steps,since()).find(r=>r.id===pick.repeat);
+      const rids=repeat?new Set(repeat.hits.map(r=>r.id)):bucket?new Set(bucket.hits?bucket.issues:bucket.examples.map(x=>x.rid)):null;
       filter=next;selectedGroup=group;
       const selected=report.cases.filter(methods[next]).filter(c=>!rids||rids.has(c.item.id)).filter(c=>group===null||
         c.children.some(x=>x.active&&(x.group??(x.groupEmpty?'':'?'))===group));
@@ -491,8 +540,9 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       for(const [k,b] of buttons)b.setAttribute('aria-pressed',String(next===k&&group===null));
       for(const [k,b] of groupButtons)b.setAttribute('aria-pressed',String(k===group));
       count.textContent=t('요청 ','Items ')+selected.length+' / '+report.cases.length;
-      clear.hidden=group===null&&!bucket;
+      clear.hidden=group===null&&!bucket&&!repeat;
       clear.textContent=group===null?'':groupLabel(group)+' ×';
+      if(repeat)clear.textContent=pick.title+' ×';
       if(bucket)clear.textContent='Step '+s.order+' · '+sources[bucket.kind]+(bucket.hits?t(' · 주의',' · Flagged'):t(' · 관측',' · Observed'))+' ×';
       rows.replaceChildren();
       let offset=0;
@@ -513,7 +563,11 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       const b=button('bn-stat',null,()=>choose(k));
       b.append(el('b','',n),el('span','',label));buttons.set(k,b);grid.append(b);
     }
-    result.append(explorer.impact(report.cases,since(),'sc_req_item',expand,new Set(sample.links?.confirmed)));
+    result.append(patterns.details(report.cases,steps,'sc_req_item',t('현재 RITM 목록','Loaded RITMs'),(repeat,title)=>{
+      choose('all',null,{repeat,title});
+      clear.focus({preventScroll:true});clear.scrollIntoView({block:'start'});
+    }),evidence({sample,report,notices:sample.notices,design:sample.links?.version?sample.links:null}),
+      explorer.impact(report.cases,since(),'sc_req_item',expand,new Set(sample.links?.confirmed)));
     if(steps.length)result.append(breakdown());
     const flagged=button('bn-flagged',t('주의 요청 ','Flagged items ')+affected.size+' / '+report.cases.length,()=>choose('issues'));
     buttons.set('issues',flagged);
@@ -557,6 +611,8 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       'Priority starts with breaches, overdue work, deadlines within 24 hours and residual tasks. Calendar time. — means insufficient evidence.')));
   }
   const messages={
+    admin:t('Bottleneck은 ServiceNow admin 역할이 있어야 사용할 수 있어요.','Bottleneck requires the ServiceNow admin role.'),
+    session:t('현재 세션의 admin 권한을 확인할 수 없어 분석을 잠갔어요.','Analysis locked. Could not verify admin access for this session.'),
     scope:t('요청 번호 또는 RITM sys_id를 확인해 주세요.','Check the number or RITM sys_id.'),
     noCatalog:t('연결된 카탈로그 품목이 없어요. 요청 번호로 조회해 주세요.','No linked catalog item. Enter a request number.'),
     flow:t('Flow ID를 읽을 수 없어요. 번호를 입력해 주세요.','Cannot read the flow ID. Enter a number.'),
@@ -611,7 +667,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
         }
         result.append(block);
       };
-      result.append(historyButton());
+      result.append(evidence({summary:s,design:s.design,notices:overview.notices}),historyButton());
       if(total(s.runs))result.append(button('bn-impact-open',impactLabel+t(' · 실행 최대 25건',' · up to 25 runs'),
         ()=>load('source',{table:s.table,run:true,state:null,impact:true})));
       section(s.runs,true);section(s.states,false);
@@ -622,11 +678,15 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     const d=data.source;
     result.append(button('bn-return',t('← 전체 집계','← Totals'),showOverview),
       el('small','bn-note',d.run?t('이번 실행 페이지의 원본 요청','Sources for this page of runs'):t('각 요청에 연결된 기간 내 일반 실행','Linked runs in the period')));
+    const traceReport=d.trace?model.analyze(d.trace):null;
+    if(traceReport)result.append(patterns.details(traceReport.cases,[],d.table,
+      d.run?t('이 Flow의 실행 원본','Flow sources'):t('테이블 표본 · Flow 미연결 포함','Table sample incl. unlinked records')));
+    result.append(evidence({source:d,sample:d.trace,report:traceReport,notices:data.notices}));
     if(d.trace){
       if(!d.run)result.append(el('div','bn-warn',t('테이블 표본 · 이 Flow를 실행하지 않은 원본도 포함해요.',
         'Table sample includes records outside this flow.')));
       const linked=new Set(d.records.filter(r=>r.hits?.length).map(r=>r.id));
-      result.append(explorer.impact(model.analyze(d.trace).cases,since(),d.table,true,linked));
+      result.append(explorer.impact(traceReport.cases,since(),d.table,true,linked));
     }else if(d.records.length)result.append(button('bn-impact-open',impactLabel+t(' · 이 페이지 이력 조회',' · read page history'),
       ()=>load('source',{...data.filter,impact:true},data.offset)));
     for(const r of d.records){
@@ -639,6 +699,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       const byState=new Map();
       for(const h of r.hits||[])byState.set(h.state,(byState.get(h.state)||0)+h.count);
       box.append(row,metric(t('연결 실행','Linked runs'),countText(total(r.hits))+' '+[...byState].map(([st,n])=>st+' × '+n).join(' · ')));
+      patterns.sla(box,traceReport?.cases.find(c=>c.item.id===r.id)?.item);
       for(const x of d.examples.filter(x=>x.source===r.id)){
         const links=el('div','bn-title');
         links.append(el('span','bn-chip',t('PDI 참조용 · 실행 제외','PDI reference only')),
@@ -656,6 +717,14 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     sample=report=target=pick=selectedGroup=null;
     filter='all';result.replaceChildren();page.scrollTop=0;
     if(s.cohort==='source'){steps=[];sourceView();return;}
+    if(s.cohort==='design'){
+      steps=[];
+      info.replaceChildren(el('b','',t('이 Flow의 일반 실행 ','Non-test flow runs ')+countText(s.runs)+' · GET '+calls+' · '+overview.seconds+'s'),
+        el('div','bn-clock',clock(s.until)),el('div','bn-warn',
+          t('지원 범위 밖의 원본 테이블이에요. 업무 조회는 생략하고 설계와 전체 버전의 실행 수만 확인해요.',
+            'Unsupported source table. Showing design and run count across versions. Source records were not read.')));
+      result.append(evidence({summary:s,design:s.design,notices}));return;
+    }
     const title=t('기간 전체 집계','Period totals');
     const basis=s.cohort==='catalog'?t('현재 연결 품목 기준','Current catalog links'):t('Flow 참조 기준','Flow references');
     info.replaceChildren(el('b','',title+' · '+basis+' · GET '+calls+' · '+overview.seconds+'s'),
@@ -663,7 +732,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     if(notices.length)info.append(el('div','bn-warn',t('일부 집계 불가 · ','Unavailable · ')+notices.map(k=>{
       const [src,why]=k.split('-');
       const names={source:t('원본','Source'),minutes:t('5분 기준 완료 시간 (100건 한도)','5 min duration (100 max)'),runs:metrics.runs,linked:t('실행 참조','Run links'),old:metrics.old,catalog:t('품목','Catalog'),
-        groups:t('그룹명','Group names'),tasks:'Task',steps:'Step',definition:t('Step 정의','Definition')};
+        groups:t('그룹명','Group names'),tasks:'Task',repeat:t('지연 RITM 중복 확인','Distinct delayed items'),steps:'Step',definition:t('Step 정의','Definition')};
       return (names[src]||src)+(why==='denied'?t(' 권한',' access'):'');
     }).join(', ')));
     const totals=el('div','bn-totals');
@@ -672,7 +741,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       cell.append(el('span','',metrics[key]),el('strong','',countText(s[key])));
       totals.append(cell);
     }
-    result.append(totals,historyButton());
+    result.append(totals,patterns.overview(s),evidence({summary:s,design:s.design,notices}),historyButton());
     if(s.items)result.append(button('bn-impact-open',impactLabel+t(' · 요청 최대 25건',' · up to 25 items'),
       ()=>targetFor('items',{},impactLabel)));
     const grid=el('div','bn-cohort');
@@ -761,7 +830,7 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       const notes=sample.notices.map(k=>{
         const [src,kind]=k.split('-');
         if(src==='partial')return t('일부 표본','Partial sample');
-        return names[src]+' '+(kind==='denied'?t('접근 제한','restricted'):kind==='partial'?t('한도 초과','truncated'):labels.unknown);
+        return (names[src]||src)+' '+(kind==='denied'?t('접근 제한','restricted'):kind==='partial'?t('일부 누락','partial'):labels.unknown);
       });
       info.append(el('div','bn-warn',[...new Set(notes)].join(' · ')));
     }
@@ -773,9 +842,12 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     range.field.disabled=on||!!input.value.trim();result.inert=on;
     if(on)page.setAttribute('aria-busy','true');else page.removeAttribute('aria-busy');
   }
+  function accessError(data){
+    return ['admin','stale','http401','http429','timeout'].includes(data?.error)?data.error:'session';
+  }
   form.onsubmit=event=>{event.preventDefault();if(!job)load('start');};
   async function load(mode,source,cursor,version){
-    if(!context||job||page.hidden)return;
+    if(!context||job||page.hidden||form.hidden)return;
     let states;
     try{states=readStates();}catch{
       settings.open=true;
@@ -788,7 +860,8 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     const raw=input.value.trim(),key=/^[a-f\d]{32}$/i.test(raw)?raw.toLowerCase():raw.toUpperCase();
     const turn=job={...context,key:sessionKey};
     const options={days:Number(range.field.value),minutes:Number(threshold.field.value),taskDone:states.task.done,
-      binding:sample?.binding??overview?.binding};
+      logic:globalThis.flokyReviewSchema?.logic,operations:globalThis.flokyBottleneckEvidence.operations,
+      design:true,binding:sample?.binding??overview?.binding};
     if(!key&&(mode==='start'||mode==='catalog'))options.overview=mode==='catalog'?'catalog':'run';
     if(mode==='history'||mode==='nextHistory'){
       const s=overview.summary,table=s.table||'sc_req_item';
@@ -822,11 +895,10 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       button('bn-clear',t('취소','Cancel'),()=>{home();input.focus();}));
     try{
       const start=performance.now();
-      const [reply]=await chrome.scripting.executeScript({target:{tabId,documentIds:[turn.doc]},world:'MAIN',
-        func:readBottleneck,args:[turn.url,key,turn.key,options]});
+      const data=await read(turn,key,options).catch(()=>null);
       if(job!==turn)return;
-      const data=reply?.result;
-      if(!data||data.error){
+      if(!data||['session','admin'].includes(data.stage))return lock(accessError(data));
+      if(data.error){
         if(sample)sample.calls+=data?.calls||0;
         throw Error(data?.error||'unavailable');
       }
@@ -853,13 +925,13 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       status();render();page.scrollTop=0;
     }catch(e){
       if(job!==turn)return;
-      if(['stale','session','http401'].includes(e.message)){job=null;reset();busy(false);}
+      if(['stale','session','admin','http401'].includes(e.message))return lock(e.message);
       if(history)paintHistory(historyTab,historyStep);
       else if(sample)status();
       else if(overview)showOverview();
       else{
         info.replaceChildren();
-        if(options.overview&& !['stale','session','http401','http429'].includes(e.message))
+        if(options.overview&&e.message!=='http429')
           result.replaceChildren(samplesButton());
       }
       info.append(el('div','bn-warn',messages[e.message]||t('조회 결과를 확인할 수 없어요.','Could not verify results.')));

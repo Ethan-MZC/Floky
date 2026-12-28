@@ -15,7 +15,7 @@ async function readBottleneck(url,input,job,options={}) {
   if(window.g_ck)headers['X-UserToken']=window.g_ck;
   const notices=new Set(),check=(ok,reason)=>{if(!ok)throw Error(reason);};
   const volume=new Map();
-  let account,calls=0,date,stage='session',reserve=0;
+  let account,calls=0,date,stage='scope',reserve=0;
   const current=()=>location.href===url&&(!account||!window.g_user?.userID||window.g_user.userID===account);
   async function get(path,limit,page){
     check(current(),'stale');
@@ -46,7 +46,28 @@ async function readBottleneck(url,input,job,options={}) {
       (total!=null&&Number(total)!==result.length);
     return {result:result.slice(0,limit),more};
   }
-  const user=async()=>window.g_user?.userID || (await get('/api/now/ui/user/current_user'))?.user_sys_id;
+  // Both checks run inside each injected read. Never grant access from panel
+  // options, a login name, or the page's local role cache alone.
+  const accessCalls=2;
+  async function requireAdmin(){
+    const previous=stage;
+    stage='session';
+    const uid=(await get('/api/now/ui/user/current_user'))?.user_sys_id;
+    check(id(uid),'session');
+    check(!account||uid===account,'stale');
+    account=uid;
+    check(current(),'stale');
+    stage='admin';
+    const params=new URLSearchParams({sysparm_query:'user='+uid+'^role.name=admin^state=active',
+      sysparm_fields:'user,role.name,state',sysparm_limit:'1',sysparm_display_value:'false',
+      sysparm_exclude_reference_link:'true'});
+    const rows=await get('/api/now/table/sys_user_has_role?'+params);
+    check(Array.isArray(rows)&&rows.length===1&&rows[0]?.user===uid&&
+      rows[0]['role.name']==='admin'&&rows[0].state==='active','admin');
+    const user=window.g_user;
+    if(typeof user?.hasRole==='function')check(user.hasRole('admin')===true,'admin');
+    stage=previous;
+  }
   async function read(table,query,fields,valid,limit=100,partial=false,full=!input){
     stage=table;
     const names=['sys_id',...fields.split(',')];
@@ -97,12 +118,13 @@ async function readBottleneck(url,input,job,options={}) {
     try{return await fn();}
     catch(e){
       if(!['http403','http404','partial','rows'].includes(e.message)&&
-        !(['metrics','policy','vacancy','sequence'].includes(key)&&e.message==='http400'))throw e;
-      notices.add(key+(e.message==='partial'?'-partial':e.message==='rows'?'-invalid':'-denied'));
+        !(['metrics','policy','vacancy','sequence','repeat','sla'].includes(key)&&e.message==='http400'))throw e;
+      notices.add(key+({'partial':'-partial',rows:'-invalid',http403:'-denied',http404:'-missing',http400:'-unsupported'})[e.message]);
       return null;
     }
   }
   const unique=list=>[...new Set(list.filter(id))];
+  const safeToken=v=>typeof v==='string'&&/^[\w -]{1,64}$/.test(v)?v:null;
   async function batches(ids,fn,size=40){
     const data=[];
     for(let offset=0;offset<ids.length;offset+=size)data.push(...await fn(ids.slice(offset,offset+size)));
@@ -140,6 +162,10 @@ async function readBottleneck(url,input,job,options={}) {
     }else if(page.total!=null&&offset+page.result.length!==page.total)notices.add('partial');
     return page.result.map(r=>Object.fromEntries(['sys_id',...fields.split(',')].filter(k=>typeof r[k]==='string').map(k=>[k,r[k]])));
   }
+  // MAIN-world adapter. Only return typed constants, never scripts or pills.
+  function bool(v){
+    return [true,'true','1',1].includes(v)?true:[false,'false','0',0].includes(v)?false:null;
+  }
   async function catalogLiteral(raw,trigger=false) {
     if(typeof raw!=='string' || !raw || raw.length>262144) return null;
     try {
@@ -163,28 +189,36 @@ async function readBottleneck(url,input,job,options={}) {
         const matches=list.filter(p=>(p.name || p.parameter?.name)===name);
         if(matches.length!==1) return;
         const p=matches[0];
-        if(p.transform || p.variable || p.children?.length || p.parameter?.sensitive || ![undefined,false,'false',0,'0'].includes(p.scriptActive)) return;
+        if(p.transform || p.variable || p.children?.length || p.parameter?.sensitive || p.dataPill ||
+          ![undefined,false,'false',0,'0'].includes(p.scriptActive)) return;
         return p.value;
       }
       if(trigger)return literal('table')??literal('table_name');
+      const wait=bool(literal('ah_wait'));
       const title=literal('ah_short_description');
       if(typeof title!=='string' || !title.trim() || title.length>160 ||
-          /[{}$]|javascript:|fd_script:|\[script\]|•/i.test(title)) return null;
+          /[{}$]|javascript:|fd_script:|\[script\]|•/i.test(title)) return {wait};
       const table=literal('ah_table_name'),fields=literal('ah_fields');
-      if(table!=='sc_task' || !['',null,'^EQ'].includes(fields)) return null;
-      return title;
+      if(table!=='sc_task' || !['',null,'^EQ'].includes(fields)) return {wait};
+      return {title,wait};
     } catch {return null;}
   }
-  async function definitions(){
+  async function definitions(allowSaved=false){
     const [f]=await byId('sys_hub_flow',[flow],'master_snapshot,latest_snapshot,sys_updated_on');
-    check(id(f?.master_snapshot)&&id(f.latest_snapshot)&&f.master_snapshot!==flow,'rows');
-    const owners=[flow,f.master_snapshot],steps=[],literals=new Map();
+    const paired=id(f?.master_snapshot)&&id(f.latest_snapshot)&&f.master_snapshot!==flow;
+    // Saved-only definitions are for inspection. Never associate them with
+    // an execution, task hint, or aggregate predicate from another version.
+    check(paired||allowSaved&&f?.sys_id===flow,'rows');
+    const owners=paired?[flow,f.master_snapshot]:[flow],steps=[],literals=new Map();
+    const logic=new Map(Object.entries(options.logic||{}).filter(([,v])=>id(v)).map(([k,v])=>[v,k]));
+    let expected=0;
     const keyOK=s=>typeof s==='string'&&/^[\w-]{1,128}$/.test(s);
     const instances=async(kind,table,field,extra='')=>{
       const rows=await optional('definition',()=>read(table,'flowIN'+owners.join(','),
         'flow,ui_id,parent_ui_id,order,'+field+extra,r=>owners.includes(r.flow),200,false,true));
       if(!rows)return;
-      const saved=rows.filter(a=>a.flow===flow),master=rows.filter(a=>a.flow!==flow);
+      const saved=rows.filter(a=>a.flow===flow),master=paired?rows.filter(a=>a.flow!==flow):saved;
+      expected+=Math.max(saved.length,master.length);
       const counts=list=>{
         const result=new Map();
         for(const row of list)result.set(row.ui_id,(result.get(row.ui_id)||0)+1);
@@ -210,10 +244,14 @@ async function readBottleneck(url,input,job,options={}) {
         const verified=type&&(!b[internal]||b[internal]===type);
         const creator=!!verified&&type==='create_catalog_task';
         const approval=!!verified&&type==='ask_for_approval';
-        const step={ui:a.ui_id,key:a.sys_id,kind,order:Number(a.order),creator,approval};
+        const step={ui:a.ui_id,key:a.sys_id,kind,order:Number(a.order),creator,approval,
+          parent:keyOK(a.parent_ui_id)?a.parent_ui_id:null,parentInvalid:!!a.parent_ui_id&&!keyOK(a.parent_ui_id)};
+        if(kind==='logic')step.logic=logic.get(a[field])||null;
+        if(verified&&options.operations?.includes(type))step.operation=type;
         if(creator){
-          const title=await catalogLiteral(a.values);
-          if(title&&title===await catalogLiteral(b.values))literals.set(step.key,title);
+          const current=await catalogLiteral(b.values),published=paired?await catalogLiteral(a.values):current;
+          step.wait=current?.wait===published?.wait?current?.wait??null:null;
+          if(paired&&published?.title&&published.title===current?.title)literals.set(step.key,published.title);
         }
         steps.push(step);
       }
@@ -222,7 +260,8 @@ async function readBottleneck(url,input,job,options={}) {
     await instances('logic','sys_hub_flow_logic_instance_v2','logic_definition');
     await instances('subflow','sys_hub_sub_flow_instance_v2','subflow');
     const distinct=steps.filter(s=>steps.every(o=>o===s||o.key!==s.key&&o.ui!==s.ui));
-    return {version:f.latest_snapshot,master:f.master_snapshot,updated:f.sys_updated_on,
+    if(distinct.length!==expected)notices.add('definition-partial');
+    return {version:paired?f.latest_snapshot:null,master:paired?f.master_snapshot:null,updated:f.sys_updated_on,
       steps:distinct.sort((a,b)=>a.order-b.order),literals};
   }
   // Aggregate and drill-down use the same allow-listed filters and cutoff.
@@ -293,7 +332,9 @@ async function readBottleneck(url,input,job,options={}) {
     const rows=await read('sys_hub_trigger_instance_v2','flow='+flow,'flow,trigger_inputs',r=>r.flow===flow,2,false,false);
     if(rows.length!==1)return null;
     const table=await catalogLiteral(rows[0].trigger_inputs,true);
-    return recordTable(table)?table:null;
+    if(recordTable(table))return table;
+    if(table&&table!=='sc_req_item')notices.add('source-unsupported');
+    return null;
   }
   async function recordOverview(table,runRows){
     const stages=await optional('source',()=>counts(table,windowFor().slice(1),['state'],r=>r.state.length<80));
@@ -469,6 +510,13 @@ async function readBottleneck(url,input,job,options={}) {
   }
   // Only re-read the verified page of source records. No caller-supplied
   // query or list of record IDs is accepted for the audit lookup.
+  async function slaClocks(ids){
+    const fields='task,stage,has_breached,planned_end_time,sla,sla.name,business_duration,business_pause_duration,business_time_left,sys_updated_on';
+    const rows=await optional('sla',()=>batches(ids,keys=>read('task_sla','taskIN'+keys.join(','),
+      fields,s=>keys.includes(s.task),100)));
+    for(const row of rows||[])delete row.sys_id;
+    return rows;
+  }
   async function sourceTrace(table,ids){
     const attrs=refFields+',assignment_group,assigned_to,approval';
     const records=await byId(table,ids,attrs);
@@ -478,14 +526,15 @@ async function readBottleneck(url,input,job,options={}) {
     const teams=await optional('groups',()=>byId('sys_user_group',keys,'name'))||[];
     const groupNames=Object.fromEntries(teams.filter(g=>g.name).map(g=>[g.sys_id,g.name.slice(0,100)]));
     if(Object.keys(groupNames).length<keys.length)notices.add('groups');
-    reserve=2;
+    reserve=1+accessCalls;
     const approvalProof=await approvalsFor(audit);
     const groupMetrics=await metricsFor(records,audit,()=>table);
     const assignmentEvidence=await inspectAssignments(table,records,audit);
+    const slas=await slaClocks(ids);
     reserve=0;
     check(fingerprint(records)===fingerprint(await byId(table,ids,attrs)),'stale');
     anonymize(records,audit);
-    return {recordSource:table,items:records,tasks:[],audit,groupNames,groupMetrics,assignmentEvidence,approvalProof,now:Number.isFinite(date)?date:Date.now()};
+    return {recordSource:table,items:records,tasks:[],audit,slas,groupNames,groupMetrics,assignmentEvidence,approvalProof,now:Number.isFinite(date)?date:Date.now()};
   }
   async function sourcePage(){
     const table=await triggerTable();
@@ -559,7 +608,6 @@ async function readBottleneck(url,input,job,options={}) {
     const teams=await optional('groups',()=>byId('sys_user_group',unique(sources.map(s=>s.assignment_group)),'name'))||[];
     const sourceMap=new Map(sources.map(s=>[s.sys_id,s]));
     const dateOK=v=>typeof v==='string'&&Number.isFinite(time(v))&&utcStamp(time(v))===v;
-    const safeToken=v=>typeof v==='string'&&/^[\w -]{1,64}$/.test(v)?v:null;
     const runs=rows.map(c=>{
       const record=id(c.source_record)?c.source_record:null;
       const source=sourceMap.get(record);
@@ -612,6 +660,17 @@ async function readBottleneck(url,input,job,options={}) {
     return {facts,skipped,steps:def.steps};
   }
   async function overview(){
+    // Reuse the same definition across all aggregate paths, even with no tasks.
+    let cached;
+    const design=()=>cached??=optional('definition',()=>definitions(options.design===true));
+    const summary=await totalsForFlow(design);
+    if(options.design){
+      const def=await design();
+      if(def)summary.design={steps:def.steps,version:def.version,updated:def.updated,savedOnly:!def.version};
+    }
+    return summary;
+  }
+  async function totalsForFlow(design){
     const total=(list,where=()=>true)=>list?list.reduce((acc,r)=>acc+(where(r)?r.n:0),0):null;
     const active=r=>r.active==='true',valid=r=>['true','false'].includes(r.active);
     const allRuns=await optional('runs',()=>counts('sys_flow_context','flow='+flow+'^is_test_run=false'+windowFor(),
@@ -620,6 +679,7 @@ async function readBottleneck(url,input,job,options={}) {
     if(options.overview!=='catalog'){
       const table=await optional('source',triggerTable);
       if(table)return recordOverview(table,allRuns);
+      if(notices.has('source-unsupported'))return {cohort:'design',until,runs:total(allRuns)};
     }
     const runInfo={runs:total(runs),waiting:total(runs,r=>runStates.waiting.includes(r.state)),
       failed:total(runs,r=>runStates.failed.includes(r.state))};
@@ -685,9 +745,39 @@ async function readBottleneck(url,input,job,options={}) {
           entry[key]+=r.n;
         }
       }
+      // Count affected items, not child rows. Never return identifiers or group
+      // an unbounded population by request. The first aggregate sizes the read.
+      const hot=aged&&slow?total(aged)+total(slow):null;
+      if(hot!=null&&hot>=2&&hot<=500&&summary.items>=2&&
+        [...map.values()].some(m=>m.agedTasks+m.slowTasks>=2)){
+        const affected=await optional('repeat',async()=>{
+          const parents=new Map();
+          for(const [query,openOnly,base] of [[old,true,aged],[long,false,slow]]){
+            if(!total(base))continue;
+            const timed=minutes===5&&!openOnly;
+            const keys=[path,dimension,'active','request_item',...timed?['sys_created_on','closed_at']:[]];
+            const buckets=await counts('sc_task',scoped(cohort,true)+extra+query,keys,r=>
+              id(r.request_item)&&valid(r)&&active(r)===openOnly&&allowed(r[dimension])&&r.n>0);
+            const expected=new Map(base.map(r=>[r[dimension],r.n]));
+            for(const b of buckets){
+              if(timed&&!longEnough(b))continue;
+              const value=b[dimension];
+              check(expected.has(value)&&expected.get(value)>=b.n,'rows');
+              expected.set(value,expected.get(value)-b.n);
+              if(!parents.has(value))parents.set(value,new Set());
+              parents.get(value).add(b.request_item);
+            }
+            check([...expected.values()].every(n=>n===0),'partial');
+          }
+          check(new Set([...parents.values()].flatMap(set=>[...set])).size<=summary.items,'rows');
+          return parents;
+        });
+        if(affected)for(const [value,m] of map)m.delayedItems=affected.get(value)?.size||0;
+      }
       return {map,metrics:{tasks:total(rows),openTasks:open,agedTasks:total(aged),slowTasks:total(slow)}};
     }
-    const ranked=rows=>rows.sort((a,b)=>(b.agedTasks+b.slowTasks)-(a.agedTasks+a.slowTasks)||b.openTasks-a.openTasks||b.tasks-a.tasks);
+    const ranked=rows=>rows.sort((a,b)=>(b.delayedItems||0)-(a.delayedItems||0)||
+      (b.agedTasks+b.slowTasks)-(a.agedTasks+a.slowTasks)||b.openTasks-a.openTasks||b.tasks-a.tasks);
     const grouped=await split('assignment_group','',x=>!x||id(x));
     if(!grouped)return summary;
     Object.assign(summary,grouped.metrics);
@@ -695,7 +785,7 @@ async function readBottleneck(url,input,job,options={}) {
     const teams=await optional('groups',()=>byId('sys_user_group',unique(summary.groups.map(r=>r.group)),'name'))||[];
     for(const row of summary.groups)row.name=row.group?teams.find(g=>g.sys_id===row.group)?.name?.slice(0,100)||'?':'';
     if(!summary.tasks)return summary;
-    const def=await optional('definition',definitions);
+    const def=await design();
     const labels=stepLabels(def);
     if(labels.length){
       const names=labels.map(s=>s.title);
@@ -769,6 +859,12 @@ async function readBottleneck(url,input,job,options={}) {
     }
     const def=items.length&&(confirmed.length||catalogOnly.length)?await optional('definition',definitions):null;
     let different=0;
+    const runs=[];
+    for(const r of items){
+      const c=index.get(r.flow_context);
+      if(c&&c.source_record===r.sys_id)runs.push({context:c.sys_id,record:r.sys_id,reporting:safeToken(c.reporting),
+        snapshot:id(c.snapshot)?c.snapshot:null,state:safeToken(c.state)});
+    }
     if(def){
       const {steps,literals}=def;
       const creators=steps.filter(s=>s.creator),approvals=steps.filter(s=>s.approval);
@@ -795,7 +891,7 @@ async function readBottleneck(url,input,job,options={}) {
             children:children.map(t=>t.sys_id)});
       }
     }
-    return {confirmed,catalogOnly,uncertain,different,queue,facts,steps:def?.steps||[],
+    return {confirmed,catalogOnly,uncertain,different,queue,facts,runs,steps:def?.steps||[],
       version:def?.version,master:def?.master,updated:def?.updated};
   }
   // Explicit opt-in only. No per-execution calls on the Flow overview path.
@@ -834,8 +930,10 @@ async function readBottleneck(url,input,job,options={}) {
       if(!ctx||ctx.flowId&&ctx.flowId!==flow||ctx.isTestRun===true||
         ctx.isTestRun!==false&&(recordTableName&&recordTableName!=='sc_req_item'||ctx.executionSource?.callingSource!=='SERVICE_CATALOG')||
         report?.operationsCore?.context!==c.sys_id||ctx.state!==c.state||
-        report.flowId&&result.flow?.id&&report.flowId!==result.flow.id||
-        Object.keys(report.iterationOperationsReports||{}).length){skipped.push(q.context);continue;}
+        report.flowId&&result.flow?.id&&report.flowId!==result.flow.id){skipped.push(q.context);continue;}
+      if(Object.keys(report.iterationOperationsReports||{}).length){
+        notices.add('report-iteration');skipped.push(q.context);continue;
+      }
       const one=[];
       for(const [kind,entries] of [['action',report.actionOperationsReports],['logic',report.flowLogicOperationsReports||report.logicOperationsReports],
         ['subflow',report.subflowOperationsReports]]){
@@ -855,7 +953,8 @@ async function readBottleneck(url,input,job,options={}) {
           const task=s.creator&&inputs?.ah_table_name?.value==='sc_task'&&
             reference(inputs?.ah_requested_item,'sc_req_item')===q.rid&&q.children.includes(ref)&&
             (done||waiting||state==='NOT_READY'&&ctx.state==='WAITING')?ref:null;
-          if(done||waiting||failed||task)one.push({rid:q.rid,context:c.sys_id,key,ms,failed,waiting,task,source:'report'});
+          if(done||waiting||failed||task)one.push({rid:q.rid,context:c.sys_id,key,ms,failed,waiting,task,source:'report',
+            done,start:ms==null?null:start,wait:s.creator?bool(inputs?.ah_wait?.value):null});
         }
       }
       const outputs=one.filter(o=>o.task).map(o=>o.task);
@@ -866,13 +965,14 @@ async function readBottleneck(url,input,job,options={}) {
     return {facts,skipped};
   }
   try{
-    account=await user();check(id(account),'session');
+    await requireAdmin();
     const binding=window.crypto?.subtle?Array.from(new Uint8Array(await window.crypto.subtle.digest('SHA-256',
       new TextEncoder().encode(job+account)))).join('.'):null;
     if(options.binding!=null)check(binding===options.binding,'stale');
+    if(options.accessOnly===true)return {admin:true,calls};
     if(options.inspect){
       const details=await detail(options.inspect);
-      check(await user()===account&&current(),'stale');
+      await requireAdmin();
       return {...details,calls,notices:[...notices]};
     }
     check([0,7,30,90].includes(days)&&Number.isSafeInteger(until)&&until>0&&
@@ -880,19 +980,19 @@ async function readBottleneck(url,input,job,options={}) {
     if(options.history||options.measure){
       check(!input&&id(flow)&&!(options.history&&options.measure),'scope');
       const data=options.history?{history:await executionPage(options.history)}:await executionSteps(options.measure);
-      check(await user()===account&&current(),'stale');
+      await requireAdmin();
       return {...data,binding,calls,notices:[...notices]};
     }
     if(options.overview||options.target||options.source){
       check(!input&&id(flow)&&[5,60,1440,10080].includes(minutes)&&(options.source||taskDone),'scope');
       if(options.source){
         const source=await sourcePage();
-        check(await user()===account&&current(),'stale');
+        await requireAdmin();
         return {source,calls,notices:[...notices],binding};
       }
       if(options.overview){
         const summary=await overview();
-        check(await user()===account&&current(),'stale');
+        await requireAdmin();
         return {summary,calls,notices:[...notices],binding};
       }
     }
@@ -946,7 +1046,7 @@ async function readBottleneck(url,input,job,options={}) {
       t=>keys.includes(t.request_item)&&/^SCTASK\d+$/.test(t.number),100));
     const beforeTasks=calls;
     const tasks=await children();
-    const recheck=calls-beforeTasks+Math.ceil(ids.length/40)+1;
+    const recheck=calls-beforeTasks+Math.ceil(ids.length/40)+accessCalls;
     if(anchor?.request_item)check(tasks.some(t=>t.sys_id===anchor.sys_id&&t.request_item===anchor.request_item),'stale');
     const refs=unique(items.map(r=>r.flow_context)).filter(k=>!contexts.some(c=>c.sys_id===k));
     if(refs.length&&!notices.has('context-denied')){
@@ -963,12 +1063,10 @@ async function readBottleneck(url,input,job,options={}) {
     }
     const all=ids.concat(tasks.map(t=>t.sys_id));
     const links=(!input||contexts.length||catalogs.length)?await evidence(items,tasks,catalogs,contexts):null;
-    const chunks=fn=>batches(all,fn);
     reserve+=Math.min(5,Math.ceil(all.length/40))+1;
     const audit=await changes(all,k=>ids.includes(k)?'sc_req_item':'sc_task');
     reserve=recheck+1;
-    const slas=await optional('sla',()=>chunks(keys=>read('task_sla','taskIN'+keys.join(','),
-      'task,stage,has_breached,planned_end_time',s=>keys.includes(s.task),100)));
+    const slas=await slaClocks(all);
     const knownGroups=unique([...items,...tasks].map(t=>t.assignment_group).concat((audit||[]).filter(a=>a.fieldname==='assignment_group')
       .flatMap(a=>[a.oldvalue,a.newvalue])));
     reserve=recheck;
@@ -983,8 +1081,7 @@ async function readBottleneck(url,input,job,options={}) {
     for(const item of items)delete item.correlation_id;
     check(fingerprint(items)===fingerprint(await byId('sc_req_item',ids,itemFields)),'stale');
     const server=Number.isFinite(date),now=server?date:Date.now();
-    stage='session';
-    check(await user()===account&&current(),'stale');
+    await requireAdmin();
     // Return no user identifiers. Preserve equality of successive assignments.
     anonymize([...items,...tasks],audit);
     for(const t of tasks){
@@ -992,12 +1089,11 @@ async function readBottleneck(url,input,job,options={}) {
       delete t.short_description;
     }
     for(const item of items)delete item.flow_context;
-    for(const s of slas||[])delete s.sys_id;
     return {scope,items,tasks,requests,audit,slas,groupNames,groupMetrics,assignmentEvidence,approvalProof,calls,notices:[...notices],server,now,links,
       cursor:more?next:null,totals,binding};
   }catch(e){
     const error=controller.signal.aborted?'timeout':
-      /^(http\d{3}|scope|rows|partial|session|limit|stale|ambiguous|flow|noCatalog|empty)$/.test(e.message)?e.message:'unavailable';
+      /^(http\d{3}|scope|rows|partial|session|admin|limit|stale|ambiguous|flow|noCatalog|empty)$/.test(e.message)?e.message:'unavailable';
     return {error,stage,calls};
   }finally{
     clearTimeout(timer);window.removeEventListener(job,stop);
