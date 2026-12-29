@@ -5,7 +5,7 @@ globalThis.flokyBottleneckInsights=({t,el,button,elapsed,diagram})=>{
     completion:t('Task 완료 대기','Wait for task'),independent:t('완료 대기 안 함','No task wait'),
     unknown:t('Task 대기 설정 미확인','Task wait unknown'),approval:t('승인','Approval'),
     timer:t('시간 대기','Timer'),condition:t('조건 대기','Condition'),event:t('이벤트 대기','Event'),
-    branch:t('조건 분기','Branch'),parallel:t('병렬 합류','Parallel join'),loop:t('반복','Loop'),
+    branch:t('조건 분기','Branch'),parallel:t('병렬 합류','Parallel join'),lane:t('병렬 경로','Parallel branch'),loop:t('반복','Loop'),
     subflow:'Subflow',integration:t('외부 연계','Integration'),other:t('기타','Other'),
     observed:t('실행 대기 관측','Waiting observed'),candidate:t('설계상 대기 가능','May wait'),
     conflict:t('설정과 실행 불일치','Conflicting evidence'),
@@ -93,6 +93,7 @@ globalThis.flokyBottleneckInsights=({t,el,button,elapsed,diagram})=>{
       if(d.successor)row.append(note(t('설계상 대기 해제 후 → #','After release → #')+d.successor+
         (d.parallel?t(' · 이 병렬 경로만',' · this parallel path only'):'')));
       if(d.observed)row.append(note(t('대기 관측 / 확인한 실행 ','Waiting / seen runs ')+d.waiting+' / '+d.observed));
+      if(d.startedWait)row.append(note(t('시작 후 완료 대기 중인 카드 (NOT_READY) · ','Started, awaiting completion (NOT_READY) · ')+d.startedWait));
       if(d.linkedOpen||d.hintOpen)row.append(note(t('열린 Task · 직접 ','Open tasks · linked ')+d.linkedOpen+
         t(' · 추정 ',' · hints ')+d.hintOpen+t(' · 대기 여부 별도 확인',' · verify waiting separately')));
       if(d.runtimeWait+d.runtimeSkip)row.append(note('Wait = true × '+d.runtimeWait+' · false × '+d.runtimeSkip));

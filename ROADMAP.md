@@ -4,7 +4,11 @@
 
 - [x] **Bottleneck 관리자 전용** · 현재 인스턴스에서 활성 `admin` 역할이 확인된 세션에만 병목 분석을 제공한다. [도입 전 권한별 실험](docs/bottleneck-pdi-permissions.md)과 [개발 인수인계](docs/bottleneck-handoff.md)를 참고한다.
 - [x] **[Flow 대기 의존 관계 및 분석 가능 범위 진단](docs/bottleneck-waits.md)** · 완료 대기 설정, 분기와 호출 경로, 조회분별 근거를 Diagram과 연결했다. 7개 PDI Flow와 Off 일반 실행 10건을 확인했다.
-- [ ] **실제 대기와 해제 검증** · 관리자 전용 정책을 PDI에서 재확인하고, 진행 중인 Basic 실행에서 Step 시각과 연결된 Task의 겹침, 병렬 합류를 대조한다.
+- [x] **[관리자 접근과 복귀](docs/bottleneck-pdi-waits.md)** · 2026-12-29 Chrome PDI에서 활성 admin 허용, 비관리자 진입 및 재시도 차단, 관리자 복귀 후 같은 탭의 분석 재개를 확인했다.
+- [x] **[진행 중 대기·병렬 경로·상세 조회 비용](docs/bottleneck-pdi-waits.md)** · Aside PDI에서 Basic 2번의 시작된 Task 완료 대기와 새 병렬 초안의 6개 단계, 타이머 후보 2개를 확인했다. 상세 1건에 8 GET을 관측했고, 로컬에서 버튼 예고와 실제 요청 수를 대조했다.
+- [x] **[해제 전후 검증](docs/bottleneck-pdi-waits.md)** · Basic에서 A만 닫으면 2번 대기 관측 1/1이 유지됐다. B가 닫힌 초에 후속 두 단계가 시작됐고 재조회에서 대기 관측이 0/1로 바뀌었다.
+- [x] **[Basic 대기 시간 대조](docs/bottleneck-pdi-waits.md)** · 전용 PDI의 Basic 6건 중 5건에서 같은 대기의 첫 MONITOR와 RW 생성 간격이 B의 경과와 초 단위로 일치했다. 1건은 이벤트 미확인이다. 카드별 직접 귀속과 제품 적용은 보류했다.
+- [ ] **Step과 Task의 시간 교집합** · Basic에서 완료 Step 시각 0/4, 출력 ID 직접 연결 0/2다. 두 근거가 모두 있는 일반 실행에서 검증한다.
 
 사내 피드백에서 나온 첫 질문은 **“지금 어떤 요청이 어디서 기다리고 있고, 같은 지연이 어느 Flow 단계에서 반복되는가?”**다. Service Catalog를 첫 대상으로 삼아 기존 Chrome 확장과 사용자 권한으로 확인할 수 있는 범위를 검증한다.
 

@@ -297,8 +297,11 @@ const capture=process.env.FK_MAP_CAPTURE;
     await panel("root.querySelector('.bn-samples').click()");
     await wait(()=>panel("!!root.querySelector('.bn-inspect')"));
     assert.equal(calls.includes(key(98)),false);
+    assert.match(await panel("root.querySelector('.bn-inspect').textContent"),/8 GET/);
+    const beforeInspect=calls.length+access.length;
     await panel("root.querySelector('.bn-inspect').click()");
     await wait(()=>panel("!!root.querySelector('.bn-bucket[data-tone=task]')"));
+    assert.equal(calls.length+access.length-beforeInspect,8);
     assert.equal(calls.filter(t=>t===key(98)).length,1);
     const afterDetail=calls.length;
     await panel("(()=>{const field=root.querySelectorAll('.bn-option select')[1];field.value='5';field.dispatchEvent(new Event('change'))})()");
@@ -310,6 +313,36 @@ const capture=process.env.FK_MAP_CAPTURE;
     assert.equal(await panel("root.querySelectorAll('.bn-badge').length"),0);
     await panel("root.getElementById('diagram').click()");
     await wait(()=>panel("!root.querySelector('#fk-diagram:not([hidden])')"));
+    // Basic has no output ID. Only the started wait can be marked as observed.
+    const savedActions=data.sys_hub_action_instance_v2,savedRun=data.sys_flow_context,savedReport=data[key(98)];
+    data.sys_hub_action_instance_v2=savedActions.map(a=>({...a,order:'6',values:JSON.stringify([{name:'ah_wait',value:'true'}])}));
+    const {DO_IN_PARALLEL,WAIT_FOR_A_DURATION}=await panel('globalThis.flokyReviewSchema.logic');
+    data.sys_hub_flow_logic_instance_v2=[flow,key(53)].flatMap((owner,i)=>[
+      ['1',DO_IN_PARALLEL,'parallel',''],['2',key(77),'left','parallel'],['2➛3',WAIT_FOR_A_DURATION,'a','left'],
+      ['4',key(77),'right','parallel'],['4➛5',WAIT_FOR_A_DURATION,'b','right']
+    ].map(([order,logic_definition,ui_id,parent_ui_id],j)=>({
+      sys_id:key(200+10*i+j),flow:owner,order,logic_definition,ui_id,parent_ui_id
+    })));
+    data.sys_flow_context=[{...savedRun[0],reporting:'BASIC',state:'WAITING'}];
+    data[key(98)]={flowContext:{state:'WAITING',isTestRun:false,flowId:flow},flowReport:{
+      operationsCore:{context:key(98),state:'NOT_READY'},actionOperationsReports:{[key(61)]:{
+        operationsCore:{state:'NOT_READY',startTime:'2026-01-01 00:00:00',runTime:'66'}
+      }}}};
+    await toggleBottleneck();
+    await panel("root.querySelector('.bn-samples').click()");
+    await wait(()=>panel("!!root.querySelector('.bn-inspect')"));
+    const waits=await panel("Array.from(root.querySelectorAll('.bn-wait-row'),r=>[r.dataset.status,r.textContent])");
+    assert.deepEqual(waits.map(r=>r[0]),['unknown','candidate','candidate','candidate']);
+    assert.match(waits[1][1],/#1 .*#2 .*#3 /);
+    assert.match(waits[2][1],/#1 .*#4 .*#5 /);
+    assert.ok(waits.slice(1,3).every(r=>!r[1].includes('→')));
+    await panel("root.querySelector('.bn-inspect').click()");
+    await wait(()=>panel("!!root.querySelector('.bn-wait-row[data-status=observed]')"));
+    assert.match(await panel("root.querySelector('.bn-wait-row[data-status=observed]').textContent"),/#6 .*NOT_READY/);
+    await toggleBottleneck();
+    data.sys_hub_action_instance_v2=savedActions;data.sys_flow_context=savedRun;data[key(98)]=savedReport;
+    data.sys_hub_flow_logic_instance_v2=[];
+    console.log('PASS Basic started wait, parallel paths and exact report GET budget');
     // Two independent RITMs with four long-running tasks. Only aggregate
     // buckets and design reads should be needed to find this location.
     data.sys_hub_trigger_instance_v2=[];

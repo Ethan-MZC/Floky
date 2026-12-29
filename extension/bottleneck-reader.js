@@ -239,13 +239,17 @@ async function readBottleneck(url,input,job,options={}) {
         if(!keyOK(a.ui_id)||current.get(a.ui_id)!==1||snapshot.get(a.ui_id)!==1||!id(a[field]))continue;
         const b=saved.find(x=>x.ui_id===a.ui_id);
         if(b[field]!==a[field]||!Object.hasOwn(a,'parent_ui_id')||b.parent_ui_id!==a.parent_ui_id||
-          !/^\d{1,6}$/.test(a.order)||a.order!==b.order)continue;
+          a.order!==b.order)continue;
+        // Studio combines the parallel lane and its first child in one gutter.
+        const pair=/^([1-9]\d{0,5})\s*➛\s*([1-9]\d{0,5})$/.exec(a.order);
+        if(!pair&&!/^\d{1,6}$/.test(a.order))continue;
         const type=kind==='action'&&(a[internal]||types.get(a[field]));
         const verified=type&&(!b[internal]||b[internal]===type);
         const creator=!!verified&&type==='create_catalog_task';
         const approval=!!verified&&type==='ask_for_approval';
-        const step={ui:a.ui_id,key:a.sys_id,kind,order:Number(a.order),creator,approval,
+        const step={ui:a.ui_id,key:a.sys_id,kind,order:Number(pair?pair[2]:a.order),creator,approval,
           parent:keyOK(a.parent_ui_id)?a.parent_ui_id:null,parentInvalid:!!a.parent_ui_id&&!keyOK(a.parent_ui_id)};
+        if(pair)step.laneOrder=Number(pair[1]);
         if(kind==='logic')step.logic=logic.get(a[field])||null;
         if(verified&&options.operations?.includes(type))step.operation=type;
         if(creator){
@@ -259,7 +263,21 @@ async function readBottleneck(url,input,job,options={}) {
     await instances('action','sys_hub_action_instance_v2','action_type',',values,action_type_parent.internal_name');
     await instances('logic','sys_hub_flow_logic_instance_v2','logic_definition');
     await instances('subflow','sys_hub_sub_flow_instance_v2','subflow');
-    const distinct=steps.filter(s=>steps.every(o=>o===s||o.key!==s.key&&o.ui!==s.ui));
+    const uniqueIndex=field=>{
+      const index=new Map();
+      for(const s of steps)index.set(s[field],index.has(s[field])?null:s);
+      return index;
+    };
+    const byUi=uniqueIndex('ui'),byKey=uniqueIndex('key'),byOrder=uniqueIndex('order');
+    const distinct=steps.filter(s=>{
+      if(!byUi.get(s.ui)||!byKey.get(s.key))return false;
+      if(!s.laneOrder)return true;
+      const lane=byUi.get(s.parent),outer=byUi.get(lane?.parent);
+      return lane?.kind==='logic'&&!lane.logic&&!lane.laneOrder&&lane.order===s.laneOrder&&s.order===lane.order+1&&
+        outer?.logic==='DO_IN_PARALLEL'&&outer.order<lane.order&&
+        byKey.get(lane.key)===lane&&byKey.get(outer.key)===outer&&
+        byOrder.get(s.order)===s&&byOrder.get(lane.order)===lane&&byOrder.get(outer.order)===outer;
+    });
     if(distinct.length!==expected)notices.add('definition-partial');
     return {version:paired?f.latest_snapshot:null,master:paired?f.master_snapshot:null,updated:f.sys_updated_on,
       steps:distinct.sort((a,b)=>a.order-b.order),literals};
@@ -911,6 +929,13 @@ async function readBottleneck(url,input,job,options={}) {
       const time=Date.parse(v);
       return Number.isFinite(time)&&new Date(time).toISOString().slice(0,19)===v.slice(0,19)?time:null;
     };
+    // Studio also reports started, unfinished Catalog Task waits as NOT_READY.
+    // A zone-less Studio stamp proves a start, never a duration or a Task ID.
+    const started=v=>{
+      if(typeof v!=='string')return false;
+      const zoned=utc(v),stamp=zoned??time(v);
+      return stamp<=(date||Date.now())&&(zoned!=null||utcStamp(stamp)===v);
+    };
     function reference(entry,table){
       const value=entry?.value;
       if(value?.table!==table||!id(entry.displayValue)||!value.sys_id)return;
@@ -943,18 +968,23 @@ async function readBottleneck(url,input,job,options={}) {
           const state=core.error?'ERROR':core.state;
           const done=['COMPLETE','COMPLETED'].includes(state);
           const failed=['ERROR','FAILED'].includes(state);
-          const waiting=state==='WAITING'&&ctx.state==='WAITING';
           const start=utc(core.startTime),end=utc(core.endTime);
           const from=utc(report.operationsCore.startTime),to=utc(report.operationsCore.endTime);
           const ms=done&&start!=null&&end!=null&&end>=start&&end<=(date||Date.now())&&
             (from==null||from<=start)&&(to==null||end<=to)?end-start:null;
           const inputs=entry.operationsInput?.data;
+          const wait=s.creator?bool(inputs?.ah_wait?.value):null;
+          const waitsForTask=inputs&&Object.hasOwn(inputs,'ah_wait')?wait:s.wait;
+          const pending=state==='NOT_READY'&&ctx.state==='WAITING'&&s.creator&&s.wait!==false&&waitsForTask===true&&
+            started(core.startTime)&&core.endTime==null&&report.operationsCore.endTime==null&&
+            !report.operationsCore.error&&[undefined,'WAITING','NOT_READY'].includes(report.operationsCore.state);
+          const waiting=(state==='WAITING'&&ctx.state==='WAITING')||pending;
           const ref=reference(entry.operationsOutput?.data?.['Catalog Task'],'sc_task');
           const task=s.creator&&inputs?.ah_table_name?.value==='sc_task'&&
             reference(inputs?.ah_requested_item,'sc_req_item')===q.rid&&q.children.includes(ref)&&
             (done||waiting||state==='NOT_READY'&&ctx.state==='WAITING')?ref:null;
           if(done||waiting||failed||task)one.push({rid:q.rid,context:c.sys_id,key,ms,failed,waiting,task,source:'report',
-            done,start:ms==null?null:start,wait:s.creator?bool(inputs?.ah_wait?.value):null});
+            done,start:ms==null?null:start,wait,...(pending?{startedWait:true}:{})});
         }
       }
       const outputs=one.filter(o=>o.task).map(o=>o.task);

@@ -819,7 +819,9 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     const pending=links?.queue.length;
     if(pending){
       const n=Math.min(5,pending);
-      const inspect=button('bn-inspect',t('실행 상세 ','Inspect ')+n+'/'+pending+t('건 · 최대 ',' runs · up to ')+(n+5)+' GET',()=>load('inspect'));
+      // Two session/role checks, three re-reads (Flow, contexts, items), then one report per run.
+      const maxGets=2*2+3+n;
+      const inspect=button('bn-inspect',t('실행 상세 ','Inspect ')+n+'/'+pending+t('건 · 최대 ',' runs · up to ')+maxGets+' GET',()=>load('inspect'));
       actions.append(inspect);
     }
     if(actions.childElementCount)info.append(actions);

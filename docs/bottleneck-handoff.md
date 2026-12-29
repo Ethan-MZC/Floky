@@ -20,8 +20,8 @@ Bottleneck은 현재 ServiceNow 세션에 활성 admin 역할이 확인된 경�
 ## 검증을 이어갈 때
 
 1. [PDI의 반복 지연 실험](bottleneck-recurrence.md)에서는 RITM 5건, Task 10건, 5분 기준으로 Step 1이 0/5, Step 2가 3/5였다. 늦은 3건은 모두 Basic이다. 전체에는 과거 Full 대조군 1건이 포함됐다. 업무 시간은 실측했고 Step은 Task로 추정했다. 이 결과를 모든 Flow의 직접 연결 성공률로 해석하지 않는다.
-2. [권한별 실험](bottleneck-pdi-permissions.md)은 관리자 전용 정책 도입 전의 기록이다. 임시 사용자는 직접·상속 역할 0개, 비활성 상태로 정리했다. 새 정책은 로컬 모의 API와 Chrome에서 검증했다. 다음 PDI 검증에서는 기존 세션을 사용해 관리자 허용, 비관리자 차단, 조회 비용을 다시 확인한다.
-3. 이후 Bottleneck을 재개한다면 [실제 대기와 해제](bottleneck-waits.md)를 우선한다. Basic의 진행 중 실행과 완료 전후, 병렬 합류, 동적 Task 설명이 있는 케이스를 대조한다. 근거가 없으면 미확인으로 남긴다.
+2. [권한별 실험](bottleneck-pdi-permissions.md)은 관리자 전용 정책 도입 전의 기록이다. 임시 사용자는 직접·상속 역할 0개, 비활성 상태로 정리했다. 새 정책은 로컬 모의 API와 Chrome에서 검증했다. PDI에서 관리자 허용, 비관리자 차단 및 관리자 복귀를 대조했다.
+3. [실제 대기와 해제](bottleneck-pdi-waits.md)에 Basic 일반 실행, 병렬 합류, 동적 Task 설명과 Aside 재검증 결과를 기록했다. 시작된 카드의 대기 관측을 Task 출력 연결이나 경과 시간으로 해석하지 않는다.
 
 ## 코드와 테스트
 

@@ -215,7 +215,7 @@ test('Full output vs Basic timing vs Off fallback, crossed parents and unzoned d
     const d=await f.run('',{inspect:r.links});
     assert.equal(d.facts[0].task,level==='FULL'?id(13):null);
     assert.equal(d.facts[0].ms,360000);
-    assert.ok(d.calls<=6+4); // Six report reads plus two identity / role checks.
+    assert.equal(d.calls,8); // Four access checks, three re-reads, one report.
     assert.doesNotMatch(JSON.stringify(d),/operationsInput|operationsOutput/);
     f.entry.operationsCore.startTime='2026-01-02 00:00:00';
     if(level==='FULL')f.entry.operationsOutput.data['Catalog Task'].value.sys_id.value=id(12);
@@ -363,7 +363,57 @@ test('Wait types come from shared operation metadata, not an action name or a fi
   const bad=await f.run('',{operations});
   assert.equal(dependencies(bad.links.steps)[0].type,'other');
 });
-test('Basic waiting requires both context and action. NOT_READY and iterations are not observations',async()=>{
+test('Inspecting five contexts reuses the access and record checks',async()=>{
+  const f=flowFixture(),{links}=await f.run();
+  const [ctx]=f.rows.sys_flow_context,ritm=f.rows.sc_req_item[1];
+  for(let i=1;i<5;i++){
+    const context=id(100+i),rid=id(200+i);
+    f.rows.sys_flow_context.push({...ctx,sys_id:context,source_record:rid});
+    f.rows.sc_req_item.push({...ritm,sys_id:rid,flow_context:context});
+    links.queue.push({...links.queue[0],context,rid,children:[]});
+  }
+  const before=f.calls.length+f.auth.length;
+  const details=await f.run('',{inspect:links});
+  assert.equal(details.calls,12);
+  assert.equal(f.calls.length+f.auth.length-before,12);
+  assert.equal(f.calls.filter(c=>links.queue.some(q=>q.context===c.table)).length,5);
+});
+test('Studio parallel pairs must match the saved order, branch and container',async()=>{
+  const {dependencies}=require('../extension/bottleneck-evidence');
+  const logic={DO_IN_PARALLEL:id(98),WAIT_FOR_A_DURATION:id(97),IF:id(95)};
+  const parallel=(mutate=()=>{})=>{
+    const f=flowFixture('OFF');
+    for(const a of f.rows.sys_hub_action_instance_v2)a.order='6';
+    f.rows.sys_hub_flow_logic_instance_v2=[99,48].flatMap(owner=>{
+      const rows=[
+        ['1',98,'root',''],['2',96,'left','root'],['2➛3',97,'timerA','left'],
+        ['4',96,'right','root'],['4➛5',97,'timerB','right']
+      ].map(([order,type,ui_id,parent_ui_id],i)=>({sys_id:id(owner*10+i),flow:id(owner),
+        order,logic_definition:id(type),ui_id,parent_ui_id}));
+      mutate(rows,owner);
+      return rows;
+    });
+    return f.run('',{logic});
+  };
+  const good=await parallel();
+  assert.ok(!good.notices.includes('definition-partial'));
+  assert.deepEqual(Array.from(good.links.steps,s=>s.order),[1,2,3,4,5,6]);
+  const timers=dependencies(good.links.steps).filter(s=>s.type==='timer');
+  assert.deepEqual(timers[0].ancestors.map(a=>a.type),['parallel','lane']);
+  assert.deepEqual(Array.from(timers,s=>[s.laneOrder,s.order,s.status,s.parallel,s.successor]),
+    [[2,3,'candidate',true,null],[4,5,'candidate',true,null]]);
+  for(const change of [
+    rows=>rows[2].order='1➛3',rows=>rows[2].order='2➛7',rows=>rows[2].order='2➛3➛4',
+    rows=>rows[2].parent_ui_id='right',rows=>rows[1].parent_ui_id='absent',
+    rows=>rows[1].logic_definition=logic.IF,rows=>rows[0].logic_definition=logic.IF,
+    rows=>rows[3].order='3',rows=>rows[3].order='1',(rows,owner)=>{if(owner===99)rows[2].order='3'}
+  ]){
+    const bad=await parallel(change);
+    assert.ok(bad.notices.includes('definition-partial'));
+    assert.ok(!bad.links.steps.some(s=>s.ui==='timerA'));
+  }
+});
+test('Basic waiting requires both context and action. Bare NOT_READY and iterations are not observations',async()=>{
   const f=flowFixture();
   f.rows.sys_flow_context[0].state=f.report.flowContext.state='WAITING';
   const r=await f.run();
@@ -374,6 +424,50 @@ test('Basic waiting requires both context and action. NOT_READY and iterations a
   assert.equal(result.facts[0].waiting,true);assert.equal(result.facts[0].ms,null);
   f.report.flowReport.iterationOperationsReports={iteration:{}};
   const skip=await run();assert.ok(skip.notices.includes('report-iteration'));assert.equal(skip.facts.length,0);
+});
+test('Basic observes a started Catalog Task wait without inventing a duration or a task link',async()=>{
+  const {dependencies}=require('../extension/bottleneck-evidence');
+  const f=flowFixture();
+  for(const a of f.rows.sys_hub_action_instance_v2)a.values=JSON.stringify([{name:'ah_wait',value:'true'}]);
+  f.rows.sys_flow_context[0].state=f.report.flowContext.state='WAITING';
+  const report=f.report.flowReport.operationsCore;
+  report.state='NOT_READY';
+  const core=f.entry.operationsCore={state:'NOT_READY',startTime:'2026-01-02 00:00:00',runTime:'66'};
+  const {links}=await f.run('RITM0000003');
+  const inspect=async()=> (await f.run('RITM0000003',{inspect:links})).facts;
+  const facts=await inspect(),[row]=dependencies(links.steps,facts);
+  assert.deepEqual([row.status,row.waiting,row.startedWait,row.overlaps.length],['observed',1,1,0]);
+  assert.deepEqual([facts[0].task,facts[0].start,facts[0].ms,facts[0].done],[null,null,null,false]);
+  for(const [obj,field,values] of [
+    [core,'startTime',[undefined,'','2026-02-30 00:00:00','2099-01-01T00:00:00Z']],
+    [core,'endTime',['2026-01-02 00:00:01']],[core,'state',['NOT_RUN','COMPLETE']],[core,'error',[true]],
+    [report,'error',[true]],[report,'endTime',['2026-01-02 00:00:01']],[report,'state',['COMPLETE']],
+    [f.report.flowContext,'state',['COMPLETE']],[links.steps[0],'creator',[false]],[links.steps[0],'wait',[null,false]],
+    [f.entry,'operationsInput',[{data:{ah_wait:null}},{data:{ah_wait:{value:'false'}}},{data:{ah_wait:{value:'invalid'}}}]]
+  ]){
+    const original=obj[field];
+    for(const value of values){
+      obj[field]=value;
+      assert.equal((await inspect()).some(f=>f.waiting),false,field+' '+value);
+    }
+    obj[field]=original;
+  }
+  links.steps[0].wait=null;
+  f.entry.operationsInput={data:{ah_wait:{value:'true'}}};
+  core.startTime='2026-01-02T00:00:00Z';
+  assert.equal((await inspect())[0].waiting,true);
+  links.steps[0].wait=false;
+  assert.equal((await inspect()).some(f=>f.waiting),false);
+  // A completed run cannot keep a waiting observation from a previous sample.
+  f.rows.sys_flow_context[0].state=f.report.flowContext.state=report.state=core.state='COMPLETE';
+  const stale=await f.run('RITM0000003',{inspect:links});
+  assert.equal(stale.skipped.length,1);
+  assert.equal(stale.facts.length,0);
+  const fresh=await f.run('RITM0000003');
+  const closed=await f.run('RITM0000003',{inspect:fresh.links});
+  const [released]=dependencies(fresh.links.steps,closed.facts);
+  assert.equal(closed.facts[0].done,true);
+  assert.deepEqual([released.waiting,released.startedWait,released.status],[0,0,'candidate']);
 });
 test('Aggregate counts from real PDI intervals match both long tasks without a minute date operator',async()=>{
   const f=aggregateFixture(),r=await f.run('',{overview:'run',minutes:5});

@@ -27,6 +27,7 @@ globalThis.flokyBottleneckEvidence=(()=>{
       return n.order;
     };
     const byUi=new Map(),entries=new Map(),tasks=new Map();
+    const lanes=new Set(steps.filter(s=>s.laneOrder).map(s=>s.parent));
     for(const s of steps)byUi.set(s.ui,byUi.has(s.ui)?null:s);
     for(const c of cases)for(const task of c.children)tasks.set(task.id,{rid:c.item.id,task});
     for(const f of facts)if(f.source==='report'){
@@ -46,7 +47,7 @@ globalThis.flokyBottleneckEvidence=(()=>{
       while(parent){
         const p=byUi.get(parent);
         if(!p||p.parentInvalid||seen.has(parent)){broken=true;break;}
-        ancestors.unshift({order:p.order,type:classify(p)});
+        ancestors.unshift({order:p.order,type:lanes.has(p.ui)?'lane':classify(p)});
         seen.add(parent);parent=p.parent;
       }
       const reports=entries.get(s.key)||[],overlaps=[];
@@ -68,6 +69,7 @@ globalThis.flokyBottleneckEvidence=(()=>{
       const active=f=>tasks.has(f.task)&&tasks.get(f.task).rid===f.rid&&tasks.get(f.task).task.active;
       const successor=(!broken&&ancestors.at(-1)?.type!=='parallel'&&['candidate','observed'].includes(status))?next(s):null;
       return {...s,type,status,ancestors,broken,overlaps,waiting:distinct(waiting,'context'),
+        startedWait:distinct(waiting.filter(f=>f.startedWait),'context'),
         successor,parallel:ancestors.some(a=>a.type==='parallel'),
         linkedOpen:distinct(reports.filter(active),'task'),hintOpen:distinct((hints.get(s.key)||[]).filter(active),'task'),
         observed:distinct(reports,'context'),runtimeWait:count(reports,f=>f.wait===true),
