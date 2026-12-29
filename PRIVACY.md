@@ -2,7 +2,7 @@
 
 For local-only builds, see the [Chrome Web Store edition privacy policy](docs/webstore/PRIVACY.md). 웹스토어용 로컬 검증판은 [별도 방침](docs/webstore/PRIVACY.md#한국어)을 적용합니다.
 
-Version 0.29.0 · December 19, 2026 · Optional MCP applies only to builds with Connect MCP · [한국어](#한국어)
+Version 0.30.0 · December 29, 2026 · Optional MCP applies only to builds with Connect MCP · [한국어](#한국어)
 
 Floky helps you navigate and edit flows in ServiceNow Workflow Studio. It starts when you click the extension or use its activation shortcut. It checks the active tab’s URL for a supported HTTPS service-now.com instance. While enabled, it follows the active editor within that tab.
 
@@ -43,7 +43,7 @@ For privacy questions, contact the publisher through [Floky issues](https://gith
 
 ## 한국어
 
-0.29.0 버전 · 2026년 12월 19일 선택적 MCP 연결 항목은 **MCP 연결** 기능이 있는 버전에만 적용됩니다.
+0.30.0 버전 · 2026년 12월 29일 · 선택적 MCP 연결 항목은 **MCP 연결** 기능이 있는 버전에만 적용됩니다.
 
 Floky는 ServiceNow Workflow Studio에서 플로우를 탐색하고 편집하는 확장 프로그램입니다. 아이콘을 누르거나 실행 단축키를 사용하면 현재 탭의 URL이 지원되는 HTTPS service-now.com 인스턴스인지 확인합니다. 실행 중에는 같은 탭 안에서 활성 편집기를 따라갑니다.
 

@@ -8,10 +8,6 @@
 
 ## Install and activate
 
-**Bottleneck requires an active ServiceNow `admin` role.** The extension checks this role on the current instance before reading case data. Diagram and Verify keep their existing access rules.
-
-In a development build, choose **Bottleneck** (the bar chart next to Verify) in the native sidebar. Enter a REQ, RITM or SCTASK number and choose **Analyze**, or leave it blank for period totals for the current Flow. Drill into a count for a bounded page of matching records. Select **Show on diagram** to trace flagged Steps to individual items. Open [Runs & versions](docs/bottleneck-coverage.md) to check repeated records, open work and changes across snapshots. Execution reports are opt-in. See the [worklist guide and PDI results](docs/bottleneck.md).
-
 1. Download the extension ZIP from the [latest release](https://github.com/Ethan-MZC/Floky/releases/latest) and extract it to a folder you can keep.
 2. In Chrome 125 or later, open `chrome://extensions`, enable **Developer mode** and choose **Load unpacked**. Select the folder containing `manifest.json`.
 3. Open a flow in Workflow Studio on your `*.service-now.com` instance. Click the Floky toolbar icon or press `Ctrl+Shift+K` on Windows or `⌘+Shift+K` on macOS.
@@ -32,15 +28,21 @@ Open **Verify**, select a path and press **Play**. The highlighted step stays in
 
 [Edit an email subject](docs/walkthrough.md#edit-a-flow-with-the-keyboard) · [Trace a Subflow input](docs/walkthrough.md#navigate-the-diagram-and-trace-data) · [Check a business rule](docs/walkthrough.md#check-a-rule-against-the-evidence) · [Customize loading effects](docs/walkthrough.md#customize-your-workspace)
 
-## New in 0.29.0
+## New in 0.30.0
 
-Verify reads supported Studio conditions, checks referenced fields and flags paths affected by warnings. [Verification limits](docs/guide.md#what-the-preview-can-verify)
+ServiceNow admins can use [Bottleneck](docs/guide.md#bottleneck) to find recurring delays, inspect waiting steps and trace them to the affected records in Workflow Studio.
+
+## Investigate a delay
+
+**Bottleneck requires an active ServiceNow `admin` role.** The extension checks this role on the current instance before reading case data. Diagram and Verify keep their existing access rules.
+
+Select **Bottleneck** (the bar chart next to Verify). Enter a REQ, RITM or SCTASK number and choose **Analyze**, or leave it blank to see totals for the selected period. Open a count to see matching records. Choose **Show on diagram** to trace a delay to a step, or [Runs & versions](docs/bottleneck-coverage.md) to compare snapshots. Execution reports load on request. See the [worklist guide and PDI results](docs/bottleneck.md).
 
 ## Optional AI connections
 
 Opening Verify makes no model request. **Name groups and paths** sends a limited description of the mapped flow, including some condition values, to the provider you choose. Floky checks returned step references locally.
 
-The GitHub edition supports [direct providers](docs/guide.md#choose-an-ai-connection) and [Codex through Floky Helper](mcp/README.md). The current development build also supports [Claude Code and Gemini CLI](docs/guide.md#use-an-existing-cli-login) with an existing CLI login. Gemini CLI requires an eligible organizational Code Assist account. Use **Switch AI** to end the current connection and clear its labels.
+The GitHub edition supports [direct providers](docs/guide.md#choose-an-ai-connection), [Codex through Floky Helper](mcp/README.md) and [existing Claude Code and Gemini CLI logins](docs/guide.md#use-an-existing-cli-login). Gemini CLI requires an eligible organizational Code Assist account. Use **Switch AI** to end the current connection and clear its labels.
 
 ## Work from a checkout
 
@@ -55,6 +57,6 @@ For a new development install, load [`extension/`](extension/) directly in Chrom
 | [`docs/`](docs/) | User guides, architecture, QA and release notes |
 | [`old/`](old/README.md) | Archived work excluded from the extension package |
 
-[Run tests](docs/guide.md#development) · [Release guide](docs/release.md) · [0.29.0 release notes](docs/releases/0.29.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Release QA](QA.md)
+[Run tests](docs/guide.md#development) · [Release guide](docs/release.md) · [0.30.0 release notes](docs/releases/0.30.0.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Release QA](QA.md)
 
 [GitHub edition privacy](PRIVACY.md) · [Store privacy](docs/webstore/PRIVACY.md) · [MIT license](LICENSE)

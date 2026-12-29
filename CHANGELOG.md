@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+- ServiceNow admins can use Bottleneck to find recurring delays, inspect waiting steps and trace them to the affected records in Workflow Studio.
+
+[0.30.0 release notes](docs/releases/0.30.0.md)
+
 ## 0.29.0
 
 - Verify now reads supported Studio conditions automatically, checks referenced fields against instance metadata and lets your selected AI provider name business phases and paths. Use **Switch AI** in the connection panel to change providers.
