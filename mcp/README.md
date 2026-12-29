@@ -6,11 +6,11 @@ Windows와 macOS용 Chrome에서 사이드바에 연결한 Flow를 자신의 에
 
 ## Flow 분석
 
-Floky 확장 0.29.0의 자동 조건 수집과 필드 검사는 Helper 없이 실행된다. 업무 그룹과 경로 이름은 직접 연결한 AI 또는 Helper로 연결한 Codex, Claude Code, Gemini CLI로 생성한다. [검증 범위](../docs/verification/long-flow-engine.md)를 참고한다.
+Floky 확장 0.30.0의 자동 조건 수집, 필드 검사와 Bottleneck 병목 분석은 Helper 없이 실행된다. Bottleneck에는 현재 인스턴스의 활성 `admin` 역할이 필요하다. 업무 그룹과 경로 이름은 직접 연결한 AI 또는 Helper로 연결한 Codex, Claude Code, Gemini CLI로 생성한다. [검증 범위](../docs/verification/long-flow-engine.md)를 참고한다.
 
 ## Core v1 실험 기능
 
-Floky 확장 0.29.0과 Helper의 MCP 0.2.1을 함께 사용한다. 외부 MCP 클라이언트는 `get_flow` 응답에서 받은 `session`과 `revision`을 각 조회와 변경 요청에 명시해야 한다. 내장 Codex에서는 Helper가 이번 사용자 요청에서 조회한 값을 새 Core 도구 7개에 전달한다. 도구를 한 번에 하나씩 호출하고 새 요청에서는 Flow를 다시 읽는다.
+Floky 확장 0.30.0과 Helper의 MCP 0.2.1을 함께 사용한다. 외부 MCP 클라이언트는 `get_flow` 응답에서 받은 `session`과 `revision`을 각 조회와 변경 요청에 명시해야 한다. 내장 Codex에서는 Helper가 이번 사용자 요청에서 조회한 값을 새 Core 도구 7개에 전달한다. 도구를 한 번에 하나씩 호출하고 새 요청에서는 Flow를 다시 읽는다.
 
 확장과 Helper 모두 같은 개발 빌드가 필요하다. 연결한 뒤 `get_flow(scope="outline")`에서 session, revision, ref를 읽는다. 기본 조회는 선택 경로로 제한된다. `get_capabilities`로 현재 지원 범위를 확인한다. `get_step`은 한 단계의 구조와 의존 출처를 반환한다. `search_actions`는 현재 초안에서 관찰된 단계와 Spoke를 검색한다. `get_action_schema`는 저장된 매개변수의 이름과 타입, 필수 여부, 참조 테이블, 선택지를 반환한다. `search_data_pills`는 현재 표시된 출력과 기존 참조에서 대상 단계가 사용할 수 있는 후보를 반환한다. 메타데이터에도 업무 정보가 포함될 수 있다.
 

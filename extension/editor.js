@@ -2249,9 +2249,9 @@
       if(document.hidden || appearanceDialog.open || !finder.hidden || !commands.hidden ||
           state.picker || state.binding || deletion?.dialog) return;
       const active=deepActive();
-      // A Studio input may still own the saved caret while Chrome directs
-      // the arrow to the sidebar. The input's own key handler is unchanged.
-      const fromField=!document.hasFocus() && key!=='Enter' && active?.closest('form.inputFields') &&
+      // Chrome can report focus in both Studio and the native panel. An explicit
+      // step shortcut from the panel is unambiguous even with a saved caret.
+      const fromField=(numbered || !document.hasFocus()) && key!=='Enter' && active?.closest('form.inputFields') &&
         state.card && cardOf(active)===state.card;
       if(!active || !fromField && !navigationTarget(active))return;
       cancelFollow();
