@@ -1,10 +1,12 @@
 # Floky privacy policy · Chrome Web Store edition
 
-Version 0.29.0 · [한국어](#한국어) · [Separate GitHub edition](../../PRIVACY.md)
+Versions 0.29.0 and 0.30.0 · [한국어](#한국어) · [Separate GitHub edition](../../PRIVACY.md)
 
 Floky helps you inspect and edit Flows in ServiceNow Workflow Studio. This policy applies to the local review edition. It has no AI provider, native Helper, external agent connection, advertising, tracking or developer-operated data service.
 
 ## What happens when you use Floky
+
+- **Bottleneck access in 0.30.0.** When you open Bottleneck, Floky asks the current ServiceNow instance for your signed-in user ID and checks for an active `admin` role. It repeats this check before reading case records and before showing results. If it cannot confirm access, it clears the analysis and locks the panel. Version 0.29.0 does not include Bottleneck.
 
 - **Bottleneck.** Analyze sends the selected lookup to the current ServiceNow instance. The browser processes aggregate counts, trigger table names, priorities, snapshot identifiers, context times and runtime values, record numbers, states, reference links, catalog and flow links, saved action definitions, task descriptions, request and task identifiers, status and assignment changes, group names and SLA data. Detailed analysis can read existing group duration and empty-assignee metrics, group references, audit settings, dictionary overrides, update numbers and timestamps. When checking other updates for missing sequence numbers, it excludes the old and new values. The panel receives field coverage flags, timing evidence and vacancy intervals. For observed approval requests, the reader checks linked approval references, creation times and state changes. It does not request approver identities or comments. Inspecting runs separately reads execution reports, which may contain inputs and outputs. Descriptions, raw definitions and reports stay out of the sidebar results. Individual assignee IDs are replaced with temporary labels. Results remain in memory during analysis, its diagram and a local Verify handoff. Verify shows a check suggestion without automatically submitting a prompt. Closing the analysis, clearing the overlay or changing flows discards them. This feature does not send case data to AI, MCP or the Helper.
 
@@ -25,9 +27,11 @@ For privacy questions, contact the publisher through [Floky issues](https://gith
 
 ## 한국어
 
-**병목 분석** · 분석을 누르면 현재 인스턴스에서 지정한 범위의 트리거 테이블명, 품목 연결, 우선순위, 버전 식별자, 실행 시각과 런타임 값, 요청·작업 식별자, 그룹 이름, 상태·배정 이력과 SLA 정보를 조회합니다. 상세 분석에서는 그룹 체류·개인 미배정 측정 기록과 필드별 감사 설정, 수정 순번 및 시각을 확인합니다. 누락된 수정 순번을 대조할 때 다른 필드의 변경 전후 값은 요청하지 않습니다. 승인 요청 이력이 있으면 연결된 승인 기록의 참조, 생성 시각과 상태 변경을 대조합니다. 승인자 정보와 의견은 요청하지 않습니다. 사용자 ID는 사이드바 분석 전에 임시 기호로 바꿉니다. Verify로 이동하면 점검 안내를 표시하며 업무 데이터를 AI로 자동 전송하지 않습니다. 분석을 닫거나 Flow를 바꾸면 결과를 지웁니다.
+이 방침은 Chrome 웹스토어의 로컬 검증판 0.29.0과 0.30.0에 적용됩니다. AI, 네이티브 Helper, 외부 에이전트 연결, 광고, 추적 및 개발자 운영 데이터 서버가 없습니다.
 
-이 방침은 Chrome 웹스토어의 로컬 검증판 0.29.0에 적용됩니다. AI, 네이티브 Helper, 외부 에이전트 연결, 광고, 추적 및 개발자 운영 데이터 서버가 없습니다.
+**0.30.0의 병목 분석 접근 확인** · 병목 분석을 열면 현재 ServiceNow 인스턴스에서 로그인한 사용자의 ID와 활성 `admin` 역할을 확인합니다. 업무 기록을 읽기 전과 결과를 표시하기 전에도 다시 확인합니다. 권한을 확인할 수 없으면 분석 결과를 지우고 병목 분석 화면을 잠급니다. 0.29.0에는 병목 분석 기능이 없습니다.
+
+**병목 분석** · 분석을 누르면 현재 인스턴스에서 지정한 범위의 트리거 테이블명, 품목 연결, 우선순위, 버전 식별자, 실행 시각과 런타임 값, 요청·작업 식별자, 그룹 이름, 상태·배정 이력과 SLA 정보를 조회합니다. 상세 분석에서는 그룹 체류·개인 미배정 측정 기록과 필드별 감사 설정, 수정 순번 및 시각을 확인합니다. 누락된 수정 순번을 대조할 때 다른 필드의 변경 전후 값은 요청하지 않습니다. 승인 요청 이력이 있으면 연결된 승인 기록의 참조, 생성 시각과 상태 변경을 대조합니다. 승인자 정보와 의견은 요청하지 않습니다. 사용자 ID는 사이드바 분석 전에 임시 기호로 바꿉니다. Verify로 이동하면 점검 안내를 표시하며 업무 데이터를 AI로 자동 전송하지 않습니다. 분석을 닫거나 Flow를 바꾸면 결과를 지웁니다.
 
 - **실행과 탐색** · 아이콘이나 단축키로 실행하면 현재 탭의 URL로 지원되는 HTTPS ServiceNow 인스턴스인지 확인합니다. 해당 탭의 편집기에서 Flow와 단계 식별자, 명칭, 주석, 조건, 입력값, 데이터 참조와 아이콘을 읽어 다이어그램과 단계 이동에 사용합니다. 검색과 키보드 조작은 Studio 제어에 사용하며 방문 기록이나 키 입력 로그를 보관하지 않습니다.
 - **검증** · 현재 세션과 권한으로 같은 인스턴스의 저장된 Flow, 관련 정의, 계정 식별자, 필드와 테이블 정보, 참조 그룹 및 지원되는 속성을 조회합니다. 조건과 경고를 확인할 때 읽기 전용 카드를 잠시 열 수 있습니다. 계정이나 저장본의 변경을 구분하기 위해 임시 지문을 만듭니다. 그룹, 경고와 대표 경로를 브라우저에서 계산합니다. 경로를 재생해도 Flow가 실행되지 않습니다.
