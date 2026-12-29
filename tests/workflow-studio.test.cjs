@@ -277,14 +277,20 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     };
     await floating();
     assert.deepEqual(await reason.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,2,5,'backward']);
+    await page.keyboard.press(stepMod+'+ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'reason');
     await sidebar();
     const paneArrow=key=>inSidePanel(async send=>{
       const data={key,code:key,modifiers:mac?4:2,windowsVirtualKeyCode:key==='ArrowDown'?40:38};
       await send('Input.dispatchKeyEvent',{type:'rawKeyDown',...data});
       await send('Input.dispatchKeyEvent',{type:'keyUp',...data});
     },mac?'MacIntel':'Win32');
+    // The native panel receives the shortcut while Studio still reports focus.
+    await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    assert.equal(await page.evaluate(()=>document.hasFocus() && document.activeElement.id==='reason'),true);
     await paneArrow('ArrowDown');
     await page.waitForFunction(()=>document.activeElement.dataset.stepId==='decision');
+    await focusSession.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await floating();
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.stepId),'decision');
     await page.keyboard.press(stepMod+'+ArrowUp');
