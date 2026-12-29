@@ -1,0 +1,33 @@
+{
+  "flow": {"sys_id": "F", "latest_snapshot": "S", "master_snapshot": "M"},
+  "context": {
+    "sys_id": "C", "flow": "F", "snapshot": "S", "is_test_run": "false",
+    "source_table": "sc_req_item", "source_record": "R", "calling_source": "SERVICE_CATALOG",
+    "reporting": "BASIC", "state": "COMPLETE", "run_time": "866"
+  },
+  "ritm": {"sys_id": "R", "flow_context": "C", "active": "true", "state": "1", "closed_at": "", "sys_created_on": "2000-01-01 00:00:00"},
+  "tasks": [
+    {"sys_id": "T2", "request_item": "R", "sys_created_on": "2000-01-01 00:00:03", "closed_at": "2000-01-01 00:07:47", "active": "false", "state": "3"},
+    {"sys_id": "T1", "request_item": "R", "sys_created_on": "2000-01-01 00:00:03", "closed_at": "2000-01-01 00:07:21", "active": "false", "state": "3"}
+  ],
+  "audit": [
+    {"tablename": "sc_task", "documentkey": "T1", "fieldname": "state", "oldvalue": "1", "newvalue": "3", "sys_created_on": "2000-01-01 00:07:21"},
+    {"tablename": "sc_task", "documentkey": "T2", "fieldname": "state", "oldvalue": "1", "newvalue": "3", "sys_created_on": "2000-01-01 00:07:47"}
+  ],
+  "execution": {
+    "contextId": "C",
+    "cards": [
+      {"key": "K1", "state": "COMPLETE", "studioRunMs": 181},
+      {"key": "K2", "state": "COMPLETE", "studioRunMs": 139}
+    ]
+  },
+  "masterActions": [
+    {"sys_id": "K1", "flow": "M", "ui_id": "U1", "action_type": "af51fd0e73141300612c273ffff6a785", "parent_ui_id": "", "order": "1"},
+    {"sys_id": "K2", "flow": "M", "ui_id": "U2", "action_type": "af51fd0e73141300612c273ffff6a785", "parent_ui_id": "", "order": "2"}
+  ],
+  "savedActions": [
+    {"sys_id": "D1", "flow": "F", "ui_id": "U1", "action_type": "af51fd0e73141300612c273ffff6a785", "parent_ui_id": "", "order": "1"},
+    {"sys_id": "D2", "flow": "F", "ui_id": "U2", "action_type": "af51fd0e73141300612c273ffff6a785", "parent_ui_id": "", "order": "2"}
+  ],
+  "editorCards": ["U1_actionUiUId", "U2_actionUiUId"]
+}

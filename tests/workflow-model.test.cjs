@@ -129,3 +129,33 @@ test('Missing lookup, bounded results and a truncated full-list request',()=>{
   p.steps.splice(4,0,sub(20,0),logic(21,0,'IF',condition(20,'skip')),logic(22,21,'END'));
   assert.equal(check(p,r).verdict,'FAIL');
 });
+
+test('Ordinary loops have no implicit canary branch or lock requirement',()=>{
+  const p=typed([read(),action(2,0,'lookup',input('table',work),query('u_order','trigger','current.sys_id')),
+    logic(3,0,'FOREACH',ref('items',2,'Records')),
+    sub(4,3,ref('owner','trigger','current'),ref('line',3,'item')),
+    logic(5,3,'IF',condition(4,'success')),logic(6,5,'BREAK')]);
+  assert.equal(check(p,{scope:'item',when:['executionFailed'],ordered:['executeNode','breakLoop']}).verdict,'PASS');
+  assert.equal(check(p,{scope:'item',when:['canary'],ordered:['executeNode']}).verdict,'INCONCLUSIVE');
+});
+test('Custom table and input names do not define record or loop identity',()=>{
+  const p=JSON.parse(JSON.stringify(sample()).replaceAll('u_fork_request','x_ops_service_order')
+    .replaceAll('u_node_work','x_ops_repair_line').replaceAll('fork_request_sys_id','case_id')
+    .replaceAll('fork_request','u_parent').replaceAll('node_work_sys_id','asset'));
+  const r={when:['executionFailed'],scope:'item',ordered:['breakLoop']};
+  assert.equal(check(p,{when:['lockAcquired'],ordered:['listMatching']}).verdict,'PASS');
+  assert.equal(check(p,r).verdict,'PASS');
+  const item=p.steps[6].inputs[1].refs[0];
+  item.from='forEach';item.output='asset.sys_id';
+  assert.equal(check(p,r).verdict,'INCONCLUSIVE');
+  assert.equal(check(V.assumeCurrentItem(p),r).verdict,'PASS');
+  p.steps[6].inputs.push(ref('secondAsset',6,'item'));
+  assert.equal(check(p,r).verdict,'INCONCLUSIVE');
+  assert.equal(V.assumeCurrentItem(p),null);
+  for(const invalid of ['sys_id','a.b','a^ORu_parent','']){
+    p.steps[4].inputs[1].eq=invalid;
+    assert.notEqual(check(p,{when:['lockAcquired'],ordered:['listMatching']}).verdict,'PASS');
+  }
+  p.steps[4].inputs[1]=query('u_parent',7,'Record.sys_id');
+  assert.notEqual(check(p,{when:['lockAcquired'],ordered:['listMatching']}).verdict,'PASS');
+});

@@ -83,10 +83,11 @@ globalThis.flokySidebarWorkspace=(ui,content,openDiagram,applyEdit,requestRead,a
   const graph=()=>content.querySelector('#fk-diagram:not([hidden])');
   function updateReviewButton(){
     const map=graph(),checking=!!map?.querySelector('.fk-review:not([hidden])');
+    const analyzing=ui.host.hasAttribute('data-bottleneck');
     heading.hidden=!flow||!!map&&!checking;
     verify.disabled=!flow||!!proposal||!!map?.hasAttribute('aria-busy');
-    verify.setAttribute('aria-pressed',String(checking));
-    commands.diagram.setAttribute('aria-pressed',String(!!map&&!checking));
+    verify.setAttribute('aria-pressed',String(!analyzing&&checking));
+    commands.diagram.setAttribute('aria-pressed',String(!analyzing&&!!map&&!checking));
   }
   verify.onclick=event=>{
     if(!graph()){

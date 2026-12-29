@@ -168,10 +168,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     await child.locator('[data-native-panel]').waitFor({state:'attached',timeout:5000});
     await waitForFlow(nextUrl);
     assert.deepEqual(await inSidePanel("Array.from("+flowPanel+".querySelectorAll('header button'),b=>b.id)"),
-      ['appearance','layout','diagram','fk-flow-review','off']);
+      ['appearance','layout','diagram','fk-flow-review','fk-bottleneck','off']);
     assert(await inSidePanel("!"+flowPanel+".querySelector('#fk-chat,.chat-compose,.chat-log,.chat-view') && "+
       flowPanel+".querySelectorAll('.fk-field-tools [data-tool]').length===2"));
-    console.log('PASS persistent field and step controls, five navigation actions and no chat surface');
+    console.log('PASS persistent field and step controls, six navigation actions and no chat surface');
     for(const service of ['gemini','claude']) {
       const check=await inSidePanel(`(async()=>{
         const root=${flowPanel},q=s=>root.querySelector(s),id=${JSON.stringify(service)};
@@ -348,7 +348,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         .map(el=>!!el.getClientRects().length);
       const first=state();menu.click();const more=state();menu.click();return [first,more,state()];
     })()`),[[true,false,false],[true,true,true],[true,false,false]]);
-    assert.equal(await inSidePanel(nativeUi+".querySelectorAll('header [data-lucide]').length"),5);
+    assert.equal(await inSidePanel(nativeUi+".querySelectorAll('header [data-lucide]').length"),6);
     assert(await inSidePanel(nativeUi+".querySelector('.fk-field-tools').clientHeight>0"));
     assert.deepEqual(await whenDiagram(g=>Array.from(g.querySelectorAll('.fk-node>.fk-step-icon'),n=>n.classList[1])),
       ['fk-icon-servicenow','fk-icon-stage','fk-icon-servicenow','fk-icon-if','fk-icon-servicenow','fk-icon-else','fk-icon-action','fk-icon-action']);

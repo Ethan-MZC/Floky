@@ -107,7 +107,7 @@
   "helpStudio": { "message": "사이드바에서 Studio 편집으로 전환" },
   "returnSidebar": { "message": "$1 사이드바 복귀" },
   "helpNumbered": { "message": "번호가 있는 단계만 이동" },
-  "workflowAssume": { "message": "참고 · forEach.nodeItem을 현재 항목으로 가정한 경우 $1" },
+  "workflowAssume": { "message": "참고 · 반복 변수의 참조가 현재 항목을 가리킨다고 가정한 경우 $1" },
   "workflowLimit": { "message": "조회 한도 $1건. 실제 데이터 전체를 조회했는지는 확인하지 않았습니다." },
   "workflowPreview": { "message": "전용 테이블 · 출력과 순서를 확인한 후 검사 결과 보기에서 검증하세요." },
   "workflowRange": { "message": "저장본 기준 · 예상 경로 $1개 · 항목 0~$2개 · 해석 보류 $3개" },

@@ -1,5 +1,40 @@
 # Floky 로드맵
 
+## 다음 방향 · 업무 병목 분석
+
+- [x] **Bottleneck 관리자 전용** · 현재 인스턴스에서 활성 `admin` 역할이 확인된 세션에만 병목 분석을 제공한다. [도입 전 권한별 실험](docs/bottleneck-pdi-permissions.md)과 [개발 인수인계](docs/bottleneck-handoff.md)를 참고한다.
+- [x] **[Flow 대기 의존 관계 및 분석 가능 범위 진단](docs/bottleneck-waits.md)** · 완료 대기 설정, 분기와 호출 경로, 조회분별 근거를 Diagram과 연결했다. 7개 PDI Flow와 Off 일반 실행 10건을 확인했다.
+- [x] **[관리자 접근과 복귀](docs/bottleneck-pdi-waits.md)** · 2026-12-29 Chrome PDI에서 활성 admin 허용, 비관리자 진입 및 재시도 차단, 관리자 복귀 후 같은 탭의 분석 재개를 확인했다.
+- [x] **[진행 중 대기·병렬 경로·상세 조회 비용](docs/bottleneck-pdi-waits.md)** · Aside PDI에서 Basic 2번의 시작된 Task 완료 대기와 새 병렬 초안의 6개 단계, 타이머 후보 2개를 확인했다. 상세 1건에 8 GET을 관측했고, 로컬에서 버튼 예고와 실제 요청 수를 대조했다.
+- [x] **[해제 전후 검증](docs/bottleneck-pdi-waits.md)** · Basic에서 A만 닫으면 2번 대기 관측 1/1이 유지됐다. B가 닫힌 초에 후속 두 단계가 시작됐고 재조회에서 대기 관측이 0/1로 바뀌었다.
+- [x] **[Basic 대기 시간 대조](docs/bottleneck-pdi-waits.md)** · 전용 PDI의 Basic 6건 중 5건에서 같은 대기의 첫 MONITOR와 RW 생성 간격이 B의 경과와 초 단위로 일치했다. 1건은 이벤트 미확인이다. 카드별 직접 귀속과 제품 적용은 보류했다.
+- [ ] **Step과 Task의 시간 교집합** · Basic에서 완료 Step 시각 0/4, 출력 ID 직접 연결 0/2다. 두 근거가 모두 있는 일반 실행에서 검증한다.
+
+사내 피드백에서 나온 첫 질문은 **“지금 어떤 요청이 어디서 기다리고 있고, 같은 지연이 어느 Flow 단계에서 반복되는가?”**다. Service Catalog를 첫 대상으로 삼아 기존 Chrome 확장과 사용자 권한으로 확인할 수 있는 범위를 검증한다.
+
+[실험 E · 완료 요청의 열린 작업](docs/bottleneck-pdi-experiment-e.md) · [실험 D · 업무 기록 대조](docs/bottleneck-pdi-experiment-d.md) · [실험 C · 후속 참조 없는 Full](docs/bottleneck-pdi-experiment-c.md) · [실험 B · Full 비교](docs/bottleneck-pdi-experiment-b.md) · [실험 A · Basic 후속 참조](docs/bottleneck-pdi-experiment-a.md) · [2차 확장 자동 수집 결과](docs/bottleneck-pdi-poc-2.md) · [1차 PDI 수작업 대조](docs/bottleneck-pdi-poc.md) · [제품 방향과 PoC 계획](docs/bottleneck-roadmap.md) · [데이터 수집 및 Step 매핑 상세 설계](docs/bottleneck-analysis.md)
+
+- [x] **방향과 설계 정리** — 업무 이력, 단계별 실행 시간, 해당 단계가 생성한 작업의 연결 근거를 분리했다.
+- [x] **PDI 일반 실행 1건 대조** — RITM 양방향 일치 1/1, 편집기 카드 위치 2/2, Basic 화면의 Task 출력 ID 직접 연결 0/2. 작업 경과와 Studio Run time을 구분했다.
+- [x] **확장 자동 수집 PoC** — 같은 일반 실행의 Action 두 개와 Task 두 건을 자동으로 확인했다. Basic 응답의 Step 종료 시각과 Task 출력 ID는 모두 0/2였다.
+- [x] **실험 A · Basic 후속 참조** — 두 Task를 별도 조회 Action에 전달했다. 4/4 완료, 생성 출력과 후속 입력의 Task ID 각각 0/2. Task 경과는 업무별로 유지한다.
+- [x] **실험 B · Full 비교** — 동일 Flow의 Full 일반 실행에서 생성 출력과 후속 입력 모두 Task ID 2/2, 실제 Task 연결 2/2, Step 종료 시각 0/4. 작업 경과 44초와 85초를 생성 카드에 연결했다.
+- [x] **실험 C · 후속 참조 없는 Full** — 최초 Flow에서 대기 중과 완료 후 모두 실제 Task 연결 2/2. 대기 중인 두 번째 카드에서 열린 Task를 확인했다. Step 종료 시각은 0/2였다.
+- [x] **실험 D · 기존 기록만 대조** — 실행 상세와 Context를 제외하고 요청 ↔ Task 8/8, 생성 Step 직접 확인 0/8. 고정 설명 후보는 기존 Full 정답 4/4와 일치했지만 수정에 취약하다.
+- [x] **실험 E · 완료 요청의 열린 작업** — 요청 85초 중 승인 대기 81초. 완료와 같은 초에 생성된 세 그룹의 Task 3건이 약 29일 후에도 Open이고 개인 미배정이었다. 미배정 기간과 SLA 위반 여부는 미확인이다.
+- [x] **[Bottleneck 업무 목록과 통합 검증](docs/bottleneck.md)** — 사이드바에서 10개 요청과 12개 작업을 대조했다. 개인 미배정 8건, 완료 요청의 열린 작업 2건, 인계·승인·보류·재오픈 이력을 확인했다. 실제 SLA가 없어 SLA 판정은 모의 데이터로 검증했다.
+- [x] **[집계와 원본 대조](docs/bottleneck-pdi-aggregate.md)** · 카탈로그 Flow 두 개에서 지연 수를 검증하고, 사용자 정의 요청 세 건의 실행 다섯 건을 확인했다.
+- [x] **[Flow별 병목과 Diagram](docs/bottleneck.md)** · 품목과 실행을 묶음으로 조회하고 관측한 Step의 주의 요청과 근거를 원본 업무까지 연결했다. 기존 PDI의 두 Step에서 직접 연결과 추정을 구분했고 모의 요청 5,000건으로 조회 한도를 검증했다.
+- [x] **[Flow별 고정 조건 정리](docs/bottleneck.md#설정과-분석-범위)** · 특정 테이블 접미사, Action ID, Verify의 업무명과 요청 입력명 의존성을 제거했다. RITM과 SCTASK의 상태 코드는 따로 설정한다.
+- [x] **[1·2. 실행 연결과 Record 트리거](docs/bottleneck-coverage.md)** · 원본, 반복 실행, 현재·다른·미확인 버전과 Step 근거를 구분한다. 표준 및 사용자 정의 테이블은 저장된 트리거로 범위를 검증한다.
+- [x] **[3·4. 현재 대기와 반복 지연](docs/bottleneck-recurrence.md)** · 기간 전체에서 지연된 고유 RITM을 확인한다. 상세에서는 그룹 체류·미배정·승인·보류·Step 지연과 동일 SLA 위반이 반복되는 원본을 추적한다.
+- [x] **5·6. Diagram과 Verify** · Step 배지에서 근거가 된 업무로 이동하고, 의심되는 조건을 검토한 뒤 기존 분석으로 돌아온다.
+- [x] **7. 버전 비교** · 스냅샷별 오류율과 측정 가능한 실행 시간의 차이를 표시한다. 전체 실행을 확인하면 현재 품목 또는 우선순위로 좁힐 수 있다.
+- [x] **[개선 우선순위](docs/bottleneck-impact.md)** · 담당 그룹별 체류 시간, 미배정 구간, 승인 업무와의 대조, 재배정 경로와 복귀를 표시한다. 겹치는 시간을 제외하고 개선 후보를 원본에 연결했다.
+- [x] **[미귀속 시간 분석](docs/bottleneck-gaps.md)** · 작업 상태와 승인 전후를 복원하고 기존 그룹 측정, 현재 값에 따른 추정, 단서 부족을 구분했다. PDI의 11시간 21분을 요청별로 재현했다.
+- [x] **[배정 근거](docs/bottleneck-assignment.md)** · 필드별 감사 설정과 수정 순번을 검증하고 같은 작업의 그룹 체류와 개인 미배정이 겹친 시간을 구했다. 직접 기록과 이력 복원을 분리했다.
+- [ ] **[추가 실환경 검증](docs/bottleneck-coverage.md#실제-pdi-검증)** · Off와 실행이 없는 Incident는 PDI에서 확인했다. 일반 실행이 있는 Incident·Change·Problem과 Step 시작·종료 시각이 모두 있는 실환경에서 연결과 시간 계산을 대조한다.
+
 ## 개발 환경
 
 - [x] **저장소 구조 정리** — Chrome에서 바로 불러올 수 있는 확장 파일은 `extension/`, 확장 테스트와 예제는 `tests/`에 모았다. 기존 `dist/preview/extension` 설치 경로를 유지했다. 이동 전후 배포 ZIP의 SHA-256 일치, Windows Helper 설치 패키지와 로컬 다운로드, 모의 Studio의 한국어 키보드·검증 동작을 확인했다.
