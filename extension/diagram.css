@@ -15,26 +15,32 @@ header #diagram[aria-pressed=true]{color:#beffdd;background:#183c35}
 }
 .fk-diagram-layout{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
 .fk-legend{flex:none;background:var(--surface);border-bottom:1px solid var(--line-soft);padding:9px 14px;display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
-.fk-diagram-heading{margin-inline-end:auto;font-weight:680;font-size:15px;letter-spacing:-.025em}
+.fk-diagram-bar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;flex:none;
+  gap:0 3px;min-height:41px;padding:0 9px 0 14px;background:var(--surface);border-bottom:1px solid var(--line-soft)}
+.fk-diagram-bar .fk-diagram-heading{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font-weight:650;font-size:13px;letter-spacing:-.015em}
 .fk-path-row{display:flex;flex:1 1 100%;align-items:center;gap:6px;min-width:0}
 .fk-path-row:has(.fk-path[hidden]){display:none}
-#fk-subflow-refresh{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:28px;
-  padding:4px 8px;border:1px solid var(--line-soft);border-radius:7px;color:var(--action);background:var(--surface);
-  font:600 12px/1.4 var(--fk-ui-font);cursor:pointer}
-#fk-subflow-refresh:hover{background:var(--paper)}
+#fk-diagram #fk-subflow-refresh{grid-area:1/3;position:relative;display:grid;place-items:center;min-height:28px;width:28px;
+  padding:0;border:none;border-radius:6px;color:var(--muted-ink);background:transparent;cursor:pointer}
+#fk-diagram #fk-subflow-refresh:hover{background:var(--paper);color:var(--action)}
 #fk-subflow-refresh:focus-visible{outline:2px solid var(--ring)}
 #fk-subflow-refresh:disabled{cursor:progress}
-#fk-subflow-refresh>svg{width:15px;height:15px;stroke-linecap:round;stroke-linejoin:round}
-#fk-subflow-refresh[aria-busy=true]>svg{display:none}
-.fk-path{display:flex;gap:2px 5px;align-items:center;flex-wrap:wrap;flex:1 1 100%;min-width:0;
-  max-height:25vh;overflow:auto;scrollbar-width:thin;font-size:13px;line-height:1.4}
+#fk-subflow-refresh>svg{width:18px;height:18px;stroke-linecap:round;stroke-linejoin:round}
+#fk-subflow-refresh>span{position:absolute;overflow:hidden;width:1px;height:1px;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  #fk-subflow-refresh[aria-busy=true]>svg{animation:fk-refreshing .85s linear infinite}
+}
+@keyframes fk-refreshing{to{transform:rotate(360deg)}}
+.fk-path{display:flex;gap:3px;align-items:center;flex:1 1 100%;min-width:0;
+  overflow:auto;scrollbar-width:thin;font-size:13px;line-height:1.4}
 #fk-diagram .fk-path button,.fk-path [aria-current=page]{max-width:100%;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;padding:3px 4px;min-height:24px;font:inherit;font-weight:600;border:0}
-#fk-diagram .fk-path button{color:var(--action);background:transparent;max-width:min(46cqi,240px)}
+#fk-diagram .fk-path button{color:var(--action);background:transparent;min-width:22px;max-width:min(32%,190px)}
 #fk-diagram .fk-path button:hover{background:var(--paper);text-decoration:underline}
 #fk-diagram .fk-path button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .fk-path-divider{color:var(--muted-ink);font-size:17px}
-.fk-path [aria-current=page]{font-weight:700}
+.fk-path [aria-current=page]{font-weight:700;min-width:32px}
 .fk-previews{display:flex;gap:5px;flex:1 1 100%;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:2px 0}
 .fk-preview-tab{display:flex;flex:none;align-items:center;border:1px solid var(--line-soft);border-radius:7px;background:var(--paper)}
 .fk-preview-tab:has([aria-pressed=true]){border-color:var(--action);background:color-mix(in srgb,var(--action) 10%,var(--surface))}
@@ -186,11 +192,10 @@ button.fk-node,.fk-open{cursor:pointer}
 
 /* The native panel supplies the view controls and keeps the map for chat and navigation. */
 .fk-explorer-tools:empty,.fk-explorer-body:not(:has(.fk-view-list:not([hidden]))){display:none}
-.fk-explorer-tools{flex:none}
+.fk-explorer-tools{display:contents}
 .fk-diagram-layout:has(.fk-view-controls) .fk-legend{gap:4px 10px;padding:6px 14px 0;border:none}
-.fk-diagram-layout:has(.fk-view-controls) .fk-diagram-heading{flex:1 1 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .fk-diagram-layout:has(.fk-view-controls) .fk-legend-types{order:4;flex-basis:100%;padding-block:6px}
-.fk-diagram-layout:has(.fk-key-toggle[aria-expanded=false]) .fk-legend:not(:has(.fk-previews:not([hidden]),.fk-path:not([hidden]))),
+.fk-diagram-layout:has(.fk-key-toggle[aria-expanded=false]) .fk-legend:not(:has(.fk-previews:not([hidden]))),
 .fk-diagram-layout:has(.fk-key-toggle[aria-expanded=false]) .fk-legend :is(.fk-legend-types,#fk-locate){display:none}
 .fk-diagram-layout:has(.fk-view-controls) .fk-overview{left:8px;bottom:8px;overflow:visible;width:102px}
 .fk-diagram-layout:has(.fk-view-controls) .fk-overview>svg{position:absolute;bottom:100%;border-radius:7px}
@@ -201,14 +206,14 @@ button.fk-node,.fk-open{cursor:pointer}
 .fk-diagram-layout:has(.fk-view-controls) .fk-graph:not(:has(.fk-subflow-body)) .fk-lane{
   --card-width:clamp(142px,calc(50cqi - 42px),256px)}
 .fk-view-controls,.fk-map-controls{display:flex;align-items:center;min-width:0}
-.fk-view-controls{gap:4px;padding:0 9px;flex:none;background:var(--surface);border-bottom:1px solid var(--line-soft)}
+.fk-view-controls{grid-area:1/2;gap:3px;min-height:40px}
 #fk-diagram .fk-view-controls button{font:600 13px/1.45 var(--fk-ui-font);padding:0 3px;min-height:36px;
   color:var(--muted-ink);background:transparent;border:0;border-radius:0;white-space:nowrap}
 #fk-diagram .fk-view-controls button:hover{color:var(--action)}
 .fk-map-controls{gap:4px;flex:1;justify-content:flex-end}
-.fk-step-search{position:relative;display:flex;align-items:center;flex:1;max-width:226px;margin-inline-start:8px}
+.fk-step-search{position:relative;display:flex;align-items:center;flex:none;width:28px;height:28px;border-radius:6px}
 .fk-step-search svg{position:absolute;left:6px;pointer-events:none;color:var(--muted-ink)}
-.fk-step-search input{min-width:0;padding:4px 5px 4px 29px;border:1px solid var(--line-soft);
+.fk-step-search input{min-width:0;width:100%;opacity:0;cursor:pointer;padding:0;border:1px solid var(--line-soft);
   border-radius:6px;color:var(--text);font:400 12px/1.4 var(--fk-ui-font);background:var(--paper)}
 #fk-diagram .fk-view-controls>button,.fk-map-views{position:relative;display:grid;place-items:center;flex:none;width:28px;min-height:28px;border-radius:6px;color:var(--muted-ink)}
 .fk-view-controls svg,.fk-review-menu svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;
@@ -216,32 +221,20 @@ button.fk-node,.fk-open{cursor:pointer}
 .fk-map-views select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .fk-map-views:focus-within{outline:2px solid var(--ring)}
 #fk-diagram .fk-view-controls>button:is(:hover,[aria-expanded=true]),.fk-map-views:hover,.fk-step-search:hover{background:var(--paper);color:var(--action)}
-.fk-map-help{font-size:13px;line-height:1.65;padding:12px 16px;border-bottom:1px solid var(--line-soft);color:var(--muted-ink);background:var(--surface)}
-@container diagram (max-width:420px){
-  .fk-step-search{flex:none;width:28px;margin:0}
-  .fk-step-search input{opacity:0;cursor:pointer;padding:0}
-  .fk-view-controls:has(input:focus,input:not(:placeholder-shown)) .fk-map-toggle{display:none!important}
-  .fk-step-search:is(:focus-within,:has(input:not(:placeholder-shown))){flex:1;max-width:none}
-  .fk-step-search:is(:focus-within,:has(input:not(:placeholder-shown))) input{opacity:1;cursor:text;padding:4px 4px 4px 29px}
-}
+.fk-map-help{grid-area:2/1/auto/-1;font-size:13px;line-height:1.65;padding:8px 4px;border-top:1px solid var(--line-soft);color:var(--muted-ink)}
+/* Search expands into the title slot, without covering cards or the zoom controls. */
+.fk-diagram-bar:has(.fk-view-controls input:is(:focus,:not(:placeholder-shown)),.fk-map-toggle:not([hidden])) > :is(.fk-diagram-heading,.fk-path-row){display:none}
+.fk-view-controls:has(input:is(:focus,:not(:placeholder-shown)),.fk-map-toggle:not([hidden])){grid-column:1/3}
+.fk-view-controls:has(input:focus,input:not(:placeholder-shown)) .fk-map-toggle{display:none!important}
+.fk-step-search:is(:focus-within,:has(input:not(:placeholder-shown))){flex:1;min-width:0}
+.fk-step-search:is(:focus-within,:has(input:not(:placeholder-shown))) input{opacity:1;cursor:text;padding:4px 4px 4px 29px}
 @container diagram (max-width:350px){
-  .fk-view-controls{gap:1px;padding-inline:5px}
+  .fk-diagram-bar{gap:0 1px;padding-inline:6px}
+  .fk-view-controls{gap:1px}
   .fk-map-controls{gap:1px}
   #fk-diagram .fk-view-controls button{font-size:12px}
 }
 #fk-diagram .fk-view-controls>.fk-map-toggle{display:block;width:auto;max-width:35cqi;text-overflow:ellipsis;overflow:hidden;color:var(--action)}
-/* Use the same bottom margin as the zoom controls, leaving the full height for cards. */
-.fk-map-dock{position:absolute;bottom:8px;right:8px;z-index:2;gap:2px;padding:1px 3px;
-  border:1px solid var(--line-soft);border-radius:10px;box-shadow:0 1px 4px #0001}
-.fk-map-dock .fk-map-controls{gap:2px}
-.fk-map-dock .fk-step-search{flex:none;width:28px;margin:0}
-.fk-map-dock .fk-step-search input{width:100%;opacity:0;cursor:pointer;padding:0}
-.fk-map-dock:has(input:focus,input:not(:placeholder-shown)){width:min(360px,100% - 16px)}
-.fk-map-dock .fk-step-search:is(:focus-within,:has(input:not(:placeholder-shown))){flex:1;max-width:none}
-.fk-map-dock .fk-step-search:is(:focus-within,:has(input:not(:placeholder-shown))) input{opacity:1;cursor:text;padding:4px 4px 4px 29px}
-.fk-diagram-layout:has(.fk-map-dock input:focus) .fk-overview{visibility:hidden}
-.fk-diagram-layout:has(.fk-map-dock input:not(:placeholder-shown)) .fk-view-list{padding-bottom:52px}
-.fk-diagram-layout:has(.fk-map-dock) .fk-graph{padding-bottom:52px}
 .fk-explorer-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--surface)}
 .fk-view-list{padding:6px 10px 14px;display:grid;gap:3px}
 .fk-view-list[hidden]{display:none}
@@ -259,7 +252,8 @@ button.fk-node,.fk-open{cursor:pointer}
 /* Review is a separate workspace. Keep the mounted map and its zoom while away. */
 .fk-diagram-layout:has(.fk-review:not([hidden]))>:is(.fk-diagram-scroll,.fk-overview,.fk-diagram-notice),
 .fk-diagram-layout:has(.fk-review:not([hidden])) .fk-legend{display:none}
-.fk-explorer-tools:has(.fk-review:not([hidden])){display:flex;flex-direction:column;min-height:0;flex:1}
+.fk-diagram-bar:has(.fk-review:not([hidden])){display:contents}
+.fk-diagram-bar:has(.fk-review:not([hidden])) > :not(.fk-explorer-tools){display:none!important}
 .fk-review{--pad:clamp(14px,4.5cqi,26px);flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
   padding:0 max(var(--pad),calc((100% - 600px)/2)) 22px;background:var(--surface);font-size:13px;line-height:1.6;
   color:var(--muted-ink);overflow-wrap:anywhere;word-break:keep-all;scrollbar-width:thin}

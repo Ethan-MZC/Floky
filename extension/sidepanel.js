@@ -330,6 +330,8 @@ const workspace=globalThis.flokySidebarWorkspace(ui,content,requestDiagram,
   dispatchEdit,
   request=>port?.postMessage({type:'read-flow',request,flowUrl}),adminPanel);
 const bottleneck=globalThis.flokyBottleneckPanel(ui,content,tabId,workspace.updateReviewButton);
+// Only the configured integrated build loads the security workspace.
+const securityWorkspace=globalThis.flokyIntegratedSecurity?.(ui,tabId,()=>viewport.trace(),toggleSubflow);
 const explorer=globalThis.flokyDiagramExplorer(ui,{
   toggleCall:toggleSubflow,
   trace:()=>viewport.trace(),
@@ -504,6 +506,7 @@ async function connect() {
     render(content,content.firstChild,message.section,message.acknowledged);
     workspace.bind(flowUrl,message.title);
     bottleneck.bind(boundDocument,flowUrl,message.title);
+    securityWorkspace?.bind(boundDocument,flowUrl);
     const showDiagram=!!ui.querySelector('#fk-diagram:not([hidden])');
     if(first && restoreDiagram && !showDiagram) requestDiagram();
     else restoreDiagram=showDiagram;
@@ -576,6 +579,7 @@ async function connect() {
     lastStep=current?.id;lastReveal=message.reveal;
     workspace.refresh(message.selectionVersion,!!message.graph || message.cards.length>0 || !showDiagram);
     bottleneck.sync(message.reviewStructure,showDiagram);
+    securityWorkspace?.sync();
     if(message.readRequest) {
       const pane=ui.getElementById('fk-diagram');
       if(pane) pane.flokyStructure=message.structure;
@@ -613,6 +617,7 @@ function waiting() {
   adminPanel.invalidate();
   workspace.bind('', '');
   bottleneck.bind(null,'','');
+  securityWorkspace?.bind(null,'');
   resumeHint.hidden=true;
   workspace.toolbar();
   if(!content.querySelector('.fk-empty-state'))workspace.empty(true);

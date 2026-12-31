@@ -12,6 +12,8 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
   };
   const nav=button('',null,()=>page.hidden?open():close());
   nav.id='fk-bottleneck';nav.disabled=true;
+  const integrated=globalThis.flokySecurityConfig;
+  if(integrated)nav.hidden=true;
   nav.append(icon('chart-no-axes-column'));
   nav.title=t('병목 분석 · admin 전용','Bottleneck · admin only');
   nav.setAttribute('aria-label',nav.title);
@@ -307,7 +309,34 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
       func:readBottleneck,args:[turn.url,key,turn.key,options]});
     return reply?.result;
   }
+  // In the combined panel the admin tool stays hidden until the same server
+  // check used by open() succeeds. A Security Check reviewer is not an admin.
+  let accessTimer,probe;
+  function hideAdmin(){
+    clearTimeout(accessTimer);probe=null;
+    nav.disabled=nav.hidden=true;
+    close();
+  }
+  async function checkAdmin(){
+    if(!context||document.hidden||
+       !integrated.instances?.some(i=>context.url.startsWith(i.origin+'/')))return;
+    const turn=probe={...context,key:sessionKey||crypto.randomUUID()};
+    const access=await read(turn,'',{accessOnly:true,binding:sample?.binding??overview?.binding}).catch(()=>null);
+    if(probe!==turn)return;
+    if(access?.admin===true)nav.disabled=nav.hidden=false;
+    else hideAdmin();
+    accessTimer=setTimeout(checkAdmin,15000);
+  }
+  if(integrated){
+    document.addEventListener('visibilitychange',()=>{hideAdmin();void checkAdmin();});
+    window.addEventListener('pagehide',hideAdmin);
+  }
   function lock(reason){
+    if(integrated){
+      hideAdmin();
+      accessTimer=setTimeout(checkAdmin,15000);
+      return;
+    }
     job=null;reset();input.value='';form.hidden=true;
     info.replaceChildren(el('div','bn-warn',messages[reason]||messages.session));
     result.append(button('bn-retry',t('권한 다시 확인','Check access again'),open));
@@ -333,11 +362,11 @@ globalThis.flokyBottleneckPanel=(ui,content,tabId,refreshToolbar)=>{
     reset();input.value='';reveal();
   }
   function bind(doc,url,title){
-    if(context?.url!==url||context?.doc!==doc||context?.title!==title){
-      close();structure=[];restoreStates();settings.open=false;
-    }
+    if(context?.url===url&&context?.doc===doc&&context?.title===title)return;
+    if(integrated)hideAdmin();else close();
+    structure=[];restoreStates();settings.open=false;
     context=doc&&url?{doc,url,title}:null;
-    nav.disabled=!context;
+    if(integrated)void checkAdmin();else nav.disabled=!context;
   }
   bar.addEventListener('click',e=>{
     const b=e.target.closest('button');

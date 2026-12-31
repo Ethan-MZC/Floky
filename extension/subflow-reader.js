@@ -122,6 +122,21 @@ async function readSubflow(flow,part,expected) {
     })();
     configReads.set(cache,read);return read;
   }
+  // A V2 script can omit the dormant value. Keep only a reason for the
+  // existing partial result, never the code, return value or source names.
+  function inlineLogMessage(list) {
+    if(list.length>500) return false;
+    const messages=list.filter(i=>(i?.name || i?.parameter?.name)==='log_message');
+    if(messages.length!==1) return false;
+    const item=messages[0],p=item.parameter || {};
+    if(p.name && p.name!=='log_message' || [item.sensitive,p.sensitive].some(v=>v===true || v==='true') ||
+       sensitive.test([item.label,item.type,p.label,p.type,p.typeLabel].join(' '))) return false;
+    const active=v=>v===true || v==='true';
+    if(!active(item.scriptActive)) return false;
+    const entry=item.script?.log_message;
+    const code=typeof item.script==='string'?item.script:active(entry?.scriptActive) && entry.script;
+    return typeof code==='string' && code.length<=8000 && !!code.trim();
+  }
   async function reviewInputs(list,expression='',context='') {
     const inputs=[],seen=new Set();
     let partial=false,total=0,protectedRefs=0;
@@ -765,6 +780,8 @@ async function readSubflow(flow,part,expected) {
                 value(row.logic_definition)===expected.schema?.logic?.SET_FLOW_VARIABLES)
               step.assignment=true;
             Object.assign(step,await reviewInputs(list,expression,step.assignment?'assignment':type));
+            if(step.partial && step.verifiedAction && step.effect==='log' && inlineLogMessage(list))
+              step.inlineLog=true;
             if(type==='subflow' && column==='subflow_inputs' && step.target) step.callInputs=true;
             if(type==='logic' && list.filter(i=>(i?.name || i?.parameter?.name)==='condition').length>1)
               for(const input of step.inputs) if(input.name==='condition') {input.clauses=null;delete input.tests;delete input.comparisons;delete input.mapTests;}

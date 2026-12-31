@@ -148,7 +148,6 @@ globalThis.flokyDiagramExplorer=(ui,{navigate,toggleCall,readSaved,readExecution
     const term=query(),number=term.match(/^#\s*(\d+)$/);
     list.hidden=mode==='map' && !term;
     map.hidden=mode==='map';
-    controls.classList.toggle('fk-map-dock',map.hidden);
     views.title=msg('exploreView')+' · '+msg(modes[mode]);
     map.textContent=msg(mode==='map'?'diagramTab':modes[mode]);
     if(list.hidden) return;

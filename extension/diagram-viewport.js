@@ -12,17 +12,25 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
   // One selected data dependency, separate from the execution path. Measure
   // only the endpoints when moving between results, including at custom zoom.
   function trace() {
-    const from=graph?.querySelector('[data-review-mark=source]');
-    const to=graph?.querySelector('[data-review-mark=target]');
+    const security=graph?.hasAttribute('data-fk-tracing');
+    const from=graph?.querySelector(security?'[data-fk-path=source]':'[data-review-mark=source]');
+    const to=graph?.querySelector(security?'[data-fk-path=sink]':'[data-review-mark=target]');
     if(!from || !to || !pane.clientWidth) {
       dataPath.removeAttribute('d');tip.removeAttribute('d');return;
     }
     const origin=graph.getBoundingClientRect();
-    const a=from.getBoundingClientRect(),b=to.getBoundingClientRect();
     const x=r=>(r.left-origin.left)/scale,y=r=>(r.bottom-origin.top)/scale-9;
-    const start=x(a)-2,end=x(b)-3,top=y(a),bottom=y(b);
-    const bend=Math.min(start,end)-25;
-    dataPath.setAttribute('d','M'+start+' '+top+'H'+bend+'V'+bottom+'H'+end);
+    const via=Array.from(graph.querySelectorAll(security?'[data-fk-path=via]':'[data-review-mark=via]'));
+    let a=from.getBoundingClientRect(),end,bottom;
+    const segments=[];
+    for(const node of [...via,to]) {
+      const b=node.getBoundingClientRect(),start=x(a)-2,top=y(a);
+      end=x(b)-3;bottom=y(b);
+      const bend=Math.min(start,end)-25;
+      segments.push('M'+start+' '+top+'H'+bend+'V'+bottom+'H'+end);
+      a=b;
+    }
+    dataPath.setAttribute('d',segments.join(''));
     tip.setAttribute('d','M'+(end-6)+' '+(bottom-4)+'l6 4 -6 4');
   }
   const forkRoutes=new Map(),entryRoutes=new Map(),continuations=new Map();
@@ -115,7 +123,8 @@ globalThis.flokyDiagramViewport=(host,ui)=>{
     // Give the outermost lane enough room to reach the middle of the viewport.
     const width=graph.offsetWidth,card=graph.querySelector('.fk-card-box');
     const edgeCenter=card ? parseFloat(getComputedStyle(graph).paddingLeft)+card.offsetWidth/2 : width/2;
-    inset=Math.max(0,pane.clientWidth/2-Math.min(width/2,edgeCenter)*scale);
+    const fits=graph.hasAttribute('data-center-tree') && width*scale<=pane.clientWidth;
+    inset=Math.max(0,pane.clientWidth/2-(fits?width/2:Math.min(width/2,edgeCenter))*scale);
     host.style.setProperty('--fk-map-inset',inset+'px');
     // A preview has its own column outside the calling diagram. It cannot
     // widen a parent lane or push the next step below a long Subflow.

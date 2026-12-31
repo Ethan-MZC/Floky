@@ -1,5 +1,5 @@
 importScripts('storage-keys.js','shortcuts.js','subflow-reader.js');
-const editorFiles=['storage-keys.js','shortcuts.js','designs.js','loading.js','panel-style.js','diagram-icons.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
+const editorFiles=['storage-keys.js','shortcuts.js','designs.js','loading.js','panel-style.js','diagram-icons.js','diagram-tree.js','diagram.js','panel-bridge.js','appearance.js','editor.js'];
 const keys=globalThis.flokyStorageKeys;
 const idleTitle = chrome.i18n.getMessage("openCommands");
 const busy = new Set();
@@ -48,7 +48,7 @@ function watchEditor(url) {
     const href=child.location.href;
     if(child.location.origin!==location.origin || child.frameElement && !child.frameElement.checkVisibility()) return false;
     if(href===url) return true;
-    return /^#\/flow-designer\/[\da-f]{32}\/?$/i.test(child.location.hash) ||
+    return /^#\/(?:sub-)?flow-designer\/[\da-f]{32}\/?$/i.test(child.location.hash) ||
       /\/workflow[-_]studio\/builder(?:\/|$)/i.test(child.location.pathname) && !/[?&#]view=execution\b/i.test(href);
   }
   function findEditor(owner,expected) {
@@ -92,24 +92,28 @@ async function reconnectPanel(tabId) {
   const [tab,options]=await Promise.all([chrome.tabs.get(tabId),chrome.sidePanel.getOptions({tabId})]);
   if(!options.enabled || !tab.active || !/^https:\/\/[^/]+\.service-now\.com\//i.test(tab.url || '')) return false;
   const shell=/^\/now\/workflow[-_]studio\//i.test(new URL(tab.url).pathname);
-  const standalone=new URL(tab.url).hash.match(/^#\/flow-designer\/([a-f\d]{32})\/?$/i);
+  const standalone=new URL(tab.url).hash.match(/^#\/(?:sub-)?flow-designer\/([a-f\d]{32})\/?$/i);
   if(!shell && !standalone)return false;
   if(shell)await chrome.scripting.executeScript({target:{tabId,frameIds:[0]},func:watchEditor,args:[null]});
   // A Studio shell can place the active editor inside a shadow-hosted or nested frame.
   // Resolve its document ID from Chrome, even when the shell cannot enumerate that frame.
   const expected=(standalone?.[1] || tab.url.match(/(?:sysId%3D|[?&]sysId=|\/builder\/flow\/)([a-f\d]{32})/i)?.[1])?.toLowerCase();
   if(!expected) return false;
-  const candidates=await chrome.scripting.executeScript({target:{tabId,allFrames:true},func:id=>
-    location.hash.toLowerCase().replace(/\/$/,'')==='#/flow-designer/'+id &&
-    !!document.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer'),args:[expected]});
-  const doc=candidates.find(frame=>frame.result)?.documentId;
+  const candidates=await chrome.scripting.executeScript({target:{tabId,allFrames:true},func:(id,route)=>{
+    const hash=location.hash.toLowerCase().replace(/\/$/,'');
+    if (route ? hash!==route : !['#/flow-designer/'+id,'#/sub-flow-designer/'+id].includes(hash)) return null;
+    return document.querySelector('#app-floweditor .trigger-section,#app-floweditor .actionContainer') ? hash : null;
+  },args:[expected,standalone?.[0].toLowerCase().replace(/\/$/,'') || null]});
+  const matches=candidates.filter(frame=>frame.result);
+  if(matches.length!==1)return false;
+  const {documentId:doc,result:route}=matches[0];
   if(!doc || busy.has(tabId)) return false;
   const target={tabId,documentIds:[doc]};
   const [frame]=await chrome.scripting.executeScript({target,files:editorFiles});
   if(frame.result?.active) {await chrome.storage.session.set({[editorKey(tabId)]:doc});return true;}
   if(frame.result?.score<10 || !frame.result) return false;
-  const [opened]=await chrome.scripting.executeScript({target,func:id=>location.hash.toLowerCase().replace(/\/$/,'')==='#/flow-designer/'+id &&
-    (flowKeysController.probe().active || flowKeysController.invoke()),args:[expected]});
+  const [opened]=await chrome.scripting.executeScript({target,func:hash=>location.hash.toLowerCase().replace(/\/$/,'')===hash &&
+    (flowKeysController.probe().active || flowKeysController.invoke()),args:[route]});
   return opened.result;
 }
 

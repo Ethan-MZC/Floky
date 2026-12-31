@@ -355,7 +355,9 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       const first=state();menu.click();const more=state();menu.click();return [first,more,state()];
     })()`),[[true,false,false],[true,true,true],[true,false,false]]);
     assert.equal(await inSidePanel(nativeUi+".querySelectorAll('header [data-lucide]').length"),6);
-    assert(await inSidePanel(nativeUi+".querySelector('.fk-field-tools').clientHeight>0"));
+    assert.equal(await inSidePanel(nativeUi+".querySelector('.fk-field-tools').clientHeight"),0);
+    await inSidePanel(nativeGraph+".querySelector('#fk-subflow-refresh').click()");
+    await whenDiagram(g=>g.querySelector('#fk-subflow-refresh span')?.textContent===chrome.i18n.getMessage('subflowRefreshed'));
     assert.deepEqual(await whenDiagram(g=>Array.from(g.querySelectorAll('.fk-node>.fk-step-icon'),n=>n.classList[1])),
       ['fk-icon-servicenow','fk-icon-stage','fk-icon-servicenow','fk-icon-if','fk-icon-servicenow','fk-icon-else','fk-icon-action','fk-icon-action']);
     await page.evaluate(()=>{
@@ -429,11 +431,14 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         g.getRootNode().host.style.width=width+'px';
         const lanes=g.querySelectorAll('.fk-split > .fk-lane'),pane=g.querySelector('.fk-diagram-scroll');
         const tools=g.querySelector('.fk-view-controls'),header=g.getRootNode().querySelector('header');
+        const bar=g.querySelector('.fk-diagram-bar'),reload=g.querySelector('#fk-subflow-refresh');
         return [lanes[0].offsetTop===lanes[1].offsetTop,lanes[1].offsetLeft>lanes[0].offsetLeft,
           tools.scrollWidth<=tools.clientWidth+1,
-          innerHeight-pane.clientHeight<=header.clientHeight+g.getRootNode().querySelector('.fk-field-tools').offsetHeight+2,
+          innerHeight-pane.clientHeight<=header.clientHeight+bar.offsetHeight+2,
           header.scrollWidth<=header.clientWidth+1 && header.clientHeight===42,
-          tools.getBoundingClientRect().left>g.querySelector('.fk-overview').getBoundingClientRect().right];
+          bar.scrollWidth<=bar.clientWidth+1 && bar.offsetHeight<=42 &&
+          tools.getBoundingClientRect().bottom<=pane.getBoundingClientRect().top &&
+          reload.getBoundingClientRect().left>=tools.getBoundingClientRect().right];
       },width);
       assert.deepEqual(layout,[true,true,true,true,true,true],String(width));
       await whenDiagram(g=>{
@@ -1006,6 +1011,10 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
         <div class="form-group"><label>Table</label><div class="select2-container"><span class="select2-chosen">Task SLA [task_sla]</span></div>
         <select aria-hidden="true" class="select2-offscreen"><option>task_sla</option></select></div>
         <div class="form-group"><label>Conditions</label><test-filter></test-filter></div>
+        <div class="form-group"><label>Body</label><div contenteditable="true">Contact:
+          <span class="data-pill" contenteditable="false">Trigger➛...➛Email<button aria-label="Open transform function picker for Trigger➛Incident Record➛Caller➛Email"></button></span>
+          <button aria-label="Delete pill: Trigger➛untrusted@example.invalid"></button>
+        </div></div>
         <label for="timeout">Enable timeout</label><input type="checkbox" id="timeout" disabled>
         <div><input readonly value="a to z"><button id="sort-script" aria-label="Toggle scripting on for Sort Type"></button></div>
         <div class="form-group"><label>Fields</label><div class="template_picker"><div class="colrow"><div class="colselect"><select disabled><option>Parm1</option></select></div>
@@ -1020,6 +1029,7 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
     };
     await whenDiagram(g=>[...g.querySelectorAll('.fk-properties dd')].some(n=>n.textContent==='Has breached is true'));
     const sla=await whenDiagram(readSla);
+    assert.equal(sla['Body · Data Pill'],'Trigger → Incident Record → Caller → Email');
     assert.deepEqual([sla.Record,sla.Table,sla.Conditions,sla['Enable timeout'],sla['Sort Type'],sla['Fields · Parm1']],
       ['Trigger➛Task SLA Record','Task SLA [task_sla]','Sys ID is Trigger➛Task SLA Record➛Sys ID','false','a to z','Manager of Trigger➛Task➛Assigned to']);
     await toggleLog();await inspect.waitFor({state:'detached'});
@@ -1131,8 +1141,11 @@ const html='<!doctype html><meta charset=utf-8><h1>Flow editor fixture</h1><test
       await chooseView('map');
       assert.equal(requests.length,loaded);
       await page.waitForFunction(()=>document.querySelector('[data-step-id=audit][data-floky-diagram-selected]'));
-      assert.equal(await whenDiagram(g=>g.querySelector('#fk-subflow-refresh:not([hidden])')?.textContent),
-        ui('Refresh','새로고침'));
+      assert.deepEqual(await whenDiagram(g=>{
+        const reload=g.querySelector('.fk-diagram-bar #fk-subflow-refresh');
+        return reload && [reload.textContent,reload.getAttribute('aria-label').includes('Audit'),
+          reload.querySelector('svg').clientWidth>0,reload.getBoundingClientRect().bottom<=g.querySelector('.fk-diagram-scroll').getBoundingClientRect().top];
+      }),['',true,true,true]);
       await inSidePanel(nativeGraph+".querySelector('.fk-substep.fk-if').click()");
       assert.equal(await whenDiagram(g=>g.querySelector('.fk-subflow-body .fk-prop-condition')?.textContent),
         '(Subflow → status = pending\nOR priority = 1)\nAND active = true\nOR\ncount > 3');

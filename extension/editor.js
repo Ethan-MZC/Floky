@@ -208,7 +208,8 @@
   }
   function probe() {
     if (session) return {active:true};
-    if (!/^https:$/.test(location.protocol) || !location.hostname.endsWith('.service-now.com')) return {score:0};
+    if (!/^https:$/.test(location.protocol) ||
+        (!location.hostname.endsWith('.service-now.com') && !globalThis.flokyOnPremiseOrigin?.(location.href))) return {score:0};
     let inherited = false;
     try { inherited = window !== top && /workflow[-_]studio|flow[-_]designer/i.test(top.location.href); } catch {}
     if (!studio() && !inherited) return {score:0};

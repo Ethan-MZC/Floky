@@ -1,0 +1,35 @@
+{
+  "treasury": {
+    "u_chain_request.u_case_id": "identifier",
+    "u_chain_request.u_context": "financial",
+    "u_chain_request.u_amount": "financial",
+    "u_chain_request.u_notes": "free_text",
+    "u_safe_proposal.u_quorum_met": "internal",
+    "u_safe_proposal.u_private_key": "credential",
+    "u_safe_proposal.u_beneficiary_address": "wallet_address",
+    "u_safe_proposal.u_signer_email": "contact",
+    "u_safe_proposal.u_recovery_phrase": "credential"
+  },
+  "fork": {
+    "u_chain_request.u_case_id": "identifier",
+    "u_chain_request.u_context": "internal",
+    "u_chain_request.u_notes": "free_text",
+    "u_node_rollout.u_ready": "internal",
+    "u_node_rollout.u_management_ip": "internal",
+    "u_node_rollout.u_jwt_secret": "credential",
+    "u_node_rollout.u_rpc_endpoint": "rpc_endpoint",
+    "u_node_rollout.u_ops_token": "credential",
+    "u_node_rollout.u_standby_host": "internal"
+  },
+  "release": {
+    "u_chain_request.u_case_id": "identifier",
+    "u_chain_request.u_context": "personal",
+    "u_chain_request.u_notes": "free_text",
+    "u_sdk_release.u_verified": "internal",
+    "u_sdk_release.u_publisher_session": "credential",
+    "u_sdk_release.u_registry_token": "credential",
+    "u_sdk_release.u_recovery_code": "credential",
+    "u_sdk_release.u_runner_auth": "credential",
+    "u_sdk_release.u_embargoed_advisory": "internal"
+  }
+}

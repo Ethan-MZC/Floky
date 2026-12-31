@@ -1,0 +1,44 @@
+[
+  {
+    "tenant": "parcel",
+    "revision": 1,
+    "until": "2027-12-31T00:00:00Z",
+    "fields": {
+      "order.number": ["request_id"],
+      "recipient.phone": ["contact"],
+      "order.note": ["free_text"]
+    },
+    "routes": [
+      {
+        "id": "dispatch",
+        "purpose": "delivery",
+        "sink": "http_body",
+        "target": "carrier.contract01",
+        "raw": ["request_id"],
+        "masked": [],
+        "review": ["free_text"]
+      }
+    ]
+  },
+  {
+    "tenant": "express",
+    "revision": 1,
+    "until": "2027-12-31T00:00:00Z",
+    "fields": {
+      "order.number": ["request_id"],
+      "recipient.phone": ["contact"],
+      "order.note": ["free_text"]
+    },
+    "routes": [
+      {
+        "id": "dispatch",
+        "purpose": "delivery",
+        "sink": "http_body",
+        "target": "carrier.contract01",
+        "raw": ["request_id"],
+        "masked": ["contact"],
+        "review": ["free_text"]
+      }
+    ]
+  }
+]

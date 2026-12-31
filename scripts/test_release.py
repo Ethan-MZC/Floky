@@ -53,6 +53,7 @@ class VersionTests(unittest.TestCase):
             (root / "docs/releases").mkdir(parents=True)
             (root / ".env").write_text("unrelated")
             (source / "local.js").write_text("unrelated")
+            (source / "security-config.js").write_text("private build configuration")
             (source / "dist").mkdir()
             (source / "dist/helper.zip").write_bytes(b"local helper")
             (root / "old/dist").mkdir(parents=True)
@@ -89,10 +90,27 @@ class VersionTests(unittest.TestCase):
                 self.assertFalse(any(name.startswith("mcp/") or name.endswith(".exe") for name in archive.namelist()))
                 self.assertIn("fonts/OFL.txt", archive.namelist())
                 self.assertFalse({".env", "local.js", "CHANGELOG.md"} & set(archive.namelist()))
+                self.assertFalse(any(name.startswith(("security-", "security.")) for name in archive.namelist()))
                 self.assertIsNone(archive.testzip())
             (source / "flow-context.js").unlink()
             with self.assertRaisesRegex(ValueError, "Missing file"):
                 release.package(root)
+
+    def test_public_entry_point_cannot_pull_in_enterprise_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            source = root / "extension"
+            source.mkdir()
+            shutil.copy(release.ROOT / release.MANIFEST, source)
+            for name in ("worker.js", "sidepanel.html", "sidepanel.js"):
+                (source / name).write_text("")
+            with patch.object(release, "check_docs"):
+                for name in ("security-panel.js", "security-config.js", "security.css"):
+                    (source / "sidepanel.html").write_text(f'<script src="{name}"></script>')
+                    for options in ({}, {"admin": True}, {"preview": True}):
+                        with self.subTest(name=name, **options), self.assertRaisesRegex(ValueError, "Enterprise"):
+                            release.package(root, **options)
+            self.assertFalse((root / "dist").exists())
 
 
 def status(state="PUBLISHED", version="0.27.1"):

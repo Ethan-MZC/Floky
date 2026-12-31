@@ -267,6 +267,8 @@ header :is(#diagram,#fk-flow-review)[aria-pressed=true] {color:#a2f0ca;backgroun
 /* These controls remain in place while the mirrored editor view changes. */
 :host header button:not(:disabled):focus-visible,.fk-field-tools button:focus-visible {outline:2px solid var(--panel-focus);outline-offset:-2px}
 .fk-field-tools {flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:9px var(--panel-pad);border-bottom:1px solid var(--panel-rule)}
+/* The editor and Verify use these buttons. Diagram keeps their shortcuts. */
+header:has(#diagram[aria-pressed=true]) ~ .fk-field-tools {display:none}
 :host .fk-field-tools button {display:flex;align-items:center;gap:7px;min-width:0;min-height:36px;padding:5px 9px;
   font-size:13px;font-weight:550;border:1px solid var(--panel-rule);background:var(--panel-paper);color:var(--panel-ink);border-radius:9px}
 :host .fk-field-tools button:enabled:hover {background:var(--panel-wash);color:var(--panel-mint)}

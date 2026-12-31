@@ -4,6 +4,8 @@
 
 ## 배포 준비
 
+Security Check는 [별도 사내판 빌드](enterprise-build.md)로 준비한다. 공개판 패키징은 기업 전용 진입점 또는 설정 파일이 포함되면 중단한다. 고객의 설정과 설치 파일은 공개 릴리스에 첨부하지 않는다.
+
 로컬 사이드바를 확인하려면 저장소 루트에서 `python scripts/release.py preview`를 실행한다. `dist/preview/Floky-Sidebar.zip`과 압축을 푼 `dist/preview/extension`을 만들고 파일 수와 압축 전후 바이트를 출력한다. 개발용 패키지는 같은 위치에서 갱신한다. 기존 버전별 배포 ZIP은 유지된다. 기존에 다른 경로로 설치했다면 폴더 변경 시 Chrome 확장 ID가 달라져 Helper를 다시 연결해야 할 수 있다.
 
 1. 기능을 `main`에 모은 뒤 **Actions → Prepare extension version → Run workflow**에서 `main`을 선택한다.

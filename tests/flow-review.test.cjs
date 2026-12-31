@@ -70,6 +70,39 @@ function fixture() {
   return {tree,records,tables,read,trigger,window,location,requests};
 }
 
+test('Verify explains an active SDK Log script without changing partial checks or retaining its text',async()=>{
+  const {tree,records,read}=fixture(),schema=globalThis.flokyReviewSchema;
+  const id=effect=>Object.keys(schema.effects).find(k=>schema.effects[k]===effect);
+  const body="var helper = new x_demo.SyntheticReader(); return helper.readSecret();";
+  const message={name:'log_message',scriptActive:true,script:{log_message:{scriptActive:'true',script:body}}};
+  async function inspect(inputs,effect='log'){
+    records[0].action_type.value=id(effect);
+    records[0].values=json([{name:'log_level',value:'info'},...inputs]);
+    const saved=await read('review',{schema}),report=analyze(tree,saved);
+    assert.doesNotMatch(json([saved,report.issues]),/SyntheticReader|readSecret|x_demo|scriptActive|private_dormant/);
+    const issue=report.issues.find(i=>i.step==='node-first' && i.code==='reviewPartial');
+    if(issue){
+      assert.equal(report.partial,true);
+      const ir=globalThis.flokyVerification.flowIR(report);
+      assert.ok(ir.partial && ir.diagnostics.some(d=>d.code==='reviewPartial'));
+      assert.doesNotMatch(json(ir),/inlineLog|SyntheticReader|readSecret|private_dormant/);
+    }
+    return issue;
+  }
+  for(const input of [message,{...message,value:'private_dormant',scriptActive:'true'},
+    {...message,value:'',script:body}]){
+    assert.deepEqual(await inspect([input]),{step:'node-first',code:'reviewPartial',inlineLog:true});
+  }
+  for(const inputs of [[{...message,scriptActive:false}],[{...message,script:{other:message.script.log_message}}],
+    [{...message,script:{log_message:{scriptActive:false,script:body}}}],
+    [{...message,script:{log_message:{scriptActive:true,script:' '}}}],
+    [{...message,sensitive:true}],[message,message]]){
+    assert.deepEqual(await inspect(inputs),{step:'node-first',code:'reviewPartial'});
+  }
+  assert.deepEqual(await inspect([message],'mail'),{step:'node-first',code:'reviewPartial'});
+  assert.equal(await inspect([{...message,value:'fixed',scriptActive:false}]),undefined);
+});
+
 test('nested review keeps only verified effects, memoizes shared calls and bounds cycles',async()=>{
   const f=fixture(),schema=globalThis.flokyReviewSchema,child='c'.repeat(32);
   const call='sys_hub_sub_flow_instance_v2',log=Object.keys(schema.effects).find(k=>schema.effects[k]==='log');

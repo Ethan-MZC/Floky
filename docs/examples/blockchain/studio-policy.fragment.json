@@ -1,0 +1,19 @@
+{
+  "actions": {
+    "9d09f99587003300663ca1bb36cb0ba3": {"snapshot":"9d09f99587003300663ca1bb36cb0ba3","kind":"lookup","table":"table","conditions":["conditions"],"output":"Record"},
+    "5bc1bcc6531003003bf1d9109ec587d4": {"snapshot":"5bc1bcc6531003003bf1d9109ec587d4","kind":"log","values":["log_message"]},
+    "2b3a6335531003003bf1d9109ec58759": {"snapshot":"2b3a6335531003003bf1d9109ec58759","kind":"write","values":["field_values"]},
+    "2de05916c31332002841b63b12d3aee1": {"snapshot":"2de05916c31332002841b63b12d3aee1","kind":"write","values":["values"]},
+    "f9d01dd2c31332002841b63b12d3aea1": {"snapshot":"f9d01dd2c31332002841b63b12d3aea1","kind":"write","values":["values"]}
+  },
+  "rules": [
+    {"category":"wallet_address","channel":"email","destination":"external","masked":false,"decision":"deny"},
+    {"category":"wallet_address","channel":"email","destination":"partner","masked":false,"decision":"deny"},
+    {"category":"wallet_address","channel":"log","destination":"internal","masked":false,"decision":"deny"},
+    {"category":"wallet_address","channel":"write","destination":"internal","masked":false,"decision":"deny"},
+    {"category":"rpc_endpoint","channel":"email","destination":"external","masked":false,"decision":"deny"},
+    {"category":"rpc_endpoint","channel":"email","destination":"partner","masked":false,"decision":"deny"},
+    {"category":"rpc_endpoint","channel":"log","destination":"internal","masked":false,"decision":"deny"},
+    {"category":"rpc_endpoint","channel":"write","destination":"internal","masked":false,"decision":"deny"}
+  ]
+}

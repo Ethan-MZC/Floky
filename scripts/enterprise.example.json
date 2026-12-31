@@ -1,0 +1,14 @@
+{
+  "instances": [
+    {
+      "origin": "https://studio.corp.example",
+      "environment": "A",
+      "endpoint": "/api/x_floky/security_check/security"
+    },
+    {
+      "origin": "https://example.service-now.com",
+      "environment": "B",
+      "endpoint": "/api/x_floky/security_check/security"
+    }
+  ]
+}

@@ -170,6 +170,17 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
         const key=JSON.stringify([label,value]);
         if(seen.has(key)) continue;
         const meta=!!pickerType || /^(?:annotations?|annotation text field|주석|action|trigger|subflow)$/i.test(label);
+        // Studio shortens pill captions within rich inputs (e.g. an email body).
+        // Keep the full design path beside its own field in Diagram properties.
+        // Never copy surrounding literal text or any of these paths into the
+        // security result. Do not guess a pill's owner from another input.
+        if (!meta && !pill && control.hasAttribute('contenteditable')) {
+          const paths=new Set(within(control,pillActions,context).map(pillPath).filter(Boolean));
+          for (const path of paths) {
+            if (!path.includes('➛') || path.length>512 || /[\r\n@]/.test(path)) continue;
+            rows.push({label:label+' · Data Pill',value:path.split('➛').map(s=>s.trim()).join(' → '),pill:true,meta:false});
+          }
+        }
         seen.add(key);rows.push({label,value:value || '—',pill,meta});
       }
     }
@@ -489,85 +500,21 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     return targets.get(id);
   }
 
-  function block(className,text) {
-    const el=document.createElement('div');el.className=className;
-    if(text) el.textContent=text;
-    return el;
-  }
-  function fieldList(rows) {
-    const fields=document.createElement('dl');fields.className='fk-fields';
-    for(const row of rows) {
-      const name=document.createElement('dt'),value=document.createElement('dd');
-      name.textContent=row.label;value.textContent=row.value;
-      if(row.pill) value.className='fk-reference';
-      fields.append(name,value);
-    }
-    return fields;
-  }
-  function card(node) {
-    const passive=node.remote && node.kind!=='subflow' && !node.canOpen;
-    const el=document.createElement(passive?'div':'button');el.id=node.id;
-    if(!passive) el.type='button';
-    el.className='fk-node fk-'+node.kind+(node.remote?' fk-substep':'');
-    if(node.remote && node.canOpen && node.kind!=='subflow') {
-      el.setAttribute('aria-expanded',String(!!node.details));
-      if(node.details) el.setAttribute('aria-controls',node.id+'-properties');
-    }
-    if(node.kind==='subflow') {
-      const open=!!expanded(node.id);
-      el.setAttribute('aria-expanded',String(open));
-      if(open) el.setAttribute('aria-controls',node.id+'-body');
-      el.title=msg(open?'subflowCollapse':'subflowExpand');
-      el.setAttribute('aria-description',el.title);
-    }
-    const type=document.createElement('span');type.className='fk-node-kind';
-    type.textContent=node.kind==='end' && !/^end flow$/i.test(node.label) ? 'End Flow' : kindNames[node.kind] || 'Flow Logic';
-    const title=document.createElement('span');title.className='fk-node-title';title.textContent=node.label;
-    el.append(icons.render(node.icon,node.asset),type,title);
-    if(node.note) el.append(block('fk-node-annotation',node.note));
-    if(node.number) {
-      const number=document.createElement('span');number.className='fk-step-number';number.textContent=String(node.number);
-      el.prepend(number);
-    }
-    if(!node.details) for(const note of node.notes) el.append(block('fk-node-note',note));
-    const box=block('fk-card-box');box.append(el);
-    if(node.canOpen) {
-      const open=document.createElement('button');open.type='button';open.className='fk-open';open.id=node.id+'-open';
-      open.title=chrome.i18n.getMessage(node.details?'diagramHideDetails':node.remote?'subflowDetails':'diagramOpenDetails',node.label);
-      open.setAttribute('aria-label',open.title);open.setAttribute('aria-expanded',String(!!node.details));
-      open.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
-      box.append(open);
-      if(node.details) {
-        const info=block('fk-properties');info.id=node.id+'-properties';open.setAttribute('aria-controls',info.id);
-        const title=(kindNames[node.kind] || 'Flow Logic')+' Properties';
-        info.setAttribute('role','group');info.setAttribute('aria-label',title);info.append(block('fk-prop-heading',title));
-        const meta=node.details.filter(row=>row.meta),inputs=node.details.filter(row=>!row.meta && !(node.remote && row.condition));
-        if(meta.length) info.append(fieldList(meta));
-        const notes=node.notes.filter(note=>!inputs.some(row=>row.condition && row.value===note));
-        if(node.remote) for(const row of node.details) if(row.condition) notes.push(row.value);
-        if(notes.length) {
-          info.append(block('fk-prop-section','Conditions'));
-          for(const note of notes) info.append(block('fk-prop-condition',note));
-        }
-        if(inputs.length) info.append(block('fk-prop-section','Inputs'),fieldList(inputs));
-        if(node.unavailable) info.append(block('fk-prop-empty',msg('subflowUnavailable')));
-        else if(!node.details.length && !node.notes.length) info.append(block('fk-prop-empty',msg('diagramNoDetails')));
-        box.append(info);
-      }
-    }
-    return box;
-  }
+  const {block,sequence}=globalThis.flokyDiagramTree({icons,kindNames,expanded});
   const legend=block('fk-legend');
   const heading=block('fk-diagram-heading',msg('flowDiagram'));
   const crumbs=block('fk-path');crumbs.hidden=true;crumbs.setAttribute('role','navigation');
   crumbs.setAttribute('aria-label',msg('subflowPath'));
   const pathRow=block('fk-path-row'),reload=document.createElement('button');
   reload.id='fk-subflow-refresh';reload.type='button';
-  reload.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.4 5M20 4v6h-6"/></svg><span aria-live="polite"></span>';
-  reload.hidden=true;pathRow.append(crumbs,reload);
+  reload.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path/></svg><span aria-live="polite"></span>';
+  pathRow.append(crumbs);
+  const bar=block('fk-diagram-bar');
+  bar.append(heading,pathRow,block('fk-explorer-tools'),reload);
+  renderRefresh();
   const tabs=block('fk-previews');tabs.hidden=true;tabs.setAttribute('role','group');
   tabs.setAttribute('aria-label',msg('subflowOpenList'));
-  legend.append(heading,pathRow,tabs);
+  legend.append(tabs);
   const types=block('fk-legend-types');types.setAttribute('role','group');types.setAttribute('aria-label',msg('diagramLegend'));
   for(const [kind,name] of [['action','Action'],['logic','Flow Logic'],['end','End Flow']]) {
     const key=block('fk-key fk-'+kind,name);
@@ -581,13 +528,22 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   const space=block('fk-map-space');scroll.append(space);
   scroll.setAttribute('role','region');scroll.setAttribute('aria-label',msg('diagramPan'));
   const layout=block('fk-diagram-layout');
-  layout.append(legend,block('fk-explorer-tools'),notice,block('fk-explorer-body'),scroll);
+  layout.append(bar,legend,notice,block('fk-explorer-body'),scroll);
   const overview=block('fk-overview');
   layout.append(overview);
   view.addEventListener('click',event=>{
     const control=event.target.closest('button');
     if(!control) return;
-    if(control===reload) {refreshDefinition();return;}
+    if(control===reload) {
+      if(path.length) refreshDefinition();
+      else if(!scan && !jump && !openingFrame && !view.hidden) {
+        // Read the mounted editor without reloading Studio or losing unsaved work.
+        failedFolds.clear();
+        refresh();
+        if(!scan) refreshed('');
+      }
+      return;
+    }
     if(crumbs.contains(control)) {closePreview(path[control.depth]);return;}
     if(tabs.contains(control)) {
       const level=expanded(control.preview);
@@ -619,13 +575,17 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
   }
   function renderRefresh() {
     const level=path.at(-1);
-    if(!level) return;
-    const busy=refreshes.has(level.flow),done=refreshedFlow===level.flow;
+    const busy=refreshes.has(level?.flow),done=refreshedFlow===(level?.flow || '');
     reload.disabled=busy;reload.setAttribute('aria-busy',String(busy));
-    reload.title=chrome.i18n.getMessage('subflowRefreshTitle',level.label);
+    reload.title=level ? chrome.i18n.getMessage('subflowRefreshTitle',level.label) : msg('diagramRefresh');
     reload.setAttribute('aria-label',reload.title);
-    if(busy)globalThis.flokyLoading.show(reload.lastElementChild,msg('subflowRefreshing'));
-    else reload.lastElementChild.textContent=msg(done?'subflowRefreshed':'subflowRefresh');
+    reload.querySelector('path').setAttribute('d',done?'m5 12 4 4L19 6':'M20 10a8 8 0 1 0-.4 5M20 4v6h-6');
+    reload.lastElementChild.textContent=busy?msg('subflowRefreshing'):done?msg('subflowRefreshed'):'';
+  }
+  function refreshed(flow) {
+    refreshedFlow=flow;clearTimeout(refreshTimer);
+    renderRefresh();
+    refreshTimer=setTimeout(()=>{refreshedFlow=null;renderRefresh();},1800);
   }
   function renderPath() {
     tabs.hidden=previews.size<2;tabs.replaceChildren();
@@ -645,9 +605,9 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       close.title=chrome.i18n.getMessage('subflowClose',name);close.setAttribute('aria-label',close.title);
       tabs.append(level.tab);
     }
-    heading.hidden=!!path.length;reload.hidden=crumbs.hidden=!path.length;crumbs.replaceChildren();
-    if(!path.length) return;
+    heading.hidden=!!path.length;crumbs.hidden=!path.length;crumbs.replaceChildren();
     renderRefresh();
+    if(!path.length) return;
     const names=[document.querySelector('#header-title-input')?.value || document.title || msg('flowDiagram'),
       ...path.map(level=>level.label)];
     for(const [depth,name] of names.entries()) {
@@ -757,8 +717,7 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
       // Keep the user's current branch and viewport, even if they switched
       // tabs while the request was pending.
       detailRevision++;renderPath();schedule();
-      refreshedFlow=flow;clearTimeout(refreshTimer);
-      refreshTimer=setTimeout(()=>{refreshedFlow=null;renderRefresh();},1800);
+      refreshed(flow);
     } catch {
       if(refreshes.get(flow)===request && path.at(-1)?.flow===flow) notice.textContent=msg('subflowRefreshFailed');
     } finally {
@@ -858,58 +817,6 @@ globalThis.flokyFlowDiagram=(ui,canvas,goTo,currentStep)=>{
     jump=null;notice.textContent=selected ? '' : msg('diagramExpandBranch');
     if(selected)selection();
     schedule();
-  }
-  function lane(title,nodes,kind='') {
-    const el=block('fk-lane '+kind),path=sequence(nodes);
-    el.classList.toggle('fk-stops',path.classList.contains('fk-stops'));
-    el.setAttribute('role','group');el.setAttribute('aria-label',title);
-    el.append(block('fk-lane-label',title),path);return el;
-  }
-  function sequence(nodes) {
-    const stack=block('fk-sequence');
-    for(let i=0;i<nodes.length;i++) {
-      const node=nodes[i],unit=block('fk-unit');
-      if(stack.lastElementChild && !stack.lastElementChild.classList.contains('fk-stops')) {
-        const edge=block('fk-edge');edge.setAttribute('aria-hidden','true');unit.append(edge);
-      }
-      unit.append(card(node));
-      let stops=node.kind==='end' || node.kind==='exitloop';
-      if(node.kind==='if' || node.kind==='elseif') {
-        const alternatives=[];
-        while(['elseif','else'].includes(nodes[i+1]?.kind)) {
-          const next=nodes[++i];alternatives.push(next);if(next.kind==='else') break;
-        }
-        const split=block('fk-split');
-        const yes=lane('true',node.children,'fk-true'),no=lane('false',alternatives,'fk-false');
-        split.append(yes,no);
-        const yesStops=yes.classList.contains('fk-stops'),noStops=no.classList.contains('fk-stops');
-        stops=yesStops && noStops;
-        if(yesStops!==noStops) (yesStops?no:yes).classList.add('fk-continues');
-        split.classList.toggle('fk-stops',stops);
-        unit.append(split);
-      } else if(node.kind==='parallel' && node.children.length>1) {
-        const split=block('fk-split fk-parallel-lanes');
-        node.children.forEach((child,index)=>split.append(lane('Path '+(index+1),[child])));
-        stops=Array.from(split.children).every(path=>path.classList.contains('fk-stops'));
-        split.classList.toggle('fk-stops',stops);
-        unit.append(split);
-      } else if(node.kind==='subflow' && expanded(node.id)) {
-        const level=expanded(node.id),body=block('fk-children fk-subflow-body');
-        unit.classList.add('fk-preview-call');
-        body.id=node.id+'-body';body.setAttribute('role','group');body.setAttribute('aria-label',node.label);
-        body.append(block('fk-lane-label','#'+node.number+' · '+node.label),
-          level.forest.length?sequence(level.forest):block('fk-empty',msg('subflowEmpty')));unit.append(body);
-      } else if(node.children.length || node.kind==='loop') {
-        const body=block('fk-children');
-        if(node.kind==='loop') body.append(block('fk-lane-label','Loop body'));
-        const children=sequence(node.children);
-        body.append(children);unit.append(body);
-        if(node.kind==='else') stops=children.classList.contains('fk-stops');
-      }
-      if(stops) {unit.classList.add('fk-stops');stack.classList.add('fk-stops');}
-      stack.append(unit);
-    }
-    return stack;
   }
   function selection() {
     if(view.hidden || openingFrame) return;

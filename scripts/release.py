@@ -105,12 +105,8 @@ def check_docs(root, version):
         raise ValueError("README release section is out of date")
 
 
-def package(root, admin=False, *, preview=False):
+def runtime_files(root, manifest):
     source = root / "extension"
-    manifest = json.loads(read(root / MANIFEST))
-    version = manifest["version"]
-    parse_version(version)
-    check_docs(root, version)
     # Only ship runtime resources and their licenses. New entry points must be explicit.
     files = {"manifest.json", "LICENSE", "sidepanel.html", manifest["background"]["service_worker"],
              *manifest["icons"].values(), "_locales/en/messages.json", "_locales/ko/messages.json",
@@ -123,6 +119,8 @@ def package(root, admin=False, *, preview=False):
     for entry in ("worker.js", "sidepanel.html", "sidepanel.js"):
         files.update(re.findall(r"""['"]([\w-]+\.(?:js|css))['"]""", read(source / entry)))
     files.update(path.relative_to(source).as_posix() for path in (source / "fonts").glob("*OFL.txt"))
+    if any(Path(name).name.lower().startswith(("security-", "security.", "integrated-")) for name in files):
+        raise ValueError("Enterprise security files cannot be included in a public package")
     # Chrome loads the source directory directly. Keep the repository license in the ZIP.
     sources = {name: (root if name == "LICENSE" else source) / name for name in files}
     for file, path in sources.items():
@@ -132,6 +130,16 @@ def package(root, admin=False, *, preview=False):
             raise ValueError(f"Missing file {file}")
         if file.endswith(".json"):
             json.loads(read(path))
+    return sources
+
+
+def package(root, admin=False, *, preview=False):
+    manifest = json.loads(read(root / MANIFEST))
+    version = manifest["version"]
+    parse_version(version)
+    check_docs(root, version)
+    sources = runtime_files(root, manifest)
+    files = sources.keys()
     output = root / "dist" / (f"Floky-Admin-QA-{version}.zip" if admin else f"Floky-{version}.zip")
     if preview:
         output = root / "dist" / "preview" / "Floky-Sidebar.zip"

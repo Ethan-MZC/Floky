@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Floky · Security Check</title>
+  <link rel="stylesheet" href="diagram.css">
+  <link rel="stylesheet" href="security.css">
+  <script defer src="security-config.js"></script>
+  <script defer src="security-model.js"></script>
+  <script defer src="security-reader.js"></script>
+  <script defer src="diagram-icons.js"></script>
+  <script defer src="diagram-tree.js"></script>
+  <script defer src="diagram-viewport.js"></script>
+  <script defer src="security-panel.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icons/floky-48.png" width="26" height="26" alt="">
+    <strong>Floky</strong><span id="role"></span>
+    <button id="refresh" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg>
+      <span></span>
+    </button>
+  </header>
+  <main id="fk-diagram">
+    <div class="fk-legend">
+      <h1 class="fk-diagram-heading">Flow diagram</h1>
+      <div class="fk-key" aria-hidden="true"></div>
+      <button id="check" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 6 9 9 10 3-1 9-5 9-10V6ZM8 12l3 3 5-6"/></svg>
+        <span></span><span id="counts"></span>
+      </button>
+    </div>
+    <div id="empty" role="status"></div>
+    <div class="workspace" hidden>
+      <div class="fk-diagram-layout">
+        <div class="fk-diagram-scroll" tabindex="0">
+          <div class="fk-map-space"></div>
+        </div>
+        <div class="fk-overview"></div>
+      </div>
+      <aside hidden></aside>
+    </div>
+    <footer>
+      <span id="status" role="status"></span>
+      <button id="motion" type="button" hidden></button>
+    </footer>
+  </main>
+</body>
+</html>

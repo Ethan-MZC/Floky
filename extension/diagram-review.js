@@ -277,6 +277,9 @@ globalThis.flokyDiagramReview=(ui,{msg,element,button,navigate,readSaved,readExe
       }
       failure='reviewAnalysisFailed';
       report=analyzeMap(tree,saved);
+      // The problem list and the map share the same localized explanation.
+      for(const issue of report.issues)
+        if(issue.code==='reviewPartial' && issue.inlineLog===true) issue.detail=msg('reviewInlineLog');
       if(readConditions)globalThis.flokyLoading.show(status,msg('mapReading'));
       await overview.bind(report);
       if(turn!==generation)return;

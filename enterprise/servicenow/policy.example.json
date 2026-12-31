@@ -1,0 +1,33 @@
+{
+  "revision": 1,
+  "fields": {
+    "incident.number": "identifier",
+    "incident.caller_id.email": "contact",
+    "sys_user.email": "contact",
+    "u_safe_proposal.u_beneficiary_address": "wallet_address",
+    "u_node_rollout.u_rpc_endpoint": "rpc_endpoint"
+  },
+  "actions": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {"kind": "http", "targets": ["url"], "values": ["body", "headers"]},
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {"kind": "lookup", "table": "table", "output": "record"},
+    "cccccccccccccccccccccccccccccccc": {"kind": "email", "targets": ["to", "cc", "bcc"], "values": ["subject", "body"]},
+    "dddddddddddddddddddddddddddddddd": {"kind": "log", "values": ["message"]},
+    "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {"kind": "if"}
+  },
+  "hosts": {
+    "intranet.example.org": "internal",
+    "ship.example.org": "partner"
+  },
+  "rules": [
+    {"category": "identifier", "channel": "http", "destination": "partner", "masked": false, "decision": "allow"},
+    {"category": "contact", "channel": "http", "destination": "partner", "masked": false, "decision": "deny"},
+    {"category": "wallet_address", "channel": "email", "destination": "external", "masked": false, "decision": "deny"},
+    {"category": "wallet_address", "channel": "http", "destination": "partner", "masked": false, "decision": "deny"},
+    {"category": "wallet_address", "channel": "log", "destination": "internal", "masked": false, "decision": "deny"},
+    {"category": "wallet_address", "channel": "write", "destination": "internal", "masked": false, "decision": "deny"},
+    {"category": "rpc_endpoint", "channel": "email", "destination": "external", "masked": false, "decision": "deny"},
+    {"category": "rpc_endpoint", "channel": "http", "destination": "partner", "masked": false, "decision": "deny"},
+    {"category": "rpc_endpoint", "channel": "log", "destination": "internal", "masked": false, "decision": "deny"},
+    {"category": "rpc_endpoint", "channel": "write", "destination": "internal", "masked": false, "decision": "deny"}
+  ]
+}

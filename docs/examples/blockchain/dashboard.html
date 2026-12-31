@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-SCRIPT_HASH'">
+<title>Floky · 블록체인 보안 실습</title>
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#192e3b;--muted:#586b76;--line:#dce4e7;--teal:#006d62;--red:#b53138}
+  body{margin:0;color:var(--ink);background:#f3f6f7;font:14px/1.55 "Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all}
+  header{background:#142f39;color:#fff}
+  .wrap{margin:auto;width:min(1160px,94%)}
+  .row,nav,header .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  header .wrap{min-height:64px;padding-block:12px}
+  header strong{font-size:21px;letter-spacing:-.6px}
+  header span{color:#c5dbdd;font-size:13px;margin-right:auto}
+  button,select{font:inherit;color:inherit;border:1px solid #cdd8dc;border-radius:7px;background:white;padding:6px 10px;cursor:pointer}
+  button{font-size:13px;font-weight:600}
+  button:hover,select:hover{border-color:var(--teal);background:#eff8f7}
+  header button{background:transparent;border-color:#53707a}
+  header button:hover{background:#284851;border-color:#afdddb}
+  :focus-visible{outline:3px solid #278cc9;outline-offset:2px}
+  nav{gap:0;border-bottom:1px solid #ccd9de;margin:12px 0 22px}
+  nav button{padding:13px 18px;font-size:15px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted)}
+  nav button[aria-pressed=true]{color:var(--teal);border-color:var(--teal)}
+  nav small{margin-right:9px;font:600 12px Consolas,monospace}
+  h1,h2,p{margin:0}
+  h1{font-size:25px;letter-spacing:-.8px}
+  h2{font-size:17px;letter-spacing:-.3px;margin-right:auto}
+  #summary{color:#415964;margin:5px 0 20px}
+  .grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(345px,1fr);gap:18px;align-items:start}
+  .box{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #102f3b04;overflow:hidden}
+  .pad{padding:18px 20px}
+  .meta,small,footer{font-size:12px;color:var(--muted)}
+  .badge{display:inline-block;text-align:center;font-size:12px;padding:3px 9px;border-radius:6px;font-weight:600;white-space:nowrap;background:#edf2f4;color:#455966}
+  .deny{background:#feebeb;color:var(--red)}
+  .allow{background:#ddf5ee;color:#006651}
+  .review{background:#fff1d6;color:#875200}
+  .unknown{background:#eee9ff;color:#6547a2}
+  .stats{gap:14px;margin-top:8px;font-size:13px}
+  #percent{color:var(--red);font-weight:700;font-size:30px;line-height:1.35;letter-spacing:-.6px}
+  #bar{display:flex;gap:4px;margin-top:10px}
+  #bar i{height:6px;flex:1;border-radius:2px;background:#d9e2e6}
+  #bar .deny{background:#df5658}
+  #bar .review{background:#e8a134}
+  #bar .unknown{background:#886dd3}
+  #bar .allow{background:#36aa90}
+  .chooser{background:#f5f9fa;border-block:1px solid var(--line);padding:12px 20px}
+  .chooser label{font-weight:600;font-size:13px}
+  #case{max-width:100%;min-width:0;flex:1 1 245px;font-size:13px}
+  #run{margin-top:6px}
+  ol{list-style:none;padding:0 20px;margin:0}
+  li{border-bottom:1px solid #edf1f3}
+  li:last-child{border:0}
+  .step{display:grid;gap:10px;grid-template-columns:25px minmax(0,1fr) auto;align-items:center;padding-block:10px}
+  .num{font:600 13px Consolas,monospace;color:#627b87}
+  .step strong{font-size:13px;font-weight:600}
+  .step small{display:block;margin-top:2px;overflow-wrap:anywhere;word-break:normal}
+  .step small span{color:var(--teal)}
+  .nested .step{margin-left:12px;border-left:2px solid #d7e5e8;padding-left:12px}
+  .badges{display:grid;gap:3px}
+  .skip{color:#71828a}
+  .skip strong{font-weight:400}
+  .advice{border-top:1px solid var(--line);background:#f2fbf8;font-size:13px}
+  .advice strong{color:var(--teal);margin-right:8px}
+  aside .meta{margin-top:8px}
+  .group{padding:9px 20px;background:#f3f7f8;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  code{font:13px Consolas,monospace;word-break:break-all}
+  .group code{font-weight:600}
+  .field{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 20px;padding:8px 0;border-bottom:1px solid #edf1f3}
+  .field select{font-size:13px;min-width:117px;padding:5px 7px}
+  .field small{display:block}
+  .field.changed code{color:var(--teal);font-weight:700}
+  details{border-top:1px solid var(--line)}
+  summary{cursor:pointer;font-weight:600}
+  #rules>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;padding-top:10px}
+  #rules small{display:block}
+  .notice{background:#fff5dc;color:#784607;padding:10px 16px}
+  footer{padding:16px 0 32px}
+  @media(max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}nav button{padding-inline:9px}header span{flex:1 1 180px}}
+  @media(max-width:560px){nav{align-items:stretch}nav button{flex:1;padding:10px 3px;font-size:13px}nav small{display:block;margin:0 0 2px}h1{font-size:21px}.pad,.chooser{padding:14px}.stats{gap:8px}ol{padding:0 12px}.step{grid-template-columns:19px minmax(0,1fr) auto;gap:6px}.nested .step{margin-left:4px;padding-left:6px}.field{margin:0 14px}.badge{font-size:11px;padding-inline:6px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <svg width="28" height="30" viewBox="0 0 28 30" fill="none" aria-hidden="true"><path d="m14 2 11 4v8q0 8-11 14Q3 22 3 14V6Z" stroke="#70e1c5" stroke-width="2"/><path d="m9 14 4 4 7-8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <strong>Floky</strong><span>블록체인 보안 실습 · 외부 전송 없음</span>
+  <button id="load">분류 불러오기</button><input id="file" type="file" accept=".json" hidden>
+  <button id="save">분류 저장 ↓</button>
+</div></header>
+<main class="wrap">
+  <nav aria-label="검사할 Flow"></nav>
+  <p id="notice" hidden class="notice" role="alert"></p>
+  <div class="row"><h1></h1><span class="badge allow" id="verification"></span></div>
+  <p id="summary"></p>
+  <div class="grid">
+    <section class="box">
+      <div class="pad">
+        <div class="row"><h2>Security Check</h2><small>전체 설계 · 트리거 포함</small></div>
+        <div class="row stats" aria-live="polite"><span id="percent"></span><b id="ratio"></b><span class="badge review" id="suspicious"></span><span class="badge unknown" id="unknown"></span></div>
+        <div id="bar" aria-hidden="true"></div>
+      </div>
+      <div class="chooser">
+        <div class="row"><label for="case">모의 실행</label><select id="case"></select></div>
+        <p id="run" class="meta" aria-live="polite"></p>
+      </div>
+      <ol id="rows" aria-label="단계별 전달 경로"></ol>
+      <div class="advice pad"><strong>수정 제안</strong><span id="remediation"></span></div>
+    </section>
+    <aside class="box">
+      <div class="pad">
+        <div class="row"><h2>민감 정보 설정</h2><button id="reset">이 Flow 초기화</button></div>
+        <p class="meta">필드 분류를 바꾸면 이 Flow의 정책 판정이 갱신됩니다. 미분류 필드가 전달되면 미확인으로 표시합니다.</p>
+      </div>
+      <div class="notice" id="warning" role="status" hidden></div>
+      <div id="fields"></div>
+      <div class="pad"><strong id="edits"></strong>
+        <p class="meta">분류 저장은 세 Flow의 설정을 JSON으로 내려받습니다. 새로 열면 파일에 포함된 초기 설정으로 돌아갑니다.</p>
+      </div>
+      <details class="pad"><summary>적용 정책</summary>
+        <p class="meta">세 Flow에 공통으로 등록한 규칙입니다. 현재 설계에서 규칙과 일치하는 단계 번호를 표시합니다.</p>
+        <div id="rules"></div>
+      </details>
+    </aside>
+  </div>
+  <footer>Verify는 분기와 공통 단계의 실행 순서를 대조합니다. 조건과 무관하게 실행되는 2번에도 위반이 있습니다. 위반율은 전체 설계에서 정책을 위반한 단계의 비율입니다. 한 단계의 입력마다 판정이 다르면 위반과 의심에 각각 표시합니다. 모의 실행은 메모리 안의 수신처로만 합성 표식을 전달합니다. 실제 발송이나 온체인 거래는 없습니다.</footer>
+</main>
+<script>/* BUNDLE */</script>
+</body>
+</html>

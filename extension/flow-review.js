@@ -34,7 +34,7 @@ globalThis.flokyFlowReview=(()=>{
     }
     for(const row of rows.values()) {
       const {step}=row;
-      if(row.partial) issues.push(entry('reviewPartial',step));
+      if(row.partial) issues.push(entry('reviewPartial',step,row.inlineLog===true?{inlineLog:true}:{}));
       for(const input of row.inputs) {
         if(input.missing) issues.push(entry('reviewRequired',step,{input:input.name}));
         const seen=new Set();
